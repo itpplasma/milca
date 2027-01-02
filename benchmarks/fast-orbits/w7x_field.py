@@ -8,8 +8,8 @@ table takes the mean over runs of the same births with other random numbers (con
 WORK holds wout_w7x.nc, births.csv and w7x.h5 of w7x.py. With plasma the field is that of wout_w7x.nc, which MILCA takes inside of the
 plasma, with coils that of w7x.h5. With wall it is the first inside of the plasma and the second from the edge on, as in a run of MILCA
 with wall_file, and the guiding centres go to the wall. With TIME the ions have no collisions and end there, without they go on until
-they are thermal. MILCA takes orbits.nml, with wall the key classical_diffusion and else no wall_file, and with TIME
-control%collisions = .false., control%t_max = TIME. Needs h5py, netCDF4, scipy.
+they are thermal. MILCA takes orbits.nml, with wall the keys classical_diffusion and wall_gyration = .false. and else no wall_file, and
+with TIME control%collisions = .false., control%t_max = TIME. Needs h5py, netCDF4, scipy.
 """
 import multiprocessing
 import sys
