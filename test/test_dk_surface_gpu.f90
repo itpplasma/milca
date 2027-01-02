@@ -9,7 +9,7 @@ program test_dk_surface_gpu
     use milca_dk_surface_gpu, only: surface_device_t
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), q = 1.15_dp, i_over_g = 0.02_dp, kappa = 0.13_dp, &
-        rates(2) = [0.0_dp, 2.0e4_dp]
+        rates(3) = [0.0_dp, 2.0e4_dp, 2.0e4_dp]
     ! The solver stops at a relative residual of 1e-10. The largest factor from there to an
     ! entry of d is the norm of the adjoint times the source over the entry, below 1e3 here.
     real(dp), parameter :: bound = 2.0e-8_dp
@@ -50,7 +50,10 @@ program test_dk_surface_gpu
     weights(:, :, 1) = reshape([1.0_dp, 0.3_dp, 0.0_dp, -0.2_dp, 0.0_dp, 0.7_dp], [3, 2])
     weights(:, :, 2) = reshape([0.0_dp, 0.0_dp, 1.0_dp, 0.0_dp, 0.4_dp, 0.0_dp], [3, 2])
     good = .true.
-    do k = 1, 2
+    do k = 1, 3
+        ! At the lower collisionality of the first two the elimination stalls in single precision and is
+        ! repeated in double precision, at the higher one it must serve on its own
+        if (k == 3) species%t = species%t/5
         call system_clock(t0, hz)
         call surface_transport(b, 5, q, i_over_g, kappa, species, spread(spread(17.0_dp, 1, 2), 2, 2), &
             grid, COLLOP_FULL, nl, host, its(1), st, electric_rate=rates(k), d_drate=rate_host, &
@@ -73,7 +76,8 @@ program test_dk_surface_gpu
             real([t1 - t0, t2 - t1], dp)/hz
         call compare('transport matrix', host, card)
         ! Without drift this derivative is singular in the limit of weak collisions
-        if (k == 2) call compare('derivative in the rate', rate_host, rate_card)
+        if (k > 1) call compare('derivative in the rate', rate_host, rate_card)
+        if (k == 3) good = good .and. 2*its(2) < 3*its(1)
         call compare_columns('transposed solution', adjoint(:, :, :, :, 1), adjoint(:, :, :, :, 2))
     end do
     if (.not. good) error stop 'difference'
