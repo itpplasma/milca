@@ -7,8 +7,8 @@ program test_neoclassical_mc
     use milca_dk_surface_device, only: dk_surface_geometry, DKS_OK
     use milca_dk_mono, only: mono_coefficients_t, mono_coefficients_3d, MONO_OK
     use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_current, &
-        AMBIPOLAR_OK
-    use milca_dk_collop, only: collop_species_t, collop_make_grid, COLLOP_OK
+        ambipolar_logarithms, AMBIPOLAR_OK
+    use milca_dk_collop, only: collop_species_t, collop_deflection, collop_make_grid, COLLOP_OK
     use milca_neoclassical_mc
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, me = 9.1093837015e-31_dp, &
@@ -36,6 +36,8 @@ program test_neoclassical_mc
     case ('local'); call local()
     case ('global'); call global()
     case ('energy'); call energy()
+    case ('errors'); call errors()
+    case ('logarithm'); call logarithm()
     case default; error stop 'unknown check'
     end select
 contains
@@ -64,17 +66,24 @@ contains
         close (u)
     end subroutine write_file
 
-    subroutine plasma(species, er)
+    subroutine plasma(species, er, own)
         integer, intent(in) :: species
         real(dp), intent(in) :: er
+        !> Coulomb logarithms of the plasma instead of lnlambda
+        logical, intent(in), optional :: own
         integer, parameter :: n = 30
         real(dp) :: r(n), t(n, 2)
         integer :: k
         r = [(0.05_dp + 0.4_dp*(k - 1)/(n - 1), k=1, n)]
         t(:, 1) = te0*(1 - (r/a)**2)
         t(:, 2) = ti0*(1 - (r/a)**2)
-        call nmc_plasma(p, f, r, spread(density(r), 2, 2), t, spread(er, 1, n), [me, mp], &
-            [-1.0_dp, 1.0_dp], species, lnlambda, status)
+        if (present(own)) then
+            call nmc_plasma(p, f, r, spread(density(r), 2, 2), t, spread(er, 1, n), [me, mp], &
+                [-1.0_dp, 1.0_dp], species, status)
+        else
+            call nmc_plasma(p, f, r, spread(density(r), 2, 2), t, spread(er, 1, n), [me, mp], &
+                [-1.0_dp, 1.0_dp], species, status, lnlambda)
+        end if
         if (status /= NMC_OK) error stop 'plasma'
     end subroutine plasma
 
@@ -174,4 +183,64 @@ contains
         print '(a,2es12.3)', 'change of v^2 in a step of 0.5 and 0.25 m', error
         if (error(2) > 1e-5_dp .or. error(2) > error(1)/4) error stop 'energy'
     end subroutine energy
+
+    ! Runs at nu* = 1 with too long steps and too short times miss the
+    ! deterministic D by 5 to 10 %. The change that nmc_changes gives for the cause holds this
+    ! distance and has its sign, so that the coarser run is farther away.
+    subroutine errors()
+        type(nmc_control_t) :: control
+        type(nmc_flux_t) :: flux, steps, times
+        type(mono_coefficients_t) :: c
+        real(dp), parameter :: v = 1e7_dp
+        real(dp) :: expected, distance, change, noise
+        integer :: k
+        call plasma(1, 0.0_dp)
+        do k = 1, 2
+            control = nmc_control_t(markers=32000, speed=v, nu=v*abs(surf%iota)/6)
+            if (k == 1) then
+                control%step = 12; control%collision = 0.32_dp
+            else
+                control%step = 1; control%c0 = 1; control%c1 = 1
+            end if
+            call nmc_run(f, p, control, [place], flux, status)
+            if (status /= NMC_OK) error stop 'run'
+            call nmc_changes(f, p, control, [place], flux, steps, times, status)
+            if (status /= NMC_OK) error stop 'changes'
+            call mono_coefficients_3d(b, nper, q, ig, kappa, control%nu/v, 90, c, status)
+            if (status /= MONO_OK) error stop 'deterministic'
+            expected = (surf%g_cov*me/(surf%iota*qe*b0))**2*v**3*c%d11/psi_r**2
+            distance = flux%d(1, 1)/expected - 1
+            if (k == 1) then
+                change = steps%d(1, 1)/expected; noise = steps%d_error(1, 1)/expected
+            else
+                change = times%d(1, 1)/expected; noise = times%d_error(1, 1)/expected
+            end if
+            print '(3(a,es10.2))', 'distance', distance, ' change', change, ' +-', noise
+            if (abs(distance) < 0.03_dp) error stop 'no error to find'
+            if (change*distance < 0) error stop 'sign'
+            if (abs(distance) > abs(change) + 2*noise) error stop 'distance'
+            if (abs(change) < 4*noise) error stop 'noise'
+        end do
+    end subroutine errors
+
+    ! Scattering with the Coulomb logarithms of the plasma by default: that of each
+    ! pair of species from ambipolar_logarithms in the sum over the species.
+    subroutine logarithm()
+        type(ambipolar_surface_t) :: s
+        real(dp), parameter :: r_high = 0.4_dp
+        real(dp) :: l(2, 2), part(2), x
+        real(dp), allocatable :: share(:)
+        call plasma(2, 0.0_dp, own=.true.)
+        x = (r_high/a)**2
+        s%species = [collop_species_t(me, -1.0_dp, density(r_high), te0*(1 - x)*qe), &
+            collop_species_t(mp, 1.0_dp, density(r_high), ti0*(1 - x)*qe)]
+        l = ambipolar_logarithms(s%species)
+        share = p%share(:, ubound(p%share, 2))
+        ! at the largest speed, 6 thermal ones of the ions
+        part = density(r_high)*[collop_deflection([6*sqrt(ti0*me/(te0*mp))]), collop_deflection([6.0_dp])]
+        print '(a,3f8.3,a,2es14.6)', 'logarithms', l(1, 1), l(2, 1), l(2, 2), ' sum', share(size(share)), &
+            dot_product(l(2, :), part)
+        if (abs(l(2, 1) - l(2, 2)) < 1) error stop 'equal logarithms'
+        if (abs(share(size(share))/dot_product(l(2, :), part) - 1) > 1e-4_dp) error stop 'sum'
+    end subroutine logarithm
 end program test_neoclassical_mc

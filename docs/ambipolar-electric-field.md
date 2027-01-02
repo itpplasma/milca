@@ -200,6 +200,16 @@ flux is 3.26 +- 0.03 with c0 = c1 = 3 and 4.30 +- 0.08 with c0 = c1 = 1 (1e18/(m
 has not reached a steady value in one of them. A start range up to 0.44 m instead of
 0.36 m does not change it (3.21 +- 0.06).
 
+`neoclassical_mc` prints two changes below every line of fluxes or D*, each with its standard
+error, which holds the noise of both runs: `error steps` with steps twice as long, in length and
+in scattering per step, and `error times` with c0 and c1 halved. The first is above the error of
+the step once the error falls with it. The second is above the error of the transient from
+c0 = c1 = 0.7 on (torus of the tests, nu* = 1), below that both runs are far from steady and it is too
+small. Both together double the computing time (`errors = .false.` leaves them out). Not
+contained are the grid of the field and, in the global case, a start range that is too narrow. The Coulomb
+logarithms are those of the plasma at each radius and pair of species unless `lnlambda` is given.
+The fluxes of W7-X below used 17.
+
 With several threads the order of the markers, and with it the rounding of long orbits,
 can differ between runs, so results repeat within their standard error only.
 
@@ -235,6 +245,8 @@ A start of the average after 8 instead of 3 relaxation times gives 0.1718 +- 0.0
 | `dk_ambipolar_convolution` | shares of Eq. (8), each force alone | the same quadrature with the other two forces zero, 1e-4 of the largest share |
 | `neoclassical_mc_local` | D of orbits on a surface with E x B drift | `mono_coefficients_3d`, four standard errors of 3 to 4 % |
 | `neoclassical_mc_global` (slow) | Gamma and Q of ions through the field at width = 0.001 and E_r = 3 kV/m, for dn/dr, dT/dr and E_r | `ambipolar_current`, four standard errors |
+| `neoclassical_mc_errors` | `error steps` and `error times` hold the distance of D to the solution, with its sign | `mono_coefficients_3d`, steps of 12 m and averages from 1 to 2 relaxation times, 5 to 10 % off |
+| `neoclassical_mc_logarithm` | logarithm of each pair of species in the deflection frequency | sum over the species at one speed |
 | `neoclassical_mc_energy` | v^2 from pitch and moment against energy conservation with E_r | falls with the step, below 1e-5 at 0.25 m |
 | `dk_ambipolar_slope` | dJ/dE_r of Eq. (6) | central difference, relative 1e-6 |
 | `dk_ambipolar_leaf_regeneration` | generated leaves, identity of step 6 | FortSym regeneration |

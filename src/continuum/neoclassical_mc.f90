@@ -25,18 +25,19 @@ module milca_neoclassical_mc
     use fortnum_rng, only: rng_t, rng_next_u64, rng_uniform
     use milca_boozer_file, only: boozer_file_t, boozer_surface_t, boozer_surface, BOOZER_OK
     use milca_boozer_orbit_leaves, only: boozer_drift
-    use milca_dk_collop, only: collop_deflection, qe => collop_qe, eps0 => collop_eps0
+    use milca_dk_ambipolar, only: ambipolar_logarithms
+    use milca_dk_collop, only: collop_species_t, collop_deflection, qe => collop_qe, eps0 => collop_eps0
     use milca_edge_impurity_mc, only: marker_rng
     implicit none
     private
     public :: nmc_field_t, nmc_field, nmc_plasma_t, nmc_plasma, nmc_control_t, nmc_flux_t, &
-        nmc_run
+        nmc_run, nmc_changes
     integer, parameter, public :: NMC_OK = 0, NMC_BAD_INPUT = 1, NMC_NO_FIELD = 2
     real(dp), parameter :: pi = acos(-1.0_dp)
     integer, parameter :: lanes = 16, fine = 4000
     !> speed bins of the diffusion coefficients and the range of the speed over the thermal one
     integer, parameter, public :: nmc_speed_bins = 24
-    real(dp), parameter :: fastest = 6, collision_step = 0.02_dp
+    real(dp), parameter :: fastest = 6
     integer, parameter :: nx = 400, nr = 200
 
     !> |B| [T] over (r, theta, zeta) between two radii, r = a sqrt(s) [m].
@@ -55,9 +56,9 @@ module milca_neoclassical_mc
     end type
 
     !> At the radii of the field: ln n, ln T and T [J] of the species followed, Phi [V], E_r,
-    !> and their gradients; share(x, r) = sum_b n_b Z_b^2 (erf - G) for the deflection.
+    !> and their gradients; share(x, r) = sum_b ln(Lambda_ab) n_b Z_b^2 (erf - G) for the deflection.
     type :: nmc_plasma_t
-        real(dp) :: mass = 0, z = 0, lnlambda = 0
+        real(dp) :: mass = 0, z = 0
         real(dp), allocatable :: table(:, :), share(:, :)
     end type
 
@@ -68,6 +69,8 @@ module milca_neoclassical_mc
         real(dp) :: width = 1
         !> length of a step along the orbit [m], relaxation times before and while fluxes are taken
         real(dp) :: step = 0.25_dp, c0 = 3, c1 = 3
+        !> largest step in time over the deflection time
+        real(dp) :: collision = 0.02_dp
         !> largest relaxation time over the deflection time, reached by slow particles only
         real(dp) :: longest = 3e3_dp
         !> global: markers start between start(1) and start(2) [m]
@@ -167,20 +170,26 @@ contains
 
     !> Profiles at the radii r [m], which enclose those of the field: density [m^-3] and
     !> temperature [eV] (radius, species) of all species, E_r [V/m]. Species a is followed.
-    subroutine nmc_plasma(p, f, r, density, temperature, er, mass, z, a, lnlambda, status)
+    !> Without lnlambda the Coulomb logarithms of the plasma at each radius are taken, where species 1 are electrons.
+    subroutine nmc_plasma(p, f, r, density, temperature, er, mass, z, a, status, lnlambda)
         type(nmc_plasma_t), intent(out) :: p
         type(nmc_field_t), intent(in) :: f
-        real(dp), intent(in) :: r(:), density(:, :), temperature(:, :), er(:), mass(:), z(:), lnlambda
+        real(dp), intent(in) :: r(:), density(:, :), temperature(:, :), er(:), mass(:), z(:)
         integer, intent(in) :: a
         integer, intent(out) :: status
+        real(dp), intent(in), optional :: lnlambda
         type(cubic_spline_t) :: profile
-        real(dp) :: value(2*size(z) + 1), slope(2*size(z) + 1), x, h, s, last
+        real(dp) :: value(2*size(z) + 1), slope(2*size(z) + 1), x, h, s, last, &
+            logarithm(size(z), size(z))
         integer :: j, k, b, ns
         ns = size(z)
         status = NMC_BAD_INPUT
         if (any(density <= 0) .or. any(temperature <= 0) .or. a < 1 .or. a > ns) return
         if (r(1) > f%r_low .or. r(size(r)) < f%r_high) return
-        p%mass = mass(a); p%z = z(a); p%lnlambda = lnlambda
+        p%mass = mass(a); p%z = z(a)
+        if (.not. present(lnlambda)) then
+            if (z(1) >= 0 .or. ns < 2) return
+        end if
         call cubic_spline_init(r, reshape([log(density), log(temperature*qe), er], &
             [size(r), 2*ns + 1]), profile, k)
         if (k /= 0) return
@@ -203,8 +212,14 @@ contains
         do j = 0, nr
             call cubic_spline_eval(profile, min(f%r_low + (f%r_high - f%r_low)*j/nr, f%r_high), &
                 value, slope)
+            if (present(lnlambda)) then
+                logarithm = lnlambda
+            else
+                logarithm = ambipolar_logarithms([(collop_species_t(mass(b), z(b), exp(value(b)), &
+                    exp(value(ns + b))), b=1, ns)])
+            end if
             do b = 1, ns
-                p%share(1:, j) = p%share(1:, j) + exp(value(b))*z(b)**2*collop_deflection( &
+                p%share(1:, j) = p%share(1:, j) + logarithm(a, b)*exp(value(b))*z(b)**2*collop_deflection( &
                     [(fastest*k/nx, k=1, nx)]*sqrt(exp(value(ns + a) - value(ns + b))*mass(b)/mass(a)))
             end do
         end do
@@ -221,7 +236,7 @@ contains
         s = min(x*nx/fastest, nx - 1e-9_dp); i = int(s); s = s - i
         t = min(max((r - f%r_low)/(f%r_high - f%r_low)*nr, 0.0_dp), nr - 1e-9_dp); j = int(t); t = t - j
         nu = ((1 - s)*(1 - t)*p%share(i, j) + s*(1 - t)*p%share(i + 1, j) + (1 - s)*t*p%share(i, j + 1) &
-            + s*t*p%share(i + 1, j + 1))*(p%z*qe**2)**2*p%lnlambda/(4*pi*eps0**2*p%mass**2*v**3)
+            + s*t*p%share(i + 1, j + 1))*(p%z*qe**2)**2/(4*pi*eps0**2*p%mass**2*v**3)
     end function deflection
 
     !> Row of a table at the radius r, linear between its fine + 1 radii.
@@ -254,7 +269,7 @@ contains
         integer(int64) :: steps
         status = NMC_BAD_INPUT
         nb = size(place) - merge(1, 0, control%global)
-        if (nb < 1 .or. control%markers < 2*nb .or. .not. (control%step > 0 .and. control%c0 >= 0 &
+        if (nb < 1 .or. control%markers < 2*nb .or. .not. (control%step > 0 .and. control%collision > 0 .and. control%c0 >= 0 &
             .and. control%c1 > 0 .and. control%width > 0)) return
         if (control%speed > 0 .and. (control%global .or. .not. control%nu > 0)) return
         if (minval(place) < f%r_low .or. maxval(place) > f%r_high) return
@@ -293,6 +308,40 @@ contains
         end if
         status = NMC_OK
     end subroutine nmc_run
+
+    !> Numerical errors of flux, the result of nmc_run with the same arguments: its change with steps
+    !> twice as long and with half the time before and while fluxes are taken. The errors of the
+    !> changes are statistical and hold the noise of both runs.
+    subroutine nmc_changes(f, p, control, place, flux, steps, times, status)
+        type(nmc_field_t), intent(in) :: f
+        type(nmc_plasma_t), intent(in) :: p
+        type(nmc_control_t), intent(in) :: control
+        real(dp), intent(in) :: place(:)
+        type(nmc_flux_t), intent(in) :: flux
+        type(nmc_flux_t), intent(out) :: steps, times
+        integer, intent(out) :: status
+        type(nmc_control_t) :: other
+        other = control
+        other%step = 2*control%step; other%collision = 2*control%collision
+        call nmc_run(f, p, other, place, steps, status)
+        if (status /= NMC_OK) return
+        call change(steps)
+        other = control
+        other%c0 = control%c0/2; other%c1 = control%c1/2
+        call nmc_run(f, p, other, place, times, status)
+        if (status == NMC_OK) call change(times)
+    contains
+        subroutine change(run)
+            type(nmc_flux_t), intent(inout) :: run
+            run%gamma = run%gamma - flux%gamma
+            run%gamma_error = sqrt(run%gamma_error**2 + flux%gamma_error**2)
+            run%q = run%q - flux%q
+            run%q_error = sqrt(run%q_error**2 + flux%q_error**2)
+            if (.not. allocated(flux%d)) return
+            run%d = run%d - flux%d
+            run%d_error = sqrt(run%d_error**2 + flux%d_error**2)
+        end subroutine change
+    end subroutine nmc_changes
 
     pure real(dp) function volume_between(f, r1, r2) result(v)
         type(nmc_field_t), intent(in) :: f
@@ -352,7 +401,7 @@ contains
                 else
                     nu = deflection(p, f, v(i), v(i)*sqrt(p%mass/(2*temp(i))), y(1, i))
                 end if
-                dt(i) = min(h(i)/v(i), collision_step/nu)
+                dt(i) = min(h(i)/v(i), control%collision/nu)
                 kick = nu*dt(i)
                 if (bits(i) == 0) then
                     call rng_next_u64(g(i), word(i)); bits(i) = 64
