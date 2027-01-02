@@ -1,6 +1,28 @@
 #!/bin/sh
-# Check after a merge: build, and run the tests that have not passed with the
-# same program and data before. Tests labelled slow run at night.
+# Check after a merge: check build | check test
+# The workflow keeps build/ between runs, and with it the list of passed tests.
+# Tests labelled slow run at night.
 set -eu
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}" MPLBACKEND=Agg
-fo test --release
+case $1 in
+build)
+    mkdir -p build
+    git ls-files -s | LC_ALL=C sort > build/ci-files.now
+    # A fresh checkout gives all files the present time, and everything would be
+    # compiled again. Files as in the last complete build get an old time.
+    if [ -f build/ci-files ]; then
+        LC_ALL=C comm -12 build/ci-files build/ci-files.now | cut -f2- |
+            tr '\n' '\0' | xargs -0 -r touch -c -h -d 2000-01-01
+        echo 'Since the last check:'
+        git log --oneline "$(cat build/ci-commit)..HEAD" 2> /dev/null || echo '  not in the history of this checkout'
+    fi
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release > build/configure.log 2>&1 ||
+        { tail -40 build/configure.log; exit 1; }
+    cmake --build build > build/build.log 2>&1 ||
+        { grep -iE -A12 -m5 'error|FAILED' build/build.log; exit 1; }
+    echo "$(grep -c '^\[' build/build.log || true) build steps"
+    mv build/ci-files.now build/ci-files
+    git rev-parse HEAD > build/ci-commit ;;
+test)
+    ./.github/ci/affected build/ci-passed -LE slow ;;
+esac
