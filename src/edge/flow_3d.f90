@@ -471,6 +471,7 @@ contains
             t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), &
             t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
             t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), t(7, 3))
+        call hold_stress(model%tangent, strain*m%length(l), sqrt(b), [y(4), u], t)
         t(4, :) = t(4, :) + t(5, :)
         terms(1, :) = -[t(1, 1), t(1, 3), t(1, 2)*u]
         do j = 1, 6
@@ -480,6 +481,22 @@ contains
             if (at(j) > 0) terms(1 + j, :) = terms(1 + j, :) - [t(at(j), 1), t(at(j), 3), t(at(j), 2)*u]
         end do
     end subroutine wall_stress
+
+    !> Derivatives t(2:7, :) of leg_viscosity at the share tangent of Newton, the rest with the
+    !> viscosity held. A limited stress hardly changes with the flow, and from its tangent Newton
+    !> leaps to the limit on the other side. more is the part of the speed difference from
+    !> elsewhere, root the weights of the speeds u of both ends.
+    pure subroutine hold_stress(tangent, more, root, u, t)
+        real(dp), intent(in) :: tangent, more, root(2), u(2)
+        real(dp), intent(inout) :: t(7, 3)
+        real(dp) :: gap
+        if (.not. tangent < 1) return
+        gap = more + root(2)*u(2) - root(1)*u(1)
+        if (.not. abs(gap) > 0) return
+        t(2:7, :) = tangent*t(2:7, :)
+        t(6, :2) = t(6, :2) - (1 - tangent)*root(1)*t(1, :2)/gap
+        t(7, :2) = t(7, :2) + (1 - tangent)*root(2)*t(1, :2)/gap
+    end subroutine hold_stress
 
     !> Share of the flow along the field in the speed of sound at the wall, next to each of its
     !> cells. E x B has the rest: with the normal component V of its speed and that b of the
@@ -808,17 +825,8 @@ contains
                     t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), &
                     t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
                     t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), t(7, 3))
-                if (model%tangent < 1) then
-                    kin = kin*m%length(l) + sg*speed*(sqrt(m%bend(l)/m%bmean(l))*warm(4) - &
-                        sqrt(b0/m%bmean(l))*y(4, a))
-                    if (abs(kin) > 0) then
-                        t(2:7, :3) = model%tangent*t(2:7, :3)
-                        t(6, :2) = t(6, :2) - (1 - model%tangent)*sqrt(b0/m%bmean(l))* &
-                            t(1, :2)/kin
-                        t(7, :2) = t(7, :2) + (1 - model%tangent)*sqrt(m%bend(l)/m%bmean(l))* &
-                            t(1, :2)/kin
-                    end if
-                end if
+                call hold_stress(model%tangent, kin*m%length(l), [sqrt(b0/m%bmean(l)), &
+                    sqrt(m%bend(l)/m%bmean(l))], sg*speed*[y(4, a), warm(4)], t(:7, :3))
                 t(6:7, :3) = t(6:7, :3)*sg*speed
                 associate (at => [1, 4, 4 + nt, 3, 3 + nt, 5, 5 + nt])
                     hot(at, 4, l) = -sg*t(:7, 2)
