@@ -3010,6 +3010,12 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/edge-impurity-regeneration
         -DLEAF=milca_edge_impurity_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_test(NAME edge_impurity_cuda_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_edge_impurity>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_edge_impurity_leaves.cuh
+        -DWORK=${CMAKE_BINARY_DIR}/edge-impurity-cuda-regeneration
+        -DLEAF=milca_edge_impurity_leaves.cuh
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     add_executable(gen_beliaev_budker gen/gen_beliaev_budker.f90)
     target_link_libraries(gen_beliaev_budker PRIVATE milca_gen_support)
     add_test(NAME beliaev_budker_leaf_regeneration COMMAND ${CMAKE_COMMAND}

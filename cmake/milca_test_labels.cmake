@@ -373,6 +373,8 @@ if(MILCA_FORTSYM_BUILD)
         TARGETS gen_edge_loop)
     milca_test_labels(edge_impurity_leaf_regeneration fast CLASSES core
         TARGETS gen_edge_impurity)
+    milca_test_labels(edge_impurity_cuda_leaf_regeneration fast CLASSES core
+        TARGETS gen_edge_impurity)
     milca_test_labels(fusion_reactivity_leaf_regeneration fast CLASSES quantum
         TARGETS gen_fusion_reactivity)
     milca_test_labels(radiation_reaction_leaf_regeneration fast CLASSES quantum
