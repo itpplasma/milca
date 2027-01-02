@@ -157,6 +157,7 @@ The same births of a beam of 80 keV in a tokamak, in the same field and plasma, 
 | gyration in ASCOT5, wall, 8000 ions against the current, classical diffusion in both | 43.8 % on the wall in MILCA, mean of 8 runs with other random numbers, and 43.9 % in ASCOT5, difference 0.1 ± 0.25 %. Energy lost 43.3 and 43.6 % of that of the beam, 0.3 ± 0.2 % lower in MILCA |
 | the same without collisions, 1 ms | 28 ions reach the wall only in ASCOT5 and 4 only in MILCA, 0.30 ± 0.07 % of the energy, [explained below](#the-wall-within-a-radius-of-gyration) |
 | charge exchange and ionisation of the atoms, wall, gyration in ASCOT5, no collisions, 24000 ions along the current, 1 ms | ions on the wall 880 ± 3 in MILCA, mean of 8 runs, and 883 in ASCOT5, atoms 1094 ± 9 and 1108. One run scatters by 8 and 26 |
+| the same with collisions until they are thermal, 5760 ions | on the wall as ions 5.4 % in both, as ions or atoms 44.3 % in MILCA, mean of 7 runs, and 45.6 % in ASCOT5, difference 1.3 ± 0.65 %. Energy 34.2 and 34.8 %, difference 0.6 ± 0.45 %. Up to 1 ms ASCOT5 has 0.75 ± 0.3 % more atoms, more than without collisions. Open until more births tell chance from a cause |
 
 The same for a beam of 55 keV hydrogen in the standard configuration of W7-X, born at 8000 or 32000 places, with the errors of the number of ions:
 
