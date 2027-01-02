@@ -64,6 +64,8 @@ program device_engineering
     ! Voltage of the flat top [V], or the plasma that gives it: T_e [eV] and n_e [m^-3] on the axis and
     ! at the edge, exponents of their profiles, effective charge, safety factor at the edge
     real(dp) :: loop_volts, temperature_axis, density_axis, temperature_edge, density_edge, peaking(2), zeff, q_edge
+    ! Relative errors of the given voltage or of temperature, density, exponents of the profiles and zeff
+    real(dp) :: volts_error, temperature_error, density_error, peaking_error, zeff_error
     ! Shells around the plasma from inside: half axes of the inner face of the first [m], thickness inside,
     ! outside and above [m], density [kg/m^3], names. Coils and supports [kg]
     integer, parameter :: shells = 12
@@ -88,7 +90,8 @@ program device_engineering
         wall_load, wall_area, full_power_years, highest_fluence, highest_heat, p_fusion
     namelist /pulse/ title, major_radius, minor_radius, elongation, current, inductive_share, &
         internal_inductance, ejima, beta_poloidal, flux_swing, lost_flux, loop_volts, temperature_axis, &
-        density_axis, temperature_edge, density_edge, peaking, zeff, q_edge
+        density_axis, temperature_edge, density_edge, peaking, zeff, q_edge, &
+        volts_error, temperature_error, density_error, peaking_error, zeff_error
     namelist /core_mass/ title, major_radius, half_axes, inside, outside, above, density, names, coil_mass
     namelist /plant/ title, p_fusion, p_neutron, p_charged, p_beam, p_electron_cyclotron, &
         p_ion_cyclotron, p_lower_hybrid, p_other, plug_efficiency, p_base, p_cold, cold_temperature, &
@@ -177,6 +180,7 @@ contains
         elongation = 1; current = 0; inductive_share = 1; internal_inductance = 0.85_dp; ejima = 0.45_dp
         beta_poloidal = 0; flux_swing = 0; lost_flux = 30; loop_volts = 0; temperature_axis = 0; density_axis = 0
         temperature_edge = 100; density_edge = 1.0e19_dp; peaking = 1; zeff = 1.5_dp; q_edge = 3
+        volts_error = 0.05_dp; temperature_error = 0.1_dp; density_error = 0.1_dp; peaking_error = 0.2_dp; zeff_error = 0.2_dp
         blanket_name = ''; shield_name = ''; blanket_thickness = 0; shield_thickness = 0; coverage = 1
         wall_load = 0; wall_area = 0; full_power_years = 0; highest_fluence = 1.0e23_dp; highest_heat = 2.0e3_dp
         half_axes = 0; inside = 0; outside = 0; above = 0; density = 0; names = ''; coil_mass = 0
@@ -189,7 +193,7 @@ contains
 
     subroutine coil_limits
         type(peak_field_t) :: peak
-        real(dp) :: current, slope(2), density, error, bend
+        real(dp) :: current, slope(2), density, error, bend, model
         print '(a)', '# '//trim(title)
         if (given_field > 0) then
             call superconductor_limits(given_field, field_error*given_field, given_density)
@@ -197,7 +201,7 @@ contains
         end if
         if (.not. min(depth, width) > 0) call fail('depth and width of the winding pack are needed')
         if (coils_file /= '') then
-            call any_coils(peak, current)
+            call any_coils(peak, current, model)
         else
             if (.not. (min(field, major_radius, inner_radius) > 0 .and. outer_radius > major_radius &
                 .and. coils > 2)) &
@@ -208,14 +212,14 @@ contains
             call leg_peak_field(coils, inner_radius, outer_radius, depth, width, current, peak)
             call row('axisymmetric field at the winding pack [T]', field*major_radius/(inner_radius + depth/2), 0.0_dp)
             slope = peak%slope(3:4)
+            ! Bends at the ends of the legs, racetrack and D-shaped coils
+            model = 1.5e-2_dp
         end if
         if (coils_file /= '') slope = peak%slope(1:2)
-        ! Legs: bends at their ends add up to 1.5 %. Coils of any shape: second order in the section over the radius
-        ! of curvature, 0.4 % at 0.15 and 1.3 % at 0.3 against the integral over the volume
         bend = max(depth, width)*peak%curvature
         if (bend > 0.3_dp) print '(a, f5.2, a)', 'OUTSIDE OF THE CHECKED RANGE: section over radius of curvature', bend, &
             ', checked up to 0.3, wider error'
-        error = norm2([1.5e-2_dp, 0.19_dp*bend**2, field_error, size_error*(slope(1)*depth + slope(2)*width)/peak%field])
+        error = norm2([model, field_error, size_error*(slope(1)*depth + slope(2)*width)/peak%field])
         call row('largest field at the conductor [T]', peak%field, error)
         call row('over the field on the axis', peak%field/field, error)
         call row('current of one coil [MA]', current/1e6_dp, field_error)
@@ -347,13 +351,13 @@ contains
     subroutine any_stress
         type(coil_set_t) :: set
         real(dp), allocatable :: amperes(:)
-        real(dp) :: energy
+        real(dp) :: energy, error
         if (.not. min(depth, width) > 0) call fail('depth and width of the winding pack are needed')
         print '(a)', '# '//trim(title)
         call read_coils(set, amperes)
-        call line_energy(set%a, set%first, amperes, depth, width, energy)
+        call line_energy(set%a, set%first, amperes, depth, width, energy, error)
         call row('mean field at major_radius [T]', field, field_error)
-        call row('stored energy of all coils [GJ]', energy/1e9_dp, norm2([0.02_dp, 2*field_error]))
+        call row('stored energy of all coils [GJ]', energy/1e9_dp, norm2([error, 2*field_error]))
         call minimum_mass(energy)
     end subroutine any_stress
 
@@ -394,9 +398,9 @@ contains
         if (.not. field > 0) field = mean
     end subroutine read_coils
 
-    subroutine any_coils(peak, current)
+    subroutine any_coils(peak, current, error)
         type(peak_field_t), intent(out) :: peak
-        real(dp), intent(out) :: current
+        real(dp), intent(out) :: current, error
         type(coil_set_t) :: set
         type(peak_field_t), allocatable :: each(:)
         real(dp), allocatable :: amperes(:)
@@ -411,9 +415,11 @@ contains
         at = maxloc(each%field, dim=1)
         peak = each(at)
         current = abs(amperes(at))
+        call coil_field_error(set, amperes, at, depth, width, peak, error, status)
+        if (status /= 0) call fail('lines of '//trim(coils_file))
         print '(2x, a, i0, a, 3f8.3, a)', 'largest field at coil ', at, ', point', &
             set%a(:, set%first(at) + peak%node - 1), ' m'
-        call row('largest force per length [MN/m]', maxval(each%force)/1e6_dp, norm2([0.02_dp, 2*field_error]))
+        call row('largest force per length [MN/m]', maxval(each%force)/1e6_dp, norm2([2*error, 2*field_error]))
     end subroutine any_coils
 
     !> Turns of the line of coil k around the circle of major_radius
@@ -433,7 +439,8 @@ contains
     !> Flux of the ramp, flux left for the flat top and its length
     subroutine pulse_flux_swing
         type(plasma_pulse_t) :: p
-        real(dp) :: volts, error, voltage_error, shape_error
+        type(loop_plasma_t) :: plasma, change
+        real(dp) :: volts, error, voltage_error, shape_error, parts(4)
         character(9), parameter :: what(9) = [character(9) :: 'R', 'a/R', 'kappa', 'current', 'l_i', 'C_Ejima', &
             'beta_p', 'swing', 'voltage']
         real(dp) :: x(9)
@@ -446,13 +453,26 @@ contains
             print '(a)', 'OUTSIDE OF THE RANGE of the inductance, a/R up to 0.5, elongation 1 to 2.2: error doubled'
             shape_error = 2*shape_error
         end if
-        volts = loop_volts; voltage_error = 0.05_dp
+        volts = loop_volts; voltage_error = volts_error
         if (.not. volts > 0) then
             if (.not. min(temperature_axis, density_axis) > 0) &
                 call fail('loop_volts or temperature_axis and density_axis are needed')
-            volts = loop_voltage(major_radius, minor_radius, elongation, inductive_share*current, temperature_axis, &
-                density_axis, peaking, [temperature_edge, density_edge], zeff, q_edge)
-            voltage_error = 0.3_dp
+            plasma = loop_plasma_t(r=major_radius, a=minor_radius, kappa=elongation, current=inductive_share*current, &
+                temperature=temperature_axis, density=density_axis, peaking=peaking, &
+                edge=[temperature_edge, density_edge], zeff=zeff, q_edge=q_edge)
+            call loop_voltage(plasma, volts, status, change, voltage_error)
+            ! No slope in zeff at 1: that in the middle of its error
+            if (status == 4) then
+                plasma%zeff = 1 + zeff_error/2
+                call loop_voltage(plasma, error, status, change)
+            end if
+            if (status /= 0) call fail('temperatures, densities, peaking above 0, zeff and q_edge from 1 on are needed')
+            parts = [(change%temperature*temperature_axis + change%edge(1)*temperature_edge)*temperature_error, &
+                (change%density*density_axis + change%edge(2)*density_edge)*density_error, &
+                norm2(change%peaking*peaking)*peaking_error, change%zeff*zeff*zeff_error]/volts
+            print '(2x, a, 3f6.1, a, f6.1, a, f5.1, a)', 'error of the voltage from temperature, density, profiles', &
+                100*abs(parts(1:3)), ', zeff', 100*abs(parts(4)), ', model', 100*voltage_error, ' %'
+            voltage_error = norm2([voltage_error, parts])
         end if
         call pulse_length(major_radius, minor_radius/major_radius, elongation, current, internal_inductance, ejima, &
             beta_poloidal, flux_swing, lost_flux, volts, p)

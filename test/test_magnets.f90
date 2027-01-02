@@ -182,33 +182,37 @@ contains
 
     !> Circular coil of rectangular section against a sum over circles of straight pieces.
     subroutine circle
-        real(dp) :: section(2), deviation(2)
+        real(dp) :: section(2), deviation(2), error
         type(peak_field_t) :: p
         real(dp) :: exact(2)
         integer :: k
         do k = 1, 2
             section = [0.2_dp, 0.3_dp]/2**(k - 1)
-            call one(section, 240, p)
+            call one(section, 240, p, error)
             exact = [bundle(section, 10, p), bundle(section, 20, p)]
             exact(1) = 2*exact(2) - exact(1)
             deviation(k) = p%field/exact(1) - 1
             print '(a, 2f6.3, a, f9.5, a, f9.5, a, es10.2, a, 2f6.2)', 'section', section, ' of a circle of 1 m:', &
                 p%field, ' T, sum', exact(1), ', deviation', deviation(k), ' at', p%u, p%v
+            print '(a, es10.2)', 'stated error', error
+            call check(abs(deviation(k)) < 1.1_dp*error .and. error < 1.5_dp*abs(deviation(k)), 'stated error of a circle')
         end do
         ! Terms of second order in section over radius are neglected: (0.15)^2 = 2 % and (0.075)^2
         call check(abs(deviation(1)) < 0.02_dp .and. abs(deviation(2)) < 0.006_dp, 'circular coil')
         call check(p%u < 0, 'largest field inside of the circle')
         call check(abs(p%curvature - 1) < 1e-6_dp, 'curvature')
     contains
-        subroutine one(size_, n, peak)
+        subroutine one(size_, n, peak, error_)
             real(dp), intent(in) :: size_(2)
             integer, intent(in) :: n
             type(peak_field_t), intent(out) :: peak
+            real(dp), intent(out) :: error_
             type(coil_set_t) :: set
             integer :: i, status
             call coil_set_from_polylines(set, [n], reshape([([cos(2*pi*i/n), sin(2*pi*i/n), 0.0_dp], i=1, n)], [3, n]), &
                 status=status)
             call coil_peak_field(set, [1.0e6_dp], 1, size_(1), size_(2), peak)
+            call coil_field_error(set, [1.0e6_dp], 1, size_(1), size_(2), peak, error_, status)
         end subroutine one
 
         real(dp) function bundle(size_, m, peak)
@@ -243,8 +247,8 @@ contains
         real(dp), parameter :: depth = 0.12_dp, width = 0.16_dp, h = 1e-4_dp
         type(coil_set_t) :: set
         type(peak_field_t) :: p, up, down, fine
-        real(dp) :: current(2), b, x(4), slope
-        integer :: i
+        real(dp) :: current(2), b, x(4), slope, error
+        integer :: i, status
         current = [1.0e6_dp, 1.3e6_dp]
         call make(n, 1.0_dp, set)
         call coil_peak_field(set, current, 1, depth, width, p)
@@ -252,6 +256,15 @@ contains
         print '(a, f9.5, a, f9.5, a, i0, 2f6.2, a, es10.3)', 'bent coil', p%field, ' T, sum', b, ' at ', p%node, &
             p%u, p%v, ', force per length', p%force
         call check(abs(p%field/b - 1) < 0.01_dp, 'bent coil')
+        call coil_field_error(set, current, 1, depth, width, p, error, status)
+        print '(a, 2es10.2, f6.3)', 'deviation, stated error, section over radius', p%field/b - 1, error, width*p%curvature
+        call check(status == 0 .and. abs(p%field/b - 1) < error .and. error < 0.02_dp, 'stated error of a bent coil')
+        ! Few points of the line: the error has to grow with that of the field
+        call make(16, 1.0_dp, set)
+        call coil_peak_field(set, current, 1, depth, width, up)
+        call coil_field_error(set, current, 1, depth, width, up, error, status)
+        print '(a, 2es10.2)', '16 points: deviation, stated error', up%field/b - 1, error
+        call check(abs(up%field/b - 1) < 1.2_dp*error, 'stated error with few points')
         call make(2*n, 1.0_dp, set)
         call coil_peak_field(set, current, 1, depth, width, fine)
         call check(abs(fine%field/p%field - 1) < 1e-3_dp, 'points of the line')

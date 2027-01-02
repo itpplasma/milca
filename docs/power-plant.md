@@ -49,7 +49,12 @@ The voltage is given, or follows from a stationary plasma with the same voltage 
 | external inductance | 3 %, doubled outside of the range | $a/R$ up to 0.5, $\kappa$ 1 to 2.2. Checked from 0.1 on |
 | $l_i$, $C_E$ | 0.05, 25 % | |
 | flux of the vertical field | 10 % | ellipse |
-| voltage from profiles | 30 % | profiles, effective charge |
+| voltage from profiles | next paragraph | $Z_{eff}$ from 1 on |
+
+The error of the voltage follows from those of the plasma through the exact derivatives. They are entries of the input: 10 % in temperature and density, 20 % in the exponents of the profiles and in
+$Z_{eff}$ unless given, a judgement for a plasma that does not exist yet. The model adds 3 %, by which the formula of the conductivity lies above [drift kinetics](verification-chain.md), the factor
+$1/\sqrt{1-\epsilon^2}$ that the mean of $1/R$ over a surface leaves out, and the difference to half as many surfaces. At $Z_{eff}=1$ the voltage has no slope in $Z_{eff}$, it grows like $\sqrt{Z_{eff}-1}$: the slope
+in the middle of the error counts. In the example 14 % come from the temperature, 15 % from $Z_{eff}$, 9 % from the profiles and 3 % from the model, 22 % together.
 
 ## Mass and cost
 
@@ -67,6 +72,7 @@ The cost depends on the net power alone. It cannot tell which of two designs is 
 |---|---|
 | power of a plant of round numbers, added up by hand | exact |
 | external inductance, flux of a vertical field against a perfectly conducting elliptic ring of 300 circles, seven shapes | 1.0 %, 1.3 %, error of the fit |
+| derivatives of the voltage in all twelve inputs against differences | 1e-7 |
 | conductivity of a uniform hydrogen plasma in a thin torus at 1 keV against the NRL formulary | 3 %, other Coulomb logarithm |
 | shell between shifted ellipses against a sum over rings | 1e-5 |
 | yearly rates pay back the debt | exact |

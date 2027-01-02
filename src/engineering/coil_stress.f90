@@ -6,12 +6,16 @@ module milca_coil_stress
     use milca_coils_3d, only: coil_mu0
     use milca_magnet_leaves, only: layer_stiffness, layer_stiffness_jvp, layer_stress, layer_stress_jvp, &
         layer_axial, layer_axial_jvp, bar_curvature
+    use milca_conductor_field, only: lines_refined
     implicit none
     private
     public :: layered_cylinder_t, layered_cylinder, toroidal_load, solenoid_load, hoop_force, d_coil_t, d_coil, &
         line_energy
 
     real(dp), parameter :: pi = acos(-1.0_dp)
+    !> Inductance of a ring with a rectangular section from its line: too small by up to this times the square
+    !! of the larger side over the radius, sides 0.05 to 0.3 m at 1 m (docs/coil-stress.md)
+    real(dp), parameter :: ring_error = 0.022_dp
 
     !> n layers, layer i between the radii r(i) and r(i + 1). Stiffness in the plane and along the axis [Pa], force
     !! density load(1) + load(2) r + load(3)/r along the radius [N/m^3], axial force [N]
@@ -232,12 +236,28 @@ contains
 
     !> Energy [J] of closed lines of current with a rectangular section: first(c) is the first
     !! point of coil c, x all points. Mutual terms between lines, own term with the length of
-    !! Landreman, Hurwitz and Antonsen that replaces the section.
-    subroutine line_energy(x, first, current, depth, width, energy)
+    !! Landreman, Hurwitz and Antonsen that replaces the section. error is relative: difference to twice
+    !! as many points, and terms of second order in the section over the radius of curvature and over the
+    !! distance of two lines
+    subroutine line_energy(x, first, current, depth, width, energy, error)
         real(dp), intent(in) :: x(:, :), current(:), depth, width
         integer, intent(in) :: first(:)
         real(dp), intent(out) :: energy
-        real(dp) :: t(3, size(x, 2)), reg, b1, b2, a2, own, distance(3), h
+        real(dp), intent(out), optional :: error
+        real(dp) :: finer(3, 2*size(x, 2)), second(2), more
+        call sum_lines(x, first, current, depth, width, energy, second)
+        if (.not. present(error)) return
+        call lines_refined(x, first, finer)
+        call sum_lines(finer, 2*first - 1, current, depth, width, more, second)
+        error = abs(more/energy - 1) + sum(abs(second))/energy
+    end subroutine line_energy
+
+    subroutine sum_lines(x, first, current, depth, width, energy, second)
+        real(dp), intent(in) :: x(:, :), current(:), depth, width
+        integer, intent(in) :: first(:)
+        real(dp), intent(out) :: energy, second(2)
+        real(dp) :: t(3, size(x, 2)), reg, b1, b2, a2, own, distance(3), h, pair, curvature, bent(3), &
+            side(3, 2, size(x, 2)), r2
         integer :: c, n, i, j, k, coil(size(x, 2))
         call bar_curvature(0.1_dp*depth, 0.1_dp*width, depth/2, width/2, 0.0_dp, 0.0_dp, b1, b2, reg)
         do c = 1, size(current)
@@ -246,10 +266,19 @@ contains
                 coil(first(c) + i) = c
                 t(:, first(c) + i) = (45*(at(i + 1) - at(i - 1)) - 9*(at(i + 2) - at(i - 2)) &
                     + at(i + 3) - at(i - 3))/60
+                ! Directions of depth and width as in coil_self_field
+                associate (along => t(:, first(c) + i), p => side(:, 1, first(c) + i), q => side(:, 2, first(c) + i))
+                    p = at(i) - sum(x(:, first(c):first(c) + n - 1), dim=2)/n
+                    p = p - dot_product(p, along)*along/dot_product(along, along)
+                    p = p/norm2(p)
+                    q = [along(2)*p(3) - along(3)*p(2), along(3)*p(1) - along(1)*p(3), along(1)*p(2) - along(2)*p(1)] &
+                        /norm2(along)
+                end associate
             end do
         end do
-        energy = 0
-        !$omp parallel do schedule(dynamic, 16) reduction(+:energy) private(c, n, h, a2, own, j, k, distance)
+        energy = 0; second = 0
+        !$omp parallel do schedule(dynamic, 16) reduction(+:energy, second) &
+        !$omp private(c, n, h, a2, own, j, k, distance, pair, curvature, bent, r2)
         do i = 1, size(x, 2)
             c = coil(i)
             if (.not. abs(current(c)) > 0) cycle
@@ -257,6 +286,9 @@ contains
             h = 2*pi/n
             a2 = dot_product(t(:, i), t(:, i))/h**2
             own = h*sqrt(a2)*log(64*a2/reg)
+            bent = x(:, first(c) + modulo(i - first(c) + 1, n)) - 2*x(:, i) + x(:, first(c) + modulo(i - first(c) - 1, n))
+            bent = bent - dot_product(bent, t(:, i))*t(:, i)/(h**2*a2)
+            curvature = norm2(bent)/(h**2*a2)
             do j = 1, size(x, 2)
                 distance = x(:, i) - x(:, j)
                 if (coil(j) == c) then
@@ -265,18 +297,24 @@ contains
                     own = own + dot_product(t(:, i), t(:, j))/sqrt(dot_product(distance, distance) + reg) &
                         - h**2*a2/sqrt(2*(1 - cos(h*k))*a2 + reg)
                 else
-                    energy = energy + current(c)*current(coil(j))*dot_product(t(:, i), t(:, j))/norm2(distance)
+                    pair = current(c)*current(coil(j))*dot_product(t(:, i), t(:, j))/norm2(distance)
+                    energy = energy + pair
+                    ! Mean of 1/distance over both sections, from its second derivatives
+                    r2 = dot_product(distance, distance)
+                    second(1) = second(1) + pair/(24*r2**2)*sum([depth, width]**2*(3*matmul(distance, side(:, :, i))**2 &
+                        + 3*matmul(distance, side(:, :, j))**2 - 2*r2))
                 end if
             end do
             energy = energy + current(c)**2*own
+            second(2) = second(2) + current(c)**2*abs(own)*ring_error*(curvature*max(depth, width))**2
         end do
         !$omp end parallel do
-        energy = energy*coil_mu0/(8*pi)
+        energy = energy*coil_mu0/(8*pi); second = second*coil_mu0/(8*pi)
     contains
         pure function at(m) result(p)
             integer, intent(in) :: m
             real(dp) :: p(3)
             p = x(:, first(c) + modulo(m, n))
         end function at
-    end subroutine line_energy
+    end subroutine sum_lines
 end module milca_coil_stress

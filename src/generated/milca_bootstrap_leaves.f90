@@ -153,4 +153,97 @@ pure elemental subroutine bootstrap_conductivity(ft, nue, z, root, ratio)
 
 end subroutine bootstrap_conductivity
 
+
+pure elemental subroutine bootstrap_conductivity_jvp(ft, nue, z, root, dft, dnue, dz, droot, dratio)
+    real(dp), intent(in) :: ft, nue, z, root, dft, dnue, dz, droot
+    real(dp), intent(out) :: dratio
+    real(dp) :: one_m_c_ft, inv_sqrt_z, inv_sqrt_z_nue, one_m_c7_10_ft, sqrt_nue, c_root_p_one, &
+        sqrt_nue_c_root_p_one, inv_prod_p_prod_p_one, inv_prod_p_prod_p_one_ft, inv_z
+
+    one_m_c_ft = 1 - ft*0.41_dp
+    inv_sqrt_z = 1.0_dp/sqrt(z)
+    inv_sqrt_z_nue = inv_sqrt_z*nue
+    one_m_c7_10_ft = 1 - ft*0.7_dp
+    sqrt_nue = sqrt(nue)
+    c_root_p_one = root*0.45_dp + 1
+    sqrt_nue_c_root_p_one = sqrt_nue*c_root_p_one
+    inv_prod_p_prod_p_one = 1.0_dp/(one_m_c_ft*inv_sqrt_z_nue*0.61_dp + one_m_c7_10_ft* &
+        sqrt_nue_c_root_p_one*0.25_dp + 1)
+    inv_prod_p_prod_p_one_ft = inv_prod_p_prod_p_one*ft
+    inv_z = 1.0_dp/z
+    dratio = -inv_prod_p_prod_p_one*((dft - inv_prod_p_prod_p_one_ft*(one_m_c_ft*inv_sqrt_z*(dnue* &
+        0.61_dp - inv_sqrt_z*inv_sqrt_z_nue*dz*0.305_dp) + one_m_c7_10_ft*(sqrt_nue*droot*0.1125_dp + &
+        c_root_p_one*dnue*0.125_dp/sqrt_nue) - dft*(inv_sqrt_z_nue*0.2501_dp + sqrt_nue_c_root_p_one* &
+        0.175_dp)))*(inv_z*(0.21_dp - inv_prod_p_prod_p_one_ft*(1.08_dp - inv_prod_p_prod_p_one_ft*0.99_dp)) &
+        + 1) - dz*ft*inv_z**2*(0.21_dp - inv_prod_p_prod_p_one_ft*(0.54_dp - inv_prod_p_prod_p_one_ft* &
+        0.33_dp)))
+
+end subroutine bootstrap_conductivity_jvp
+
+
+pure elemental subroutine bootstrap_conductivity_vjp(ft, nue, z, root, bratio, gft, gnue, gz, groot)
+    real(dp), intent(in) :: ft, nue, z, root, bratio
+    real(dp), intent(out) :: gft, gnue, gz, groot
+    real(dp) :: one_m_c_ft, inv_sqrt_z, inv_sqrt_z_nue, prod, one_m_c7_10_ft, sqrt_nue, &
+        c_root_p_one, sqrt_nue_c_root_p_one, inv_c_prod_p_prod_p_one, prod_2, prod_2_sq, inv_z, &
+        prod_m_c_inv_z_p_one, prod_3, prod_4, prod_3_prod_4
+
+    one_m_c_ft = 1 - ft*0.41_dp
+    inv_sqrt_z = 1.0_dp/sqrt(z)
+    inv_sqrt_z_nue = inv_sqrt_z*nue
+    prod = one_m_c_ft*inv_sqrt_z_nue
+    one_m_c7_10_ft = 1 - ft*0.7_dp
+    sqrt_nue = sqrt(nue)
+    c_root_p_one = root*0.45_dp + 1
+    sqrt_nue_c_root_p_one = sqrt_nue*c_root_p_one
+    inv_c_prod_p_prod_p_one = 1.0_dp/(prod*0.61_dp + one_m_c7_10_ft*sqrt_nue_c_root_p_one*0.25_dp + &
+        1)
+    prod_2 = inv_c_prod_p_prod_p_one*ft
+    prod_2_sq = prod_2**2
+    inv_z = 1.0_dp/z
+    prod_m_c_inv_z_p_one = inv_z*(prod_2*1.08_dp - prod_2_sq*0.99_dp) - (inv_z*0.21_dp + 1)
+    prod_3 = prod_2*prod_m_c_inv_z_p_one
+    prod_4 = inv_c_prod_p_prod_p_one*bratio
+    prod_3_prod_4 = prod_3*prod_4
+    gft = prod_4*(prod_m_c_inv_z_p_one + prod_3*(inv_sqrt_z_nue*0.2501_dp + sqrt_nue_c_root_p_one* &
+        0.175_dp))
+    gnue = -prod_3_prod_4*(one_m_c_ft*inv_sqrt_z*0.61_dp + one_m_c7_10_ft*c_root_p_one*0.125_dp/ &
+        sqrt_nue)
+    gz = bratio*(prod_3*prod*inv_c_prod_p_prod_p_one*inv_sqrt_z**2*0.305_dp + inv_z**2*(prod_2* &
+        prod_2_sq*0.33_dp + prod_2*0.21_dp - prod_2_sq*0.54_dp))
+    groot = -prod_3_prod_4*one_m_c7_10_ft*sqrt_nue*0.1125_dp
+
+end subroutine bootstrap_conductivity_vjp
+
+
+pure elemental subroutine bootstrap_circular_trapped(eps, ft)
+    real(dp), intent(in) :: eps
+    real(dp), intent(out) :: ft
+
+    ft = sqrt(eps)*(1.46_dp - eps*0.46_dp)
+
+end subroutine bootstrap_circular_trapped
+
+
+pure elemental subroutine bootstrap_circular_trapped_jvp(eps, deps, dft)
+    real(dp), intent(in) :: eps, deps
+    real(dp), intent(out) :: dft
+    real(dp) :: sqrt_eps
+
+    sqrt_eps = sqrt(eps)
+    dft = -deps*(sqrt_eps*0.46_dp - (1.46_dp - eps*0.46_dp)*0.5_dp/sqrt_eps)
+
+end subroutine bootstrap_circular_trapped_jvp
+
+
+pure elemental subroutine bootstrap_circular_trapped_vjp(eps, bft, geps)
+    real(dp), intent(in) :: eps, bft
+    real(dp), intent(out) :: geps
+    real(dp) :: sqrt_eps
+
+    sqrt_eps = sqrt(eps)
+    geps = -bft*(sqrt_eps*0.46_dp - (1.46_dp - eps*0.46_dp)*0.5_dp/sqrt_eps)
+
+end subroutine bootstrap_circular_trapped_vjp
+
 end module milca_bootstrap_leaves

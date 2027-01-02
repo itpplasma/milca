@@ -265,6 +265,161 @@ pure elemental subroutine pulse_flux_vjp(r, e, k, c, li, ce, bp, mu0, pi, blex, 
 end subroutine pulse_flux_vjp
 
 
+pure elemental subroutine pulse_profile(l, v0, ve, p, v)
+    real(dp), intent(in) :: l, v0, ve, p
+    real(dp), intent(out) :: v
+
+    v = ve - exp(l*p)*(ve - v0)
+
+end subroutine pulse_profile
+
+
+pure elemental subroutine pulse_profile_jvp(l, v0, ve, p, dl, dv0, dve, dp, dv)
+    use, intrinsic :: iso_fortran_env, only: fortsym_real64 => real64
+    real(fortsym_real64), intent(in) :: l, v0, ve, p, dl, dv0, dve, dp
+    real(fortsym_real64), intent(out) :: dv
+
+    dv = dve + exp(l*p)*(dv0 - dve + (v0 - ve)*(dl*p + dp*l))
+
+end subroutine pulse_profile_jvp
+
+
+pure elemental subroutine pulse_profile_vjp(l, v0, ve, p, bv, gl, gv0, gve, gp)
+    real(dp), intent(in) :: l, v0, ve, p, bv
+    real(dp), intent(out) :: gl, gv0, gve, gp
+    real(dp) :: exp_l_p, exp_l_p_bv, exp_l_p_bv_v0_m_ve
+
+    exp_l_p = exp(l*p)
+    exp_l_p_bv = exp_l_p*bv
+    exp_l_p_bv_v0_m_ve = exp_l_p_bv*(v0 - ve)
+    gl = exp_l_p_bv_v0_m_ve*p
+    gv0 = exp_l_p_bv
+    gve = bv*(1 - exp_l_p)
+    gp = exp_l_p_bv_v0_m_ve*l
+
+end subroutine pulse_profile_vjp
+
+
+pure elemental subroutine pulse_collisionality(x, r, a, n, t, z, q, lnl, nue)
+    real(dp), intent(in) :: x, r, a, n, t, z, q, lnl
+    real(dp), intent(out) :: nue
+    real(dp) :: c, a_x
+
+    c = 6.921e-18_dp
+    a_x = a*x
+    nue = c*lnl*n*z*r**2*(1 - x**2*(1 - q))/(a_x*sqrt(a_x/r)*t**2)
+
+end subroutine pulse_collisionality
+
+
+pure elemental subroutine pulse_collisionality_jvp(x, r, a, n, t, z, q, lnl, dx, dr, da, dn, dt, dz, &
+        dq, dlnl, dnue)
+    real(dp), intent(in) :: x, r, a, n, t, z, q, lnl, dx, dr, da, dn, dt, dz, dq, dlnl
+    real(dp), intent(out) :: dnue
+    real(dp) :: n_z, one_m_q, inv_x, inv_x_one_m_one_m_q_x_sq, dnue_prod, x_inv_r, sqrt_x_inv_r_a, &
+        inv_sqrt_x_inv_r_a, c, c_r, sqrt_x_inv_r_a_r, a_t
+
+    n_z = n*z
+    one_m_q = 1 - q
+    inv_x = 1.0_dp/x
+    inv_x_one_m_one_m_q_x_sq = inv_x*(1 - one_m_q*x**2)
+    dnue_prod = inv_x_one_m_one_m_q_x_sq*lnl
+    x_inv_r = x/r
+    sqrt_x_inv_r_a = sqrt(x_inv_r*a)
+    inv_sqrt_x_inv_r_a = 1.0_dp/sqrt_x_inv_r_a
+    c = 6.921e-18_dp
+    c_r = c*r
+    sqrt_x_inv_r_a_r = sqrt_x_inv_r_a*r
+    a_t = a*t
+    dnue = r*(n_z*dnue_prod*(inv_sqrt_x_inv_r_a*c*dr - c_r*inv_x**2*(sqrt_x_inv_r_a_r*x*(a*dt*2 + &
+        da*t) + a_t*(sqrt_x_inv_r_a_r*dx - x*(sqrt_x_inv_r_a*dr - inv_sqrt_x_inv_r_a*(a*(dx - x_inv_r*dr) + &
+        da*x)*0.5_dp)))/(a_t*a)) + c_r*inv_sqrt_x_inv_r_a*(n_z*(inv_x_one_m_one_m_q_x_sq*dlnl + lnl*(dq*x - &
+        one_m_q*dx*2)) + dnue_prod*(dn*z + dz*n)))/(a_t*t)
+
+end subroutine pulse_collisionality_jvp
+
+
+pure elemental subroutine pulse_collisionality_vjp(x, r, a, n, t, z, q, lnl, bnue, gx, gr, ga, gn, &
+        gt, gz, gq, glnl)
+    real(dp), intent(in) :: x, r, a, n, t, z, q, lnl, bnue
+    real(dp), intent(out) :: gx, gr, ga, gn, gt, gz, gq, glnl
+    real(dp) :: inv_x, one_m_q, inv_x_one_m_one_m_q_x_sq, neg_c, r_inv_a, prod, neg_c_prod, &
+        neg_prod, c, c_prod, n_z, inv_t, bnue_inv_t_sq, bnue_inv_t_sq_lnl, bnue_inv_t_sq_lnl_r, &
+        n_z_bnue_inv_t_sq_lnl_r, neg_n_z_prod, neg_prod_2, neg_prod_3
+
+    inv_x = 1.0_dp/x
+    one_m_q = 1 - q
+    inv_x_one_m_one_m_q_x_sq = inv_x*(1 - one_m_q*x**2)
+    neg_c = 6.921e-18_dp
+    r_inv_a = r/a
+    prod = r_inv_a/sqrt(a*x/r)
+    neg_c_prod = neg_c*prod
+    neg_prod = inv_x_one_m_one_m_q_x_sq*neg_c_prod
+    c = 1.3842e-17_dp
+    c_prod = prod*c
+    n_z = n*z
+    inv_t = 1.0_dp/t
+    bnue_inv_t_sq = bnue*inv_t**2
+    bnue_inv_t_sq_lnl = bnue_inv_t_sq*lnl
+    bnue_inv_t_sq_lnl_r = bnue_inv_t_sq_lnl*r
+    n_z_bnue_inv_t_sq_lnl_r = n_z*bnue_inv_t_sq_lnl_r
+    neg_n_z_prod = n_z*neg_prod
+    neg_prod_2 = bnue_inv_t_sq_lnl*neg_n_z_prod
+    neg_prod_3 = bnue_inv_t_sq_lnl_r*neg_prod
+    gx = -n_z_bnue_inv_t_sq_lnl_r*(inv_x*neg_prod*1.5_dp + c_prod*one_m_q)
+    gr = neg_prod_2*2.5_dp
+    ga = -neg_prod_2*r_inv_a*1.5_dp
+    gn = neg_prod_3*z
+    gt = -c_prod*inv_t*n_z_bnue_inv_t_sq_lnl_r*inv_x_one_m_one_m_q_x_sq
+    gz = neg_prod_3*n
+    gq = n_z_bnue_inv_t_sq_lnl_r*neg_c_prod*x
+    glnl = bnue_inv_t_sq*neg_n_z_prod*r
+
+end subroutine pulse_collisionality_vjp
+
+
+pure elemental subroutine pulse_voltage(r, a, k, c, s, v)
+    real(dp), intent(in) :: r, a, k, c, s
+    real(dp), intent(out) :: v
+
+    v = c*r*2/(k*s*a**2)
+
+end subroutine pulse_voltage
+
+
+pure elemental subroutine pulse_voltage_jvp(r, a, k, c, s, dr, da, dk, dc, ds, dv)
+    real(dp), intent(in) :: r, a, k, c, s, dr, da, dk, dc, ds
+    real(dp), intent(out) :: dv
+    real(dp) :: a_k, a_k_s
+
+    a_k = a*k
+    a_k_s = a_k*s
+    dv = (c*(dr - r*(a_k*ds + s*(a*dk + da*k*2))/a_k_s) + dc*r)*2/(a_k_s*a)
+
+end subroutine pulse_voltage_jvp
+
+
+pure elemental subroutine pulse_voltage_vjp(r, a, k, c, s, bv, gr, ga, gk, gc, gs)
+    real(dp), intent(in) :: r, a, k, c, s, bv
+    real(dp), intent(out) :: gr, ga, gk, gc, gs
+    real(dp) :: inv_a, inv_k, inv_s, inv_k_inv_s_bv_inv_a_sq, prod, prod_r, two_prod_r
+
+    inv_a = 1.0_dp/a
+    inv_k = 1.0_dp/k
+    inv_s = 1.0_dp/s
+    inv_k_inv_s_bv_inv_a_sq = inv_k*inv_s*bv*inv_a**2
+    prod = inv_k_inv_s_bv_inv_a_sq*c
+    prod_r = prod*r
+    two_prod_r = prod_r*2
+    gr = prod*2
+    ga = -inv_a*prod_r*4
+    gk = -inv_k*two_prod_r
+    gc = inv_k_inv_s_bv_inv_a_sq*r*2
+    gs = -inv_s*two_prod_r
+
+end subroutine pulse_voltage_vjp
+
+
 pure elemental subroutine breeding(t, s, a1, l1, p1, a0, l0, p0, q)
     real(dp), intent(in) :: t, s, a1, l1, p1, a0, l0, p0
     real(dp), intent(out) :: q

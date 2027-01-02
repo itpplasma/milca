@@ -242,17 +242,68 @@ contains
     !> Ring with a rectangular section: inductance mu0 R (ln(8 R/g) - 2) with the geometric mean
     !! distance g = 0.2235 (a + b) of the section from itself (Grover, Inductance Calculations)
     subroutine ring
-        real(dp) :: x(3, 64), energy, inductance, a
-        integer :: i
+        real(dp) :: x(3, 128), energy, inductance, a, error, deviation, section(2), distance
+        integer :: i, k
         do i = 1, 64
             a = 2*pi*(i - 1)/64
             x(:, i) = [cos(a), sin(a), 0.0_dp]
         end do
-        call line_energy(x, [1, 65], [1.0_dp], 0.04_dp, 0.06_dp, energy)
+        x(:, 65:) = x(:, :64)
+        call line_energy(x(:, :64), [1, 65], [1.0_dp], 0.04_dp, 0.06_dp, energy)
         inductance = coil_mu0*(log(8/(0.2235_dp*0.1_dp)) - 2)
         print '(a, 2es14.6)', 'inductance of a ring', 2*energy, inductance
         ! The constant 0.2235 holds within 0.2 % for any ratio of the sides, the curvature adds (a/R)^2
         call check(abs(2*energy/inductance - 1) < 1.5e-3_dp, 'inductance of a ring')
+        ! Two thick rings on one axis against circles over their sections. The stated error holds and is not wide
+        do k = 1, 4
+            section = [0.2_dp, 0.3_dp]; if (mod(k, 2) == 0) section = section/2
+            distance = merge(0.5_dp, 20.0_dp, k > 2)
+            x(3, 65:) = distance
+            call line_energy(x, [1, 65, 129], [1.0_dp, 1.0_dp], section(1), section(2), energy, error)
+            inductance = (4*bundle(section, distance, 20) - bundle(section, distance, 10))/3
+            deviation = 2*energy/inductance - 1
+            print '(a, 2f6.3, a, f5.1, 3es12.4)', 'rings of', section, ' at', distance, inductance, deviation, error
+            call check(abs(deviation) < error .and. error < 0.1_dp*maxval(section)**2, 'stated error of two rings')
+        end do
+    contains
+        !> Twice the energy of two rings of radius 1 m at the distance along the axis, m x m circles in each
+        real(dp) function bundle(sides, apart, m) result(l)
+            real(dp), intent(in) :: sides(2), apart
+            integer, intent(in) :: m
+            real(dp) :: r(m*m), z(m*m)
+            integer :: p, q
+            do p = 1, m
+                do q = 1, m
+                    r((p - 1)*m + q) = 1 + sides(1)*((p - 0.5_dp)/m - 0.5_dp)
+                    z((p - 1)*m + q) = sides(2)*((q - 0.5_dp)/m - 0.5_dp)
+                end do
+            end do
+            l = 0
+            do p = 1, m*m
+                do q = 1, m*m
+                    l = l + 2*mutual(r(p), r(q), z(p) - z(q) + apart)
+                    if (p /= q) l = l + 2*mutual(r(p), r(q), z(p) - z(q))
+                end do
+                l = l + 2*coil_mu0*r(p)*(log(8*r(p)/(0.2235_dp*sum(sides)/m)) - 2)
+            end do
+            l = l/real(m, dp)**4
+        end function bundle
+
+        !> Maxwell's formula, complete elliptic integrals by the arithmetic-geometric mean
+        real(dp) function mutual(r1, r2, z)
+            real(dp), intent(in) :: r1, r2, z
+            real(dp) :: m, u, v, next, total, first
+            integer :: i_
+            m = 4*r1*r2/((r1 + r2)**2 + z**2)
+            u = 1; v = sqrt(1 - m); total = m/2
+            do i_ = 0, 20
+                total = total + 2.0_dp**i_*((u - v)/2)**2
+                next = (u + v)/2; v = sqrt(u*v); u = next
+                if (abs(u - v) < 1e-15_dp) exit
+            end do
+            first = pi/(2*u)
+            mutual = coil_mu0*sqrt(r1*r2)*((2/sqrt(m) - sqrt(m))*first - 2/sqrt(m)*first*(1 - total))
+        end function mutual
     end subroutine ring
 end module stress_cases
 
