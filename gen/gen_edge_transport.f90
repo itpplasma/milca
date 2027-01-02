@@ -190,7 +190,9 @@ program gen_edge_transport
     lim = sym('sl')
     fast = sqrt(mi/c)*u - lim
     ! With mw = 0 ions leave with the speed of sound and the density of the node, whatever momentum they had.
-    fast = 1 + sym('mw')*(fast + sqrt(fast**2 + rat(1_8, 100_8)))/2
+    ! Up to the speed of sound this is exact, above it goes over within a twentieth of it.
+    fast = (fast + sqrt(fast**2 + rat(1_8, 1000000000000_8)))/2
+    fast = 1 + sym('mw')*fast**3/(fast**2 + rat(1_8, 400_8))
     along = lim + fast - 1
     n = (qe*(re*exp(ye) + ri*exp(yi)) + sym('on')*mi*u**2 + (1 - lim)*sqrt(mi*c)*u)/((1 + along*fast)*c)
     n = exp(li)*(1 + sym('mw')*(n - 1))
@@ -204,11 +206,13 @@ program gen_edge_transport
     lam = sym('lam') - sym('ev')/2*log(re + ri*exp(zi - ze)); ph = sym('ph'); x = sym('x')
     ! No more electrons than the random flux reach a sheath without a barrier, so the barrier
     ! is the positive part of x, rounded over a tenth of the temperature.
-    bar = (x + sqrt(x**2 + rat(1_8, 100_8)))/2
+    ! Without a potential, ev = 0, the barrier is x itself and lets through as many electrons as
+    ! ions arrive, however fast these are.
+    bar = sym('ev')*(x + sqrt(x**2 + rat(1_8, 100_8)))/2 + (1 - sym('ev'))*x
     ! E x B carries no current. It brings the heat 5/2 Te or gami Ti of each of its particles to the
     ! sheath, and the flow along the field the rest. The electrons that the sheath then sends back
     ! along the field, eb, have the temperature of the wall.
-    d = re*power*exp(lam - bar)
+    d = re*power*(sym('ev')*exp(lam - bar) + (1 - sym('ev'))*fast)
     ti = qe*(re*power*fast - d)
     tm = (exp(ye) + exp(ze))/2
     ! The thermal force of electrons falls with their conduction where alf limits both. The heat
