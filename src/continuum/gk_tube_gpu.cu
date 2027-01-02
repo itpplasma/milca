@@ -40,9 +40,10 @@ struct dims { int nx, ny, nv, nmu, nz, nkx, nky, modes, fields, slabs; };
 struct tables {
     dims d;
     real *kx, *ky, *v, *mu, *bmag, *dbdz, *dv, *hvk, *w, *sf, *j0, *den, *cvd, *gbd, *hyp, *endw, *fluxfac, *wave;
+    real *lv, *ly, *j1, *k2, *vp; // collisions: operators in v and, per z, in mu, J1, k_perp^2 rho^2, v_perp(z, mu)
     double *zonal;             // wz/(den avgden): <phi> from the density of the lines k_y = 0
     int *mode, *base, *length; // point of a chain -> mode, first buffer element, length of the chain
-    real gradpar, tau, fprim, tprim, kxfac;
+    real gradpar, tau, fprim, tprim, kxfac, nu;
 };
 int blocks(size_t n, int b) { return (int)((n + b - 1)/b); }
 #define EACH(n) size_t i = (size_t)blockIdx.x*blockDim.x + threadIdx.x; if (i >= (size_t)(n)) return
@@ -127,6 +128,26 @@ GPU adjoint(tables t, real damp, const cplx* l, const cplx* str, cplx* out, cplx
     if (m > 0) NAME(gk_tube_adjoint)(c.x, c.y, o.x, o.y, k.x, k.y, t.v[a], t.mu[b], t.bmag[z], t.dbdz[z], t.gradpar, t.cvd[zm], t.gbd[zm],
         t.ky[y], t.fprim, t.tprim, t.hyp[m], damp*t.endw[zm], &r.x, &r.y, &e.x, &e.y);
     out[i] = r; back[i] = e;
+}
+// Dougherty collisions of h, symmetric, so that the adjoint uses them as well. back: a second array they are added to
+GPU moments(tables t, const cplx* h, cplx* u)
+{
+    const dims& d = t.d; EACH(d.nz*d.modes); int z = i/d.modes, m = i%d.modes; double r[6] = {0};
+    for (int b = 0; b < d.nmu; b++) { int f = z*d.nmu + b; real j0 = t.j0[(size_t)f*d.modes + m], j1 = t.j1[(size_t)f*d.modes + m];
+        for (int a = 0; a < d.nv; a++) { int s = f*d.nv + a; cplx c = h[(size_t)s*d.modes + m]; real x[6];
+            NAME(gk_tube_moment)(c.x, c.y, t.v[a], t.mu[b], t.bmag[z], t.vp[f], j0, j1, t.w[s], x, x + 1, x + 2, x + 3, x + 4, x + 5);
+            for (int e = 0; e < 6; e++) r[e] += x[e]; } }
+    for (int e = 0; e < 3; e++) { u[3*i + e].x = r[2*e]; u[3*i + e].y = r[2*e + 1]; }
+}
+GPU collide(tables t, const cplx* h, const cplx* u, cplx* out, cplx* back)
+{
+    const dims& d = t.d; EACH((size_t)d.slabs*d.modes); POINT; if (m == 0) return;
+    const cplx *g = h + i - (size_t)a*d.modes, *k = h + i - (size_t)b*d.nv*d.modes, *c = u + 3*zm; cplx x = {0, 0}, w = {0, 0}, r;
+    for (int e = 0; e < d.nv; e++) { real o = t.lv[a + e*d.nv]; cplx q = g[(size_t)e*d.modes]; x.x += o*q.x; x.y += o*q.y; }
+    for (int e = 0; e < d.nmu; e++) { real o = t.ly[(z*d.nmu + e)*d.nmu + b]; cplx q = k[(size_t)e*d.nv*d.modes]; w.x += o*q.x; w.y += o*q.y; }
+    NAME(gk_tube_collide)(h[i].x, h[i].y, x.x, x.y, w.x, w.y, c[0].x, c[0].y, c[1].x, c[1].y, c[2].x, c[2].y, t.v[a], t.mu[b], t.bmag[z],
+        t.vp[f], t.j0[(size_t)f*d.modes + m], t.j1[(size_t)f*d.modes + m], t.sf[s], t.k2[zm], t.nu, &r.x, &r.y);
+    out[i].x += r.x; out[i].y += r.y; if (back) { back[i].x += r.x; back[i].y += r.y; }
 }
 // Derivative in the gradients and in d_perp: out = drive(fprim, tprim) - dhyp hyp q + 0 out
 GPU parameters(tables t, real fprim, real tprim, real dhyp, const cplx* q, const cplx* phi, cplx* out)
@@ -221,7 +242,7 @@ struct lines { // transforms of n slabs
 enum { STATES = 9 };
 struct solver {
     tables t; double *wz = 0, *work = 0, *mode_sums = 0; real *peaks = 0; real rate_lin, cfl, dt_max, damp_ends, kxmax, kymax; bool nonlinear, filter;
-    double2 *mean = 0; cplx *n = 0, *phi = 0, *dphi = 0, *chi = 0, *h = 0, *str = 0, *u = 0, *r = 0; cplx *x[STATES] = {0};
+    double2 *mean = 0; cplx *n = 0, *phi = 0, *dphi = 0, *chi = 0, *h = 0, *str = 0, *u = 0, *r = 0, *moment = 0; cplx *x[STATES] = {0};
     lines tile, fields, points; std::vector<std::pair<cufftHandle, size_t>> chains; std::vector<void*> owned; size_t size;
     double dt = 1, full = 1; long bytes = 0;
 
@@ -272,10 +293,15 @@ struct solver {
         return 0;
     }
     lines second;
+    int collisions(const cplx* a, cplx* out, cplx* back)
+    {
+        if (!(t.nu > 0)) return 0;
+        moments<<<blocks((size_t)t.d.nz*t.d.modes, 128), 128>>>(t, a, moment); collide<<<blocks(size, 256), 256>>>(t, a, moment, out, back); return 0;
+    }
     int linear(const cplx* q, const cplx* p, cplx* out)
     {
         int k = blocks(size, 256); total<<<k, 256>>>(t, q, p, h); TRY(stream(h, 1, 1, filter));
-        ::rate<<<k, 256>>>(t, (real)(damp_ends/full), q, h, p, str, out); return 0;
+        ::rate<<<k, 256>>>(t, (real)(damp_ends/full), q, h, p, str, out); return collisions(h, out, 0);
     }
     int rhs(const cplx* q, cplx* out)
     { TRY(field(q, phi)); TRY(linear(q, phi, out)); if (nonlinear) TRY(bracket(1, q, phi, 0, out)); return 0; }
@@ -297,7 +323,7 @@ struct solver {
     {
         int k = blocks(size, 256);
         for (int e = 0; e < 4; e++) { double one[4] = {0, 0, 0, 0}, v; one[e] = 1; TRY(parameter(one, q, x[8])); TRY(product_of(l, x[8], &v)); apar[e] += v; }
-        TRY(stream(l, -1, 1, filter)); ::adjoint<<<k, 256>>>(t, (real)(damp_ends/full), l, str, out, x[8]);
+        TRY(stream(l, -1, 1, filter)); ::adjoint<<<k, 256>>>(t, (real)(damp_ends/full), l, str, out, x[8]); TRY(collisions(l, out, x[8]));
         if (nonlinear) { TRY(field(q, phi)); TRY(bracket(-1, l, phi, 0, out)); TRY(bracket(1, l, 0, q, x[8])); }
         TRY(field(x[8], phi)); total<<<k, 256>>>(t, out, phi, out); return 0;
     }
@@ -333,17 +359,19 @@ struct solver {
 extern "C" int NAME(gk_gpu_create)(const int* n, const double* p, const double* kx, const double* ky, const double* v, const double* mu,
     const double* bmag, const double* dbdz, const double* dv, const double* hvk, const double* w, const double* sf, const double* j0,
     const double* den, const double* cvd, const double* gbd, const double* hyp, const double* endw, const double* wz, const double* fluxfac,
-    const double* avgden, int nchain, const int* ch_n, const int* ch_j, const int* ch_i, void** handle)
+    const double* avgden, const double* lv, const double* ly, const double* j1, const double* k2, const double* vp, int nchain, const int* ch_n, const int* ch_j, const int* ch_i, void** handle)
 {
     solver* s = new (std::nothrow) solver; *handle = s; if (!s) return cudaErrorMemoryAllocation;
     dims d; d.nx = n[0]; d.ny = n[1]; d.nv = n[2]; d.nmu = n[3]; d.nz = n[4]; d.nkx = n[5]; d.nky = n[6]; d.modes = d.nkx*d.nky; d.fields = d.nmu*d.nz; d.slabs = d.fields*d.nv;
     tables& t = s->t; t.d = d; s->nonlinear = n[7]; s->filter = n[8]; s->size = (size_t)d.slabs*d.modes; size_t points = (size_t)d.nz*d.modes;
-    t.gradpar = p[0]; t.tau = p[1]; t.fprim = p[2]; t.tprim = p[3]; t.kxfac = p[4]; s->damp_ends = p[5]; s->cfl = p[6]; s->dt_max = p[7]; s->rate_lin = p[8];
+    t.gradpar = p[0]; t.tau = p[1]; t.fprim = p[2]; t.tprim = p[3]; t.kxfac = p[4]; s->damp_ends = p[5]; s->cfl = p[6]; s->dt_max = p[7]; s->rate_lin = p[8]; t.nu = p[9];
     s->kxmax = 0; s->kymax = 0; for (int i = 0; i < d.nkx; i++) s->kxmax = fmax(s->kxmax, kx[i]); for (int i = 0; i < d.nky; i++) s->kymax = fmax(s->kymax, ky[i]);
     TRY(s->load(t.kx, kx, d.nkx)); TRY(s->load(t.ky, ky, d.nky)); TRY(s->load(t.v, v, d.nv)); TRY(s->load(t.mu, mu, d.nmu)); TRY(s->load(t.bmag, bmag, d.nz));
     TRY(s->load(t.dbdz, dbdz, d.nz)); TRY(s->load(t.dv, dv, d.nv*d.nv)); TRY(s->load(t.hvk, hvk, d.nv*d.nv)); TRY(s->load(t.w, w, d.slabs)); TRY(s->load(t.sf, sf, d.slabs));
     TRY(s->load(t.j0, j0, (size_t)d.fields*d.modes)); TRY(s->load(t.den, den, points)); TRY(s->load(t.cvd, cvd, points)); TRY(s->load(t.gbd, gbd, points));
     TRY(s->load(t.hyp, hyp, d.modes)); TRY(s->load(t.endw, endw, points)); TRY(s->load(s->wz, wz, d.nz)); TRY(s->load(t.fluxfac, fluxfac, d.nz));
+    TRY(s->load(t.lv, lv, d.nv*d.nv)); TRY(s->load(t.ly, ly, (size_t)d.nz*d.nmu*d.nmu)); TRY(s->load(t.vp, vp, d.fields)); TRY(s->load(t.k2, k2, points));
+    TRY(s->load(t.j1, j1, (size_t)d.fields*d.modes)); TRY(s->make(s->moment, 3*points));
     std::vector<double> zonal((size_t)d.nz*d.nkx, 0.0);
     for (int z = 0; z < d.nz; z++) for (int i = 1; i < d.nkx; i++) zonal[(size_t)z*d.nkx + i] = wz[z]/(den[(size_t)z*d.modes + i]*avgden[i]);
     TRY(s->load(t.zonal, zonal.data(), zonal.size()));
@@ -393,5 +421,6 @@ extern "C" int NAME(gk_gpu_diagnose)(void* p, double* total, double* flux, doubl
     solver& s = *(solver*)p; const dims& d = s.t.d; size_t points = (size_t)d.nz*d.modes; TRY(s.rhs(s.x[0], s.x[2]));
     sums<<<blocks(points, 128), 128>>>(s.t, (real)(s.damp_ends/s.full), s.wz, s.x[0], s.h, s.phi, s.str, s.x[2], s.work); TRY(s.collect_sum(SUMS, total));
     TRY(cudaMemcpy(flux, s.mode_sums, d.modes*sizeof(double), cudaMemcpyDeviceToHost)); std::vector<real> c(2*points);
+    total[SUMS] = 0; if (s.t.nu > 0) { TRY(cudaMemset(s.x[3], 0, s.size*sizeof(cplx))); TRY(s.collisions(s.h, s.x[3], 0)); TRY(s.product_of(s.h, s.x[3], total + SUMS)); }
     TRY(cudaMemcpy(c.data(), s.phi, c.size()*sizeof(real), cudaMemcpyDeviceToHost)); for (size_t i = 0; i < c.size(); i++) phi[i] = c[i]; return cudaGetLastError();
 }
