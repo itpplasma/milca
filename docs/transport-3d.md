@@ -300,7 +300,7 @@ cross the other two and fly on to the wall, and the cells of `edge_cells_t` beyo
 | outer, area \(S\) | ions \(\alpha\,nc_sS\) with the momentum \(m_iu\) each, heat \(\beta\,nc_sT_\sigma S\) of each species, \(c_s^2=(T_e+T_i)/m_i\), (\(\alpha,\beta\)) = `side_leak`. The share `recycling` of the ions returns as atoms of \(T_i\) or, with `side_release = 'reflected'`, as from a wall. Carbon leaves with \(\alpha n_kc_sS\) and stays away |
 | private | no flux by diffusion |
 
-The drifts pass the outer and the private surface on top of these conditions, in either direction: E x B through the face with \(n\), \(T_\sigma\) and \(u\) continued linearly in \(\ln n\), \(\ln T_\sigma\) and \(u\) from the cell to the surface (`fa_onto`), and the gradient and curvature of the field with
+The drifts pass the outer and the private surface on top of these conditions, in either direction: E x B through the face with \(n\), \(T_\sigma\) and \(u\) continued linearly in \(\ln n\), \(\ln T_\sigma\) and \(u\) from the cell to the surface (`fa_onto`, with the slope between its neighbours alone), and the gradient and curvature of the field with
 \(2G/(eBR)\) along \(Z\), \(G\) the means of the moving Maxwellian below, of particles, momentum, energy and current (`pass`). A surface closed to them would collect the ions, as if a wall stood there that returns none: in the private region of TCV-X21 the density would rise towards
 the surface instead of falling. At the stairs the flow along the surface leaves one cell and enters the next. With one state at the surface for both nothing remains of it, while the states of the cells, at different distances, would leave 9 % of it behind per step where the density falls by \(e^{0.5}\) per cell. The density of each charge of carbon falls towards the surface like that of the fuel. Ions that are lost through a surface return as atoms, those beside the plasma by `side_release`. Carbon that leaves with them stays away.
 
@@ -565,6 +565,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | magnetic drift into the cells at a flat wall that no ion passes, pressure changing along it: ions, current and charge 1 of an impurity, 16 and 32 cells (`drift_wall`) | 12 and 5.3 % |
 | the same at surfaces that the drifts pass, over the flux of the closed wall | 12 and 5.3 % |
 | E x B along a surface that the grid meets in steps of three cells, net ions over the flow through the steps (`surface_steps`) | \(4\cdot10^{-4}\), the change of \(R^2\) over a step at most \(1.3\cdot10^{-3}\) |
+| change of the flow through a step with the density of its cell, \(\mathrm d\ln\Gamma/\mathrm d\ln n-1\) (`surface_steps`) | below \(10^{-4}\) |
 | ions and energy that the cells lose by drifts over what passes the surfaces, with flow and potential | \(2\cdot10^{-12}\) |
 | ions at two plates with E x B of 0.4 and 0.8 \(c_sb_n\) towards one of them and a uniform source, exact shares \((2\pm V/c_sb)/4\), 14 and 42 rows (`drift_sheath`) | 0.2 % of all ions, density 4 and 8 % with 42 rows |
 | ions into a plate from a plasma at 3 and 0.5 times the speed of sound, exact fluxes \(nu\) and \(n(c_s^2+u^2)/2c_s\) (`sheath`) | 0.03 and 0.001 % |

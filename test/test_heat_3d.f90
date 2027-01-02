@@ -2311,7 +2311,8 @@ contains
         real(dp), allocatable :: y(:, :), up(:, :), down(:, :), past(:, :), flow(:, :), depth(:)
         integer, allocatable :: passing(:)
         logical, allocatable :: steps(:)
-        real(dp) :: net(2, 2)
+        real(dp) :: net(2, 2), part(3), most
+        real(dp), allocatable :: down2(:, :)
         integer :: i, j, k
         logical :: ok(2)
         field%r0 = 200; field%f = -200; field%q0 = 50; field%q2 = 0; field%periods = 0
@@ -2337,7 +2338,7 @@ contains
                 steps(m%rim(1, i)) = abs(m%x(3, m%rim(1, i)) - 0.5_dp*h) < 1.1_dp*h
             end associate
         end do
-        allocate (y(5, m%n), up(5, m%n), down(5, m%n), past(m%n, 2), flow(m%n, 2))
+        allocate (y(5, m%n), up(5, m%n), down(5, m%n), down2(5, m%n), past(m%n, 2), flow(m%n, 2))
         do k = 1, 2
             if (k == 2) call fa_onto(m, spread(normal, 2, m%n), depth, model%beside, model%share)
             ! Half the difference of the flows of both directions leaves out the other drifts.
@@ -2364,6 +2365,26 @@ contains
         call require(count(steps) == 9 .and. all(abs(net(:, 1)) > 0.05_dp), 'steps of three cells')
         ! E x B goes with R/B_phi, that is R^2, which changes by 2 (3 h)/R over a step.
         call require(all(abs(net(:, 2)) < 6*h/field%r0), 'no ions from a flow along the surface')
+        ! What flows through the surface follows the density of the cell. If more came in than in
+        ! proportion, an excess would feed itself, and if less went out, an empty cell would go on
+        ! to lose ions.
+        y(3, :) = log(1e19_dp)
+        most = 0
+        do i = 1, m%n
+            if (.not. steps(i)) cycle
+            do k = 1, 3
+                up = y; up(3, i) = up(3, i) + (k - 2)*1e-3_dp
+                call flow_residual(m, model, up, down, ok(1))
+                passing = model%passing; model%passing = 0
+                call flow_residual(m, model, up, down2, ok(2))
+                model%passing = passing
+                call require(all(ok), 'plasma with more ions in a cell')
+                part(k) = down(3, i) - down2(3, i)
+            end do
+            most = max(most, abs((part(3) - part(1))/(2e-3_dp*part(2)) - 1))
+        end do
+        print '(a, es10.2)', 'flow through the surface against the ions of the cell, largest error', most
+        call require(most < 1e-4_dp, 'flow through the surface follows the density of the cell')
     end subroutine surface_steps
 
     ! From the surface through x + 3 z = h/6 into the plasma at r = 200 + x.
