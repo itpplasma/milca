@@ -14,35 +14,37 @@
 !! and takes the steps from the measured spectral radius of the linear terms, about twice as long.
 !! line = a file in place of eik: a periodic tube of length line_length, k_x = i/x0 (gk_nl_line). Its first lines
 !! start with #, then follow tprim, fprim and a reference of Q_i, which replace those of the namelist, and the fields.
+!! checkpoint = n > 0 writes the state to OUT.restart after every n outputs. A run that finds this file goes on from it,
+!! with the same numbers as a run without the interruption. t_max and t_avg may differ, other settings are refused.
 !! usage: gk_tube_turb INPUT.nml
 program gk_tube_turb
     use, intrinsic :: iso_fortran_env, only: dp => real64, output_unit
     use milca_gk_eik, only: gk_eik_t, gk_eik_read
     use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_line, gk_nl_step, gk_nl_measure_rate, &
         gk_nl_dt, gk_nl_fields, gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state
-    use milca_gk_tube_gpu, only: gk_gpu_t, gk_gpu_init, gk_gpu_put, gk_gpu_advance, gk_gpu_diagnose, gk_gpu_free, gk_gpu_sums_t
+    use milca_gk_tube_gpu, only: gk_gpu_t, gk_gpu_init, gk_gpu_put, gk_gpu_get, gk_gpu_advance, gk_gpu_diagnose, gk_gpu_free, gk_gpu_sums_t
     use milca_series_statistics, only: series_autocorrelation
     implicit none
     character(512) :: eik = '', line = '', out = 'gk2', path
     character(8) :: device = 'cpu', precision = 'single'
     integer :: nx = 192, ny = 64, nv = 8, nmu = 4, jtwist = 0, p_perp = 2, p_v = 4, p_mu = 6, seed = 1, &
-        rkc_stages = 0
+        rkc_stages = 0, checkpoint = 0
     real(dp) :: y0 = 28.2_dp, fprim = 0.8_dp, tprim = 2.49_dp, tau_ie = 1, d_perp = 0.05_dp, nu_v = 1, &
         nu_mu = 0, nu = 0, damp_ends = 0, cfl = 0.9_dp, dt_max = 0.05_dp, t_max = 400, dt_out = 0.5_dp, t_avg = 200, &
         init_amp = 1e-3_dp, x0 = 10, line_length = 1, ends_step = 0
     logical :: nonlinear = .true., phi_out = .false., par_fourier = .false., nu_v_kpar = .false.
     namelist /gk2/ eik, out, nx, ny, nv, nmu, jtwist, y0, fprim, tprim, tau_ie, d_perp, p_perp, nu_v, p_v, &
         nu_mu, nu, p_mu, cfl, dt_max, t_max, dt_out, t_avg, init_amp, seed, nonlinear, phi_out, &
-        par_fourier, damp_ends, nu_v_kpar, rkc_stages, device, precision, line, line_length, x0, ends_step
+        par_fourier, damp_ends, nu_v_kpar, rkc_stages, device, precision, line, line_length, x0, ends_step, checkpoint
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     type(gk_nl_t) :: s
     type(gk_gpu_t) :: card
     type(gk_gpu_sums_t) :: sums
-    logical :: gpu
+    logical :: gpu, resumed = .false.
     real(dp), allocatable :: qt(:), tt(:), p2y(:), p2x(:)
-    real(dp) :: dt, dt_cfl, t_next, qi, wg, wphi, mean, err, tau, ess
-    integer :: u, uq, up, uf, ub, uk, st, nstep, nout, steps
+    real(dp) :: dt, dt_cfl, t_next, qi, wg, wphi, mean, err, tau, ess, row(3)
+    integer :: u, uq, up, uf, ub, uk, st, nstep = 0, nout = 0, steps, first
     integer(8) :: c0, c1, rate, start
     call system_clock(start, rate)
     call get_command_argument(1, path)
@@ -67,6 +69,11 @@ program gk_tube_turb
     if (ends_step > 0) call gk_nl_measure_rate(s, st)
     call gk_nl_random_state(s, init_amp, seed)
     gpu = device == 'gpu'
+    t_next = dt_out
+    if (checkpoint > 0) then
+        inquire (file=trim(out)//'.restart', exist=resumed)
+        if (resumed) call read_checkpoint()
+    end if
     if (gpu) then
         call gk_gpu_init(card, s, precision == 'single', .false., st)
         if (st /= 0) then
@@ -75,27 +82,33 @@ program gk_tube_turb
         end if
         call gk_gpu_put(card, 0, s%q, st)
         if (st /= 0) error stop 'gk_gpu_put'
-        open (newunit=ub, file=trim(out)//'.balance.dat', status='replace', action='write')
-        write (ub, '(a)') '# t W dW/dt drive filter viscosity ends collisions'
-        open (newunit=uk, file=trim(out)//'.qky.dat', status='replace', action='write')
-        write (uk, '(a)') '# t Q_i(k_y)'
+        call open_rows(ub, '.balance.dat')
+        if (.not. resumed) write (ub, '(a)') '# t W dW/dt drive filter viscosity ends collisions'
+        call open_rows(uk, '.qky.dat')
+        if (.not. resumed) write (uk, '(a)') '# t Q_i(k_y)'
     end if
     allocate (p2y(s%nky), p2x(s%nkx), qt(0), tt(0))
-    open (newunit=uq, file=trim(out)//'.q.dat', status='replace', action='write')
-    open (newunit=up, file=trim(out)//'.phi2.dat', status='replace', action='write')
-    write (uq, '(a)') '# gk_tube_turb input:'
-    write (uq, nml=gk2)
-    write (uq, '(a, i4, a, i4, a, i3, a, f10.5, a, f10.5, a, f10.3)') '# nkx', s%nkx, ' nky', s%nky, ' jtwist', s%jtwist, &
-        ' x0', s%x0, ' kxfac', s%kxfac, ' rate', s%rate_lin
-    write (uq, '(a)') '# t dt_cfl Q_i W_g W_phi'
-    if (phi_out) then
+    call open_rows(uq, '.q.dat')
+    call open_rows(up, '.phi2.dat')
+    if (.not. resumed) then
+        write (uq, '(a)') '# gk_tube_turb input:'
+        write (uq, nml=gk2)
+        write (uq, '(a, i4, a, i4, a, i3, a, f10.5, a, f10.5, a, f10.3)') '# nkx', s%nkx, ' nky', s%nky, ' jtwist', s%jtwist, &
+            ' x0', s%x0, ' kxfac', s%kxfac, ' rate', s%rate_lin
+        write (uq, '(a)') '# t dt_cfl Q_i W_g W_phi'
+    end if
+    if (phi_out .and. resumed) then
+        open (newunit=uf, file=trim(out)//'.phi.bin', status='old', access='stream', action='readwrite')
+        read (uf, pos=13 + nout*(8 + 16_8*s%nz*s%nkx*s%nky)) mean
+        if (abs(mean - s%t) > 1e-9_dp) error stop 'gk_tube_turb: OUT.phi.bin does not belong to OUT.restart'
+        read (uf) s%phi
+    else if (phi_out) then
         open (newunit=uf, file=trim(out)//'.phi.bin', status='replace', access='stream', action='write')
         write (uf) s%nz, s%nkx, s%nky
         call gk_nl_fields(s, s%q)
         write (uf) s%t, s%phi
     end if
-    t_next = dt_out; nstep = 0; nout = 0
-    call system_clock(c0, rate)
+    call system_clock(c0, rate); first = nstep
     do while (s%t < t_max - 1e-9_dp)
         if (gpu) then
             call gk_gpu_advance(card, s%t, t_next, steps, dt_cfl, st)
@@ -129,10 +142,13 @@ program gk_tube_turb
                 qt = [qt, qi]; tt = [tt, s%t]
             end if
             nout = nout + 1
+            if (checkpoint > 0) then
+                if (mod(nout, checkpoint) == 0) call write_checkpoint()
+            end if
             if (mod(nout, 20) == 0) then
                 call system_clock(c1)
                 write (output_unit, '(a, f10.3, a, es12.4, a, i8, a, f9.4)') 't', s%t, '  Q_i', qi, '  steps', nstep, &
-                    '  s/step', real(c1 - c0, dp)/rate/nstep
+                    '  s/step', real(c1 - c0, dp)/rate/(nstep - first)
                 flush (output_unit)
             end if
         end if
@@ -152,6 +168,74 @@ program gk_tube_turb
             ' ..', tt(size(tt)), ':', mean, ' +-', err, '  tau_int', tau*dt_out, '  samples/2tau', ess
     end if
 contains
+    !> The settings that a continued run has to share, all but the length of the run and its averages.
+    function settings() result(x)
+        real(dp), allocatable :: x(:)
+        x = [real(dp) :: nx, ny, nv, nmu, s%jtwist, p_perp, p_v, p_mu, seed, rkc_stages, y0, fprim, tprim, tau_ie, d_perp, nu_v, nu_mu, nu, &
+            damp_ends, cfl, dt_max, dt_out, init_amp, s%x0, ends_step, merge(1, 0, [nonlinear, phi_out, par_fourier, nu_v_kpar, gpu, &
+            precision == 'single']), s%rate_lin, s%gradpar, s%kxfac, s%bmag, s%kperp2]
+    end function settings
+
+    !> First under another name, so that an interruption while it is written leaves the former one.
+    subroutine write_checkpoint()
+        integer :: w, status
+        if (gpu) then
+            call gk_gpu_get(card, 0, s%q, status)
+            if (status /= 0) error stop 'gk_gpu_get'
+            flush (ub); flush (uk)
+        end if
+        if (phi_out) flush (uf)
+        open (newunit=w, file=trim(out)//'.restart.new', status='replace', access='stream', action='write')
+        write (w) size(settings()), settings(), s%t, t_next, nstep, nout, s%q
+        close (w)
+        call execute_command_line("mv -f '"//trim(out)//".restart.new' '"//trim(out)//".restart'", exitstat=status)
+        if (status /= 0) error stop 'gk_tube_turb: OUT.restart not written'
+    end subroutine write_checkpoint
+
+    subroutine read_checkpoint()
+        real(dp), allocatable :: old(:)
+        integer :: r, n, status
+        open (newunit=r, file=trim(out)//'.restart', status='old', access='stream', action='read')
+        read (r) n
+        if (n /= size(settings())) error stop 'gk_tube_turb: OUT.restart has other settings'
+        allocate (old(n))
+        read (r) old
+        if (any(abs(old - settings()) > 1e-12_dp*abs(old))) error stop 'gk_tube_turb: OUT.restart has other settings'
+        read (r, iostat=status) s%t, t_next, nstep, nout, s%q
+        if (status /= 0) error stop 'gk_tube_turb: OUT.restart is incomplete'
+        close (r)
+        print '(a, f12.4)', 'continued from t', s%t
+    end subroutine read_checkpoint
+
+    !> A new file, or that of the interrupted run up to its checkpoint: what follows the head and nout rows is cut off.
+    !> The Q_i of these rows enters the average.
+    subroutine open_rows(unit, ending)
+        integer, intent(out) :: unit
+        character(*), intent(in) :: ending
+        character(200) :: text
+        integer :: n
+        if (.not. resumed) then
+            open (newunit=unit, file=trim(out)//ending, status='replace', action='write')
+            return
+        end if
+        open (newunit=unit, file=trim(out)//ending, status='old', action='readwrite')
+        text = merge('# t ', '    ', ending == '.phi2.dat')
+        do while (text(1:4) /= '# t ')
+            read (unit, '(a)') text
+        end do
+        do n = 1, nout
+            read (unit, '(a)') text
+            if (ending /= '.q.dat') cycle
+            read (text, *) row
+            if (row(1) >= t_avg) then
+                qt = [qt, row(3)]; tt = [tt, row(1)]
+            end if
+        end do
+        endfile (unit)
+        close (unit)
+        open (newunit=unit, file=trim(out)//ending, status='old', position='append', action='write')
+    end subroutine open_rows
+
     subroutine read_line()
         character(1024) :: row
         real(dp), allocatable :: f(:, :)
