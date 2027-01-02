@@ -492,12 +492,22 @@ optimization. Planned scope is not implemented functionality.
   `ctest --test-dir build -j 32 -L <class> -LE slow` (or configure the
   `dev-fast` preset and run `ctest --preset <class>`). Run only the tests
   affected by a change; never the full suite.
-- When several agents work at once, builds and tests run on the cluster with
-  `scripts/remote_check.sh [-f] TARGET... -- CTEST_ARGUMENTS` (`-f`: ffc), called in the working
-  copy. It takes the changed files, compiles only what they affect and returns
-  the output and exit status of ctest. Here only single files are compiled and
-  tests of a few seconds run. Runs of other codes and every case over a minute
-  go to the cluster as well.
+- **Small before large, fast before full.** Every model climbs four steps, and a
+  step starts when the one before has passed:
+  1. one term, operator, orbit or mode in seconds, against an exact value or an
+     open code with the same settings and the same small grid;
+  2. a coarse case with all terms in at most five minutes in both codes, 1 %
+     apart or with the cause shown;
+  3. speed: profile that case on CPU and GPU, best known algorithm first, until
+     the full case fits into an hour on one node or card. GPUs are few, so the
+     CPU path is optimised as well;
+  4. the full case, with checkpoints, a stated question and an expected time.
+- Builds and short tests use whatever is free: work Macs, institute PCs through
+  Condor, a free node or card of the clusters. `scripts/remote_check.sh [-f]
+  TARGET... -- CTEST_ARGUMENTS` (`-f`: ffc), called in the working copy, builds
+  on the cluster and returns the exit status of ctest. On the development host
+  only single files are compiled and tests of a few seconds run. No run of hours
+  waits in a queue before the small case has passed.
 
 ## Communication
 
