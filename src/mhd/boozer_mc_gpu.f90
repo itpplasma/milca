@@ -12,10 +12,11 @@ module milca_boozer_mc_gpu
     use fortnum_status, only: fortnum_status_t
     use milca_boozer_mc, only: boozer_mc_field_t, boozer_mc_control_t, boozer_mc_end_t, &
         boozer_mc_births, boozer_mc_drift, boozer_mc_axis, boozer_mc_longest, BOOZER_MC_OK, &
-        BOOZER_MC_BAD_INPUT, END_LOST, END_EXCHANGE, COLDEST, TALLY_N, boozer_mc_tally_t, &
+        BOOZER_MC_BAD_INPUT, BOOZER_MC_STEP, END_LOST, END_EXCHANGE, COLDEST, TALLY_N, boozer_mc_tally_t, &
         boozer_mc_tally_start, boozer_mc_tally_end, boozer_mc_tally_away, boozer_mc_swap, &
         boozer_mc_away, boozer_mc_state_t, boozer_mc_finish, boozer_mc_exchange_t, boozer_mc_outside_t, boozer_mc_kev_per_u
     use milca_boozer_mc_collide, only: collide_electron_mass, collide_slowest
+    use milca_boozer_mc_midpoint, only: midpoint_field_t, midpoint_step
     use milca_boozer_mc_path, only: boozer_mc_tables_t, boozer_mc_tables, boozer_mc_tableau
     use milca_edge_impurity_background, only: epsilon0_si
     use milca_edge_impurity_mc, only: marker_rng
@@ -23,7 +24,7 @@ module milca_boozer_mc_gpu
     use milca_species, only: qe => elementary_charge_si
     implicit none
     private
-    public :: boozer_mc_gpu_t, boozer_mc_gpu_init, boozer_mc_gpu_free, boozer_mc_gpu_run, &
+    public :: boozer_mc_gpu_t, boozer_mc_gpu_init, boozer_mc_gpu_free, boozer_mc_gpu_run, boozer_mc_gpu_midpoint, &
         boozer_mc_gpu_jvp, boozer_mc_gpu_vjp
     integer, parameter, public :: GPU_ABSENT = -1
     real(dp), parameter :: pi = acos(-1.0_dp)
@@ -52,7 +53,22 @@ module milca_boozer_mc_gpu
         integer(c_int) :: turns = 0, state = FRESH + FIRST_STEP, kind = 0, steps = 0, index, prompt = 0
     end type
 
+    !> Orbit of boozer_mc_gpu.cu for the midpoint rule: from birth on with last steps of 2 half [s],
+    !> scale the size of u, place, t and energy/(Z e) at the end, the rest for the card alone.
+    type, bind(C) :: orbit_t
+        real(c_double) :: birth(4), w, half, scale, place(4) = 0, t = 0, energy = 0, y(4), middle(4) = 0, &
+            z(4) = 0, past(4, 3) = 0, swept = 0
+        integer(c_int) :: last, kind = 0, prompt = 1, age = 0, tries = 0, halved = 0, turns = 0, task = 0
+    end type
+
     interface
+        integer(c_int) function boozer_gpu_symplectic(handle, n, lanes, attempts, km, edge, orbits) bind(c)
+            import :: c_int, c_double, c_ptr, orbit_t
+            type(c_ptr), value :: handle
+            integer(c_int), value :: n, lanes, attempts
+            real(c_double), value :: km, edge
+            type(orbit_t), intent(inout) :: orbits(*)
+        end function boozer_gpu_symplectic
         integer(c_int) function boozer_gpu_create(single, n, p, coef, radial, angular, first, &
                 profile, low, width, a, e, handle) bind(c)
             import :: c_int, c_double, c_ptr
@@ -420,6 +436,68 @@ contains
             taken = 2*random%counter(1) - merge(1, 0, random%have_buffer)
         end function taken
     end subroutine boozer_mc_gpu_run
+
+    !> midpoint_run on the card, with the same steps. The CPU chooses their length.
+    subroutine boozer_mc_gpu_midpoint(g, f, mass, charge, control, given, ends, status, length)
+        type(boozer_mc_gpu_t), intent(in) :: g
+        type(boozer_mc_field_t), intent(in) :: f
+        real(dp), intent(in) :: mass, charge, given(:, :) !! [kg], charge number
+        type(boozer_mc_control_t), intent(in) :: control
+        type(boozer_mc_end_t), intent(inout) :: ends(:)
+        integer, intent(out) :: status
+        real(dp), intent(out) :: length
+        type(midpoint_field_t) :: m
+        type(orbit_t), allocatable :: orbits(:)
+        real(dp), allocatable :: y(:, :), d(:, :), w(:), b(:)
+        integer, allocatable :: inside(:)
+        real(dp) :: km, speed, time
+        integer :: k, n
+        length = 0
+        status = GPU_ABSENT
+        if (.not. c_associated(g%handle)) return
+        status = BOOZER_MC_BAD_INPUT
+        if (g%lanes < 1) return
+        call midpoint_step(f, mass, charge, control, given, ends, status, length, m)
+        if (status /= BOOZER_MC_OK) return
+        km = mass/(charge*qe)
+        ends%s = given(1, :); ends%pitch = given(4, :); ends%prompt = .true.
+        where (given(1, :) >= control%edge)
+            ends%kind = END_LOST; ends%energy = ends%born
+            ends%s_end = given(1, :); ends%theta = given(2, :); ends%zeta = given(3, :)
+        end where
+        inside = pack([(k, k=1, size(ends))], given(1, :) < control%edge)
+        n = size(inside)
+        if (n < 1) return
+        allocate (orbits(n), y(4, n), d(4, n), b(n))
+        allocate (w(n), source=0.0_dp)
+        y(1, :) = sqrt(given(1, inside))*cos(given(2, inside))
+        y(2, :) = sqrt(given(1, inside))*sin(given(2, inside))
+        y(3, :) = given(3, inside); y(4, :) = 0
+        call boozer_mc_drift(f, km, w, y, d, b)
+        do k = 1, n
+            speed = sqrt(2*ends(inside(k))%born/mass)
+            associate (o => orbits(k), pitch => given(4, inside(k)))
+                o%birth = [y(:3, k), km*speed*pitch/b(k)]
+                o%y = o%birth
+                o%w = km*speed**2*(1 - pitch**2)/(2*b(k))
+                o%scale = km*speed/b(k)
+                time = length/speed
+                o%last = max(ceiling(min(control%t_max/time, real(huge(1)/1024, dp))), 1)
+                o%half = min(time, control%t_max/o%last)/2
+            end associate
+        end do
+        ends(inside)%b = b
+        status = boozer_gpu_symplectic(g%handle, n, g%lanes, attempts, km, control%edge, orbits)
+        if (status > 0) status = status + 100
+        if (status /= BOOZER_MC_OK) return
+        do k = 1, n
+            associate (e => ends(inside(k)), o => orbits(k))
+                e%kind = o%kind; e%t = o%t; e%energy = o%energy*mass/km; e%prompt = o%prompt == 1
+                e%s_end = sum(o%place(:2)**2); e%theta = atan2(o%place(2), o%place(1)); e%zeta = o%place(3)
+            end associate
+        end do
+        if (any(orbits%kind < 0)) status = BOOZER_MC_STEP
+    end subroutine boozer_mc_gpu_midpoint
 
     !> boozer_mc_path_jvp on the card
     subroutine boozer_mc_gpu_jvp(g, km, w, h, steps, y, dx, dy, status)

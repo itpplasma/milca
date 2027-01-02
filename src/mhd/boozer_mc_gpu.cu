@@ -10,6 +10,7 @@
 #include <new>
 #include <vector>
 #include "milca_boozer_orbit_leaves.cuh"
+#include "milca_boozer_midpoint_leaves.cuh"
 #include "milca_edge_impurity_leaves.cuh"
 #include "milca_neutral_beam_leaves.cuh"
 #define TRY(call) do { int e_ = (int)(call); if (e_) { fprintf(stderr, "boozer_mc_gpu.cu:%d error %d\n", __LINE__, e_); \
@@ -27,12 +28,12 @@ enum { END_TIME = 1, END_THERMAL = 2, END_LOST = 3, CAUGHT = -1, AT_EDGE = -2 };
 template<class R> struct field {
     int cells, n1, n12, start2, start3, nt, nz; // start: first coefficient of the window in cell 0
     double per[3], axis, per_nt, per_nz; R psi_s;
-    R *coef, *radial, *profile; double *low, *per_width; int *first;
+    R *coef, *radial, *profile, *chi; double *low, *per_width; int *first;
     R angular[P*P], a[7][7], e[7];  // a[i][j]: weight of rate j in stage i
 };
 template<class R> struct point {
-    R co, si, r, b, b_r, b_t, b_z, q, q_r, q_t, q_z, h[11], iota, g, i, iota_s, g_s, i_s, g_ss, i_ss;
-};                                // h: b_rr b_rt b_rz b_tt b_tz b_zz q_rt q_rz q_tt q_tz q_zz
+    R co, si, r, b, b_r, b_t, b_z, q, q_r, q_t, q_z, h[12], iota, g, i, iota_s, g_s, i_s, g_ss, i_ss, chi;
+};                                // h: b_rr b_rt b_rz b_tt b_tz b_zz q_rt q_rz q_tt q_tz q_zz q_rr, chi: integral of iota over s
 
 // The generated equations in either precision
 #define FIRST(R) const field<R>& f, const point<R>& x, R u, R w, R km
@@ -94,7 +95,7 @@ template<class R, int ORDER> DEV void evaluate(const field<R>& f, const double* 
             UNROLL for (int m = 0; m < 2; m++) {
                 R p0 = 0, p1 = 0, p2 = 0;
                 UNROLL for (int i = 0; i < P; i++) { R e = (m ? c[i].y : c[i].x) - o[m]; p0 += b1[i]*e;
-                    if (m == 0 || ORDER > 1) p1 += d1[i]*e; if (m == 0 && ORDER > 1) p2 += s1[i]*e; }
+                    if (m == 0 || ORDER > 1) p1 += d1[i]*e; if (ORDER > 1) p2 += s1[i]*e; }
                 a[m][0] += b2[j]*p0; a[m][1] += b2[j]*p1; a[m][2] += d2[j]*p0;
                 if (ORDER > 1) { a[m][3] += b2[j]*p2; a[m][4] += d2[j]*p1; a[m][5] += s2[j]*p0; }
             }
@@ -112,12 +113,13 @@ template<class R, int ORDER> DEV void evaluate(const field<R>& f, const double* 
     if (ORDER > 1) {
         x.h[0] = hr*hr*z[0][4]; x.h[1] = hr*ht*z[0][5]; x.h[2] = hr*hz*z[0][6]; x.h[3] = ht*ht*z[0][7]; x.h[4] = ht*hz*z[0][8];
         x.h[5] = hz*hz*z[0][9]; x.h[6] = hr*ht*z[1][5]; x.h[7] = hr*hz*z[1][6]; x.h[8] = ht*ht*z[1][7]; x.h[9] = ht*hz*z[1][8];
-        x.h[10] = hz*hz*z[1][9];
+        x.h[10] = hz*hz*z[1][9]; x.h[11] = hr*hr*z[1][4];
     }
     const R* p = f.profile + 12*c; R n = (R)f.per_width[c], q = (R)((s - f.low[c])*f.per_width[c]), val[3], der[3], two[3];
     UNROLL for (int m = 0; m < 3; m++, p += 4) { val[m] = p[0] + q*(p[1] + q*(p[2] + q*p[3]));
         der[m] = n*(p[1] + q*(2*p[2] + 3*q*p[3])); two[m] = n*n*(2*p[2] + 6*q*p[3]); }
     x.iota = val[0]; x.g = val[1]; x.i = val[2]; x.iota_s = der[0]; x.g_s = der[1]; x.i_s = der[2]; x.g_ss = two[1]; x.i_ss = two[2];
+    p -= 12; if (ORDER > 1) x.chi = f.chi[c] + q/n*(p[0] + q*(p[1]/2 + q*(p[2]/3 + q*p[3]/4)));
 }
 // Place of stage i: the sum of the rates in R, the addition to the place in double
 template<class R, int N> DEV void stage(const field<R>& f, int i, double h, const double* y, const R k[][N], double* z)
@@ -405,6 +407,87 @@ template<class R> __global__ void backward(field<R> f, double km_, int n, int st
     for (int j = 0; j < 6; j++) g_[6*id + j] = g[j];
 }
 
+// ---- steps of the implicit midpoint rule, boozer_mc_midpoint.f90 ----
+struct orbit {                    // orbit_t of boozer_mc_gpu.f90. half: half the step [s], scale: size of u
+    double birth[4], w, half, scale, place[4], t, energy; // place: at the end, energy over Z e
+    double y[4], middle[4], z[4], past[3][4], swept;  // y: the place that is solved for
+    int last, kind, prompt, age, tries, halved, turns, task; // last: number of steps
+};
+enum { START, STEP, CLOSE, FINISH }; // task: z at birth, a step, the place with z at the end, the energy
+const int MOST = 15, HALVINGS = 8, FAILED = -3; // iterations of a step, halvings of it
+const double NEAR = 1e-3;         // Newton's step below which its square is small enough
+
+#define JET x.b, x.b_r, x.b_t, x.b_z, x.h[0], x.h[1], x.h[2], x.h[3], x.h[4], x.h[5], x.iota, x.g, x.i, x.g_s, x.i_s, x.chi, x.iota_s, x.g_ss, \
+    x.i_ss, x.q, x.q_r, x.q_t, x.q_z, x.h[11], x.h[6], x.h[7], x.h[8], x.h[9], x.h[10]
+#define OUT o, o + 1, o + 2, o + 3, o + 4, o + 5, o + 6, o + 7, o + 8, o + 9, o + 10, o + 11, o + 12, o + 13, o + 14, o + 15, \
+    o + 16, o + 17, o + 18, o + 19, o + 20, o + 21, o + 22, o + 23, o + 24, o + 25, o + 26, o + 27, o + 28, o + 29, o + 30, o + 31, \
+    o + 32, o + 33, o + 34, o + 35, o + 36, o + 37, o + 38, o + 39, o + 40, o + 41, o + 42, o + 43, o + 44, o + 45, o + 46, o + 47
+// Canonical coordinates z at y and their rates v, with the derivatives dz[j], dv[j] of both by y[j]. zeta is the one of z
+DEV void canonical(const double* y, double zeta, const point<float>& x, float w, float km, float psi_s, float* o)
+{ boozer_canonical_radial_f32((float)y[0], (float)y[1], x.co, x.si, x.r, (float)y[3], w, (float)(y[2] - zeta), JET, km, psi_s, OUT); }
+DEV void canonical(const double* y, double zeta, const point<double>& x, double w, double km, double psi_s, double* o)
+{ boozer_canonical_radial_f64(y[0], y[1], x.co, x.si, x.r, y[3], w, y[2] - zeta, JET, km, psi_s, OUT); }
+
+template<class R> __global__ void symplectic(field<R> f, double km_, double edge, int n, int lanes, int attempts, orbit* all, int* lane,
+    int* next, int* active)
+{
+    int id = blockIdx.x*blockDim.x + threadIdx.x; if (id >= lanes) return;
+    int m = lane[id]; if (m < 0) return;
+    orbit s = all[m]; point<R> x; R o[48], km = (R)km_;
+    for (int a = 0; a < attempts; a++) {
+        evaluate<R, 2>(f, s.y, x);
+        if (s.task == FINISH) {
+            double b = x.b; s.energy = s.y[3]*b*(s.y[3]*b)/(2*km_) + s.w*b;
+            all[m] = s; m = atomicAdd(next, 1);
+            if (m >= n) { lane[id] = -1; return; }
+            s = all[m]; continue;
+        }
+        canonical(s.y, s.task == START ? 0.0 : s.z[2], x, (R)s.w, km, f.psi_s, o);
+        if (s.task == START) {
+            UNROLL for (int i = 0; i < 4; i++) { s.z[i] = i == 2 ? s.y[2] : (double)o[i]; s.middle[i] = s.y[i]; }
+            s.task = STEP; continue;
+        }
+        // Newton's step, without pivots: the matrix is near dz with 1 on the diagonal and G/psi_s at its end
+        const R *z = o, *v = o + 4, *dz = o + 8, *dv = o + 24; R half = s.task == STEP ? (R)s.half : (R)0, q[4][4], d[4], move[4];
+        UNROLL for (int i = 0; i < 4; i++) { d[i] = (i == 2 ? (R)0 : (R)s.z[i]) - z[i] + half*v[i];
+            UNROLL for (int j = 0; j < 4; j++) q[i][j] = dz[4*j + i] - half*dv[4*j + i]; }
+        UNROLL for (int k = 0; k < 3; k++) UNROLL for (int i = k + 1; i < 4; i++) { R e = q[i][k]/q[k][k]; d[i] -= e*d[k];
+            UNROLL for (int j = k + 1; j < 4; j++) q[i][j] -= e*q[k][j]; }
+        UNROLL for (int i = 3; i >= 0; i--) { UNROLL for (int j = i + 1; j < 4; j++) d[i] -= q[i][j]*d[j]; d[i] /= q[i][i]; }
+        UNROLL for (int i = 0; i < 4; i++) { move[i] = v[i]; UNROLL for (int j = 0; j < 4; j++) move[i] += dv[4*j + i]*d[j];
+            move[i] *= half; s.y[i] += (double)d[i]; }
+        R far = fmax(fmax(fabs(d[0]), fabs(d[1])), fmax(fabs(d[2]), fabs(d[3])/(R)s.scale)); s.tries++;
+        bool lost = !(s.y[0]*s.y[0] + s.y[1]*s.y[1] < 1.5); // also if it is not a number
+        if (lost || !(far <= (R)NEAR)) {
+            if (!lost && s.tries < MOST) continue;
+            UNROLL for (int i = 0; i < 4; i++) s.y[i] = s.birth[i]; // again with half the step
+            if (s.halved == HALVINGS) { s.kind = FAILED; s.task = FINISH; continue; }
+            s.halved++; s.half /= 2; s.last *= 2; s.age = s.tries = s.turns = 0; s.swept = 0; s.prompt = 1; s.task = START; continue;
+        }
+        if (s.task == CLOSE) { UNROLL for (int i = 0; i < 4; i++) s.place[i] = s.y[i]; s.task = FINISH; continue; }
+        if (s.prompt) {
+            const double *p = s.middle, *c = s.y; s.swept += (double)atan2((R)(p[0]*c[1] - p[1]*c[0]), (R)(p[0]*c[0] + p[1]*c[1]));
+            s.turns += p[3]*c[3] < 0; s.prompt = fabs(s.swept) < 2*M_PI && s.turns < 2;
+        }
+        if (s.y[0]*s.y[0] + s.y[1]*s.y[1] >= edge) { // on the way from the last middle
+            double p = 0, c = 0, g = edge;
+            for (int i = 0; i < 2; i++) { double e = s.y[i] - s.middle[i]; p += e*e; c += s.middle[i]*e; g -= s.middle[i]*s.middle[i]; }
+            double share = g/(c + sqrt(c*c + p*g));
+            for (int i = 0; i < 4; i++) s.place[i] = s.middle[i] + share*(s.y[i] - s.middle[i]);
+            s.kind = END_LOST; s.t = s.half*(s.age ? 2*(s.age + share) - 1 : share); s.task = FINISH; continue;
+        }
+        UNROLL for (int i = 0; i < 4; i++) {
+            // from birth to the first middle it is half a step
+            double to = s.y[i], p0 = (s.age ? 1 : 2)*(to - s.middle[i]), p1 = s.past[0][i], p2 = s.past[1][i];
+            s.past[2][i] = p2; s.past[1][i] = p1; s.past[0][i] = p0; s.middle[i] = to; s.z[i] += 2*(double)move[i];
+            s.y[i] = s.age + 1 == s.last ? to + p0/2 : s.age == 0 ? to + p0 : s.age == 1 ? to + 2*p0 - p1 : to + 3*(p0 - p1) + p2;
+        }
+        s.age++; s.tries = 0;
+        if (s.age == s.last) { s.kind = END_TIME; s.t = 2*s.half*s.age; s.prompt = 0; s.task = CLOSE; }
+    }
+    all[m] = s; lane[id] = m; atomicAdd(active, 1);
+}
+
 // ---- host ----
 struct memory {                   // everything allocated by one call, freed at its end
     std::vector<void*> all; ~memory() { for (void* p : all) cudaFree(p); }
@@ -431,6 +514,9 @@ template<class R> int fill(memory& mem, field<R>& f, const int* n, const double*
     TRY(mem.convert(&f.coef, coef, (size_t)2*n[1]*n[2]*n[3])); TRY(mem.convert(&f.radial, scaled.data(), scaled.size()));
     TRY(mem.convert(&f.profile, profile, (size_t)12*n[0])); TRY(mem.copy(&f.low, low, n[0])); TRY(mem.copy(&f.per_width, inverse.data(), n[0]));
     TRY(mem.copy(&f.first, start.data(), n[0]));
+    std::vector<double> chi(n[0], 0.0);
+    for (int i = 1; i < n[0]; i++) { const double* c = profile + 12*(i - 1); chi[i] = chi[i - 1] + width[i - 1]*(c[0] + c[1]/2 + c[2]/3 + c[3]/4); }
+    TRY(mem.convert(&f.chi, chi.data(), chi.size()));
     return 0;
 }
 // Markers and sums go to the card and come back
@@ -459,6 +545,18 @@ template<class R> int run(const field<R>& f, control c, plasma p, gas g, tally s
     TRY(fetch(markers, all, c.markers));
     if (sum.on) { TRY(fetch(shell_, sum.shell, cells)); TRY(fetch(lost_, sum.lost, lost)); TRY(fetch(alive_, sum.alive, alive)); }
     return 0;
+}
+template<class R> int run_symplectic(const field<R>& f, double km, double edge, int n, int lanes, int attempts, orbit* orbits)
+{
+    memory mem; orbit* all; int *lane, *next, *active, left = lanes < n ? lanes : n; lanes = left;
+    std::vector<int> first(lanes); for (int i = 0; i < lanes; i++) first[i] = i;
+    TRY(mem.copy(&all, orbits, n)); TRY(mem.copy(&lane, first.data(), lanes)); TRY(mem.copy(&next, &lanes, 1)); TRY(mem.make(&active, 1));
+    while (left) {
+        TRY(cudaMemset(active, 0, sizeof(int)));
+        symplectic<R><<<blocks(lanes), BLOCK>>>(f, km, edge, n, lanes, attempts, all, lane, next, active);
+        TRY(cudaGetLastError()); TRY(fetch(&left, active, 1));
+    }
+    return fetch(orbits, all, n);
 }
 // dx and d for the tangent, or l and g for the adjoint
 template<class R> int path(const field<R>& f, double km, int n, int steps, const double* w, const double* h, double* y, const double* dx,
@@ -519,6 +617,12 @@ int boozer_gpu_run(void* handle, const int* n, const double* p, const double* sp
         sum.shell = shell; sum.lost = lost; sum.alive = alive;
     }
     return d->single ? run(d->f, c, q, g, sum, (marker*)markers, n[15]) : run(d->d, c, q, g, sum, (marker*)markers, n[15]);
+}
+// Follows all orbits to their end or the edge of s by the implicit midpoint rule
+int boozer_gpu_symplectic(void* handle, int n, int lanes, int attempts, double km, double edge, void* orbits)
+{
+    device* d = (device*)handle; orbit* o = (orbit*)orbits;
+    return d->single ? run_symplectic(d->f, km, edge, n, lanes, attempts, o) : run_symplectic(d->d, km, edge, n, lanes, attempts, o);
 }
 int boozer_gpu_jvp(void* handle, int n, int steps, double km, const double* w, const double* h, double* y, const double* dx, double* dy)
 {

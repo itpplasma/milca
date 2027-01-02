@@ -103,6 +103,8 @@ program test_boozer_mc_path
     case ('gpu_single'); call gpu(.true., 0); call gpu(.true., 12)
     case ('gpu_collisions_double'); call gpu_collisions(.false., 0); call gpu_collisions(.false., 125)
     case ('gpu_collisions_single'); call gpu_collisions(.true., 0); call gpu_collisions(.true., 125)
+    case ('gpu_midpoint_double'); call gpu_midpoint(.false.)
+    case ('gpu_midpoint_single'); call gpu_midpoint(.true.)
     case ('gpu_flights_double'); call gpu_flights(.false., 0); call gpu_flights(.false., 125)
     case ('gpu_flights_single'); call gpu_flights(.true., 0); call gpu_flights(.true., 125)
     case default; error stop 'unknown case'
@@ -466,6 +468,46 @@ contains
         if (place(1) > 1e-6_dp) error stop 'beam'
         call boozer_mc_gpu_free(g)
     end subroutine gpu
+
+    ! The midpoint rule on the card takes the steps of the CPU and iterates as often, so that in double
+    ! only rounding differs.
+    subroutine gpu_midpoint(single)
+        logical, intent(in) :: single
+        type(boozer_mc_gpu_t) :: g
+        type(boozer_mc_control_t) :: control
+        type(boozer_mc_end_t) :: cpu(orbits), card(orbits)
+        real(dp) :: length, other_length, place(orbits), time(orbits), error(2)
+        logical :: both(orbits)
+        integer :: other
+        call boozer_mc_gpu_init(g, f, single, status)
+        if (status /= BOOZER_MC_OK) error stop 'no card'
+        g%lanes = 20 ! fewer than orbits, so that threads take new ones
+        control%collisions = .false.; control%edge = 0.8_dp; control%integrator = 'midpoint'
+        control%t_max = 200*2*pi/(f%variation*speed)
+        cpu%born = energy; card%born = energy
+        call midpoint_run(f, alpha_mass, 2.0_dp, control, given, cpu, status, length)
+        if (status /= BOOZER_MC_OK) error stop 'midpoint'
+        call boozer_mc_gpu_midpoint(g, f, alpha_mass, 2.0_dp, control, given, card, status, other_length)
+        if (status /= BOOZER_MC_OK) error stop 'midpoint on the card'
+        other = count_of(cpu%kind /= card%kind)
+        both = cpu%kind == card%kind
+        place = abs(sqrt(card%s_end) - sqrt(cpu%s_end)); time = abs(card%t - cpu%t)*speed/length
+        error = [norm2(pack(cpu%energy/energy - 1, cpu%kind == END_TIME))/sqrt(real(count_of(cpu%kind == END_TIME), dp)), &
+            norm2(pack(card%energy/energy - 1, card%kind == END_TIME))/sqrt(real(count_of(card%kind == END_TIME), dp))]
+        print '(a,2i4,a,2es10.2,a,es10.2,a,2es10.2)', 'lost, other fate: ', count_of(cpu%kind == END_LOST), other, &
+            ', r at the end, median and largest: ', median(pack(place, both)), maxval(place, both), &
+            ', time of the loss, steps: ', median(pack(time, both .and. cpu%kind == END_LOST)), &
+            ', error of the energy, CPU and card: ', error
+        if (length /= other_length) error stop 'steps'
+        if (count_of(cpu%kind == END_LOST) < 10) error stop 'no losses'
+        if (any(cpu%prompt .neqv. card%prompt .and. both)) error stop 'prompt'
+        if (other > merge(3, 1, single)) error stop 'fate'
+        if (median(pack(place, both)) > merge(1e-4_dp, 1e-8_dp, single)) error stop 'place'
+        if (median(pack(time, both .and. cpu%kind == END_LOST)) > merge(1e-3_dp, 1e-9_dp, single)) &
+            error stop 'time of the loss'
+        if (error(2) > 1.2_dp*error(1)) error stop 'energy'
+        call boozer_mc_gpu_free(g)
+    end subroutine gpu_midpoint
 
     ! Moments of the kicks over the normal numbers. The straight kick has the mean (v + a h) e and the
     ! covariance h (D_par e e + D_perp (1 - e e)) of its velocity. The turned one agrees with it to

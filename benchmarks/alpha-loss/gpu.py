@@ -2,7 +2,7 @@
 
 Usage: gpu.py CODE PROGRAM DEVICE WOUT BIRTHS TMAX MARKERS SETTING OUT. CODE is milca, simple or firm3d, PROGRAM alpha_orbits, simple.x or
 "-", DEVICE cpu, gpu or gpu-double, WOUT the equilibrium at the size of a reactor, BIRTHS births_*.npz of simple-benchmark. MARKERS
-is a multiple of the 2048 births, which are repeated. SETTING is TOLERANCE[,K][,C][,F] for MILCA and FIRM3D (K: with B_r, which FIRM3D
+is a multiple of the 2048 births, which are repeated. SETTING is TOLERANCE[,K][,C][,F] for MILCA and FIRM3D, or midpoint[,K] for MILCA (K: with B_r, which FIRM3D
 needs on a card), INTEGRATOR[,C] for SIMPLE. C: with collisions in the plasma of slowing.py, n_e = 8.02e20 (1 - s) m^-3 of D and T in
 equal parts at T = 9.825 (1 - s) keV, without a stop at thermal energy. F: MILCA collides four times as often. OUT gets one line of JSON
 per run with the times of loss of the first 2048, and with C the mean energy left over that at birth of the ions still there,
@@ -62,9 +62,10 @@ def milca(folder):
         collide = "control%thermal_factor=0\n" + "control%collision_steps=8\ncontrol%collision_share=5e-4\n" * fine + "".join(
             f"{k}={','.join(f'{v:.8e}' for v in row)}\n" for k, row in rows.items())
     np.savetxt(folder / "births.txt", B, fmt="%.17e")
+    steps = "control%integrator='midpoint'\n" if setting == "midpoint" else f"control%tolerance={setting}\n"
     log, wall = run(folder, f"&alpha\nequilibrium='{Path(wout).resolve()}'\nbirths_file='births.txt'\nmarkers_file='ends.csv'\nenergy=3.5e6\n"
                     f"mass={MASS / 1.66053906892e-27:.12f}\ntimes={tmax}\ncontrol%t_max={tmax}\nboozer=32,32\ngrid={os.environ.get('GRID', '64,128,128')}\nsurfaces=65\nown_lambda=T\n"
-                    f"most_deviation=1\ncontrol%tolerance={setting}\n{collide}radial={'T' if radial else 'F'}\ndevice='{device}'\nlanes={os.environ.get('LANES', '0')}\n/\n", "alpha.nml")
+                    f"most_deviation=1\n{steps}{collide}radial={'T' if radial else 'F'}\ndevice='{device}'\nlanes={os.environ.get('LANES', '0')}\n/\n", "alpha.nml")
     m = np.genfromtxt(folder / "ends.csv", delimiter=",", names=True)
     error = m["energy_J"] / ENERGY - 1
     steps = re.findall(r"attempted steps: +(\S+)", log)

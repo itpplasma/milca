@@ -15,7 +15,7 @@ module milca_boozer_mc_midpoint
     use milca_species, only: qe => elementary_charge_si
     implicit none
     private
-    public :: midpoint_field_t, midpoint_field, midpoint_run, midpoint_path, midpoint_path_jvp, &
+    public :: midpoint_field_t, midpoint_field, midpoint_run, midpoint_step, midpoint_path, midpoint_path_jvp, &
         midpoint_path_vjp, midpoint_canonical
     real(dp), parameter :: pi = acos(-1.0_dp)
     !> orbits advanced together, width of the lines of the spline, iterations of a step, and how
@@ -324,10 +324,25 @@ contains
         integer, intent(out) :: status
         real(dp), intent(out) :: length
         type(midpoint_field_t) :: m
+        call midpoint_step(f, mass, charge, control, given, ends, status, length, m)
+        if (status == BOOZER_MC_OK) call follow_all(f, m, mass, mass/(charge*qe), control, length, &
+            huge(1), given, ends, status)
+    end subroutine midpoint_run
+
+    !> The length of the steps of midpoint_run, and the field for them.
+    subroutine midpoint_step(f, mass, charge, control, given, ends, status, length, m)
+        type(boozer_mc_field_t), intent(in) :: f
+        real(dp), intent(in) :: mass, charge, given(:, :)
+        type(boozer_mc_control_t), intent(in) :: control
+        type(boozer_mc_end_t), intent(in) :: ends(:)
+        integer, intent(out) :: status
+        real(dp), intent(out) :: length
+        type(midpoint_field_t), intent(out) :: m
         type(boozer_mc_end_t), allocatable :: trial(:)
         real(dp), allocatable :: error(:)
         real(dp) :: km, change, rms, longest
-        integer :: n, every
+        integer, allocatable :: chosen(:)
+        integer :: n
         status = BOOZER_MC_BAD_INPUT
         length = control%step_length
         if (size(given, 1) /= 4 .or. size(given, 2) /= size(ends) .or. size(ends) < 1) return
@@ -336,32 +351,33 @@ contains
         if (control%collisions .or. .not. all(ends%born > 0)) return
         if (.not. (all(given(1, :) >= 0) .and. all(abs(given(4, :)) <= 1))) return
         call midpoint_field(f, m)
+        status = BOOZER_MC_OK
+        if (length > 0) return
         km = mass/(charge*qe)
-        if (.not. length > 0) then
-            ! the error of H is of second order in the step
-            every = max(size(ends)/sample, 1)
-            longest = 2*pi*abs(f%surfaces(2, 0, 1))/(turn*maxval(f%weakest))
-            length = min(longest, 0.25_dp/f%variation)
-            do n = 1, 8
-                trial = ends(::every)
-                trial%kind = 0
-                call follow_all(f, m, mass, km, control, length, trial_steps, given(:, ::every), &
-                    trial, status)
-                if (status /= BOOZER_MC_OK) then
-                    length = length/2
-                    cycle
-                end if
-                error = pack(trial%energy/trial%born - 1, trial%kind == END_TIME)
-                if (size(error) < 1) exit
-                rms = norm2(error)/sqrt(real(size(error), dp))
-                change = min(max(sqrt(control%energy_error/max(rms, tiny(1.0_dp))), 0.25_dp), 2.0_dp)
-                if (abs(change - 1) < 0.1_dp) exit
-                if (change > 1 .and. length >= longest) exit
-                length = min(length*change, longest)
-            end do
-        end if
-        call follow_all(f, m, mass, km, control, length, huge(1), given, ends, status)
-    end subroutine midpoint_run
+        ! spread by irrational steps, as the births may come in an order or in copies
+        chosen = [(1 + int(size(ends)*modulo(n*0.618033988749895_dp, 1.0_dp)), n=1, sample)]
+        if (size(ends) <= sample) chosen = [(n, n=1, size(ends))]
+        longest = 2*pi*abs(f%surfaces(2, 0, 1))/(turn*maxval(f%weakest))
+        length = min(longest, 0.25_dp/f%variation)
+        do n = 1, 8 ! the error of H is of second order in the step
+            trial = ends(chosen)
+            trial%kind = 0
+            call follow_all(f, m, mass, km, control, length, trial_steps, given(:, chosen), &
+                trial, status)
+            if (status /= BOOZER_MC_OK) then
+                length = length/2
+                cycle
+            end if
+            error = pack(trial%energy/trial%born - 1, trial%kind == END_TIME)
+            if (size(error) < 1) exit
+            rms = norm2(error)/sqrt(real(size(error), dp))
+            change = min(max(sqrt(control%energy_error/max(rms, tiny(1.0_dp))), 0.25_dp), 2.0_dp)
+            if (abs(change - 1) < 0.1_dp) exit
+            if (change > 1 .and. length >= longest) exit
+            length = min(length*change, longest)
+        end do
+        status = BOOZER_MC_OK
+    end subroutine midpoint_step
 
     !> The births in ends to their end, for at most steps steps of the given length [m].
     subroutine follow_all(f, m, mass, km, control, length, steps, given, ends, status)
