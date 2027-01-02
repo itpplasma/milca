@@ -146,20 +146,27 @@ in the second and third field period, on the midplane it is fixed by the symmetr
 - `m <= 18`: start surfaces without the harmonics above m = 18 (`inside-m18.toml`), which moves interface 1 by 0.05 mm and the
   plasma boundary by 0.2 mm at most. All other runs start with harmonics up to 22. These four ran on 14 cores of an M3 Ultra, the first on 32 cores.
 - **Cause of the field error beside the island:** the field had no more poloidal modes than the surfaces. The condition of a tangential field then has harmonics
-  that the field cannot meet. On the start surfaces, without moving them, 8 elements:
+  that the field cannot meet. On the start surfaces, without moving them:
 
-  | harmonics of the surfaces | modes m, n of the field | field around the island, rms |
-  |---|---|---|
-  | m <= 18 | 18, 18 | 4.8e-4 |
-  | m <= 18 | 18, 18, 12 elements | 4.8e-4 |
-  | m <= 18 | 18, 22 | 4.7e-4 |
-  | m <= 22 | 22, 18 | 3.3e-4 |
-  | m <= 18 | 22, 18 | 7.1e-5 |
+  | harmonics of the surfaces | modes m, n, elements | field around the island, rms / max | region inside, rms / max |
+  |---|---|---|---|
+  | m <= 18 | 18, 18, 8 | 4.8e-4 / 1.9e-3 | 1.7e-5 / 1.5e-4 |
+  | m <= 18 | 18, 22, 8 | 4.7e-4 / 1.9e-3 | 1.7e-5 / 1.5e-4 |
+  | m <= 22 | 22, 18, 8 | 3.3e-4 / 1.5e-3 | 1.7e-5 / 1.5e-4 |
+  | m <= 18 | 22, 18, 8 | 7.1e-5 / 4.7e-4 | 1.7e-5 / 1.5e-4 |
+  | m <= 18 | 22, 18, 12 | 7.3e-5 / 5.1e-4 | 6.9e-6 / 1.3e-4 |
+  | m <= 22 | 26, 18, 8 | 5.1e-5 / 3.4e-4 | 1.7e-5 / 1.5e-4 |
+  | m <= 22 | 26, 22, 8 | 2.3e-5 / 1.4e-4 | 1.6e-5 / 1.5e-4 |
+  | m <= 22 | 30, 22, 8 | 1.3e-5 / 1.2e-4 | 1.6e-5 / 1.5e-4 |
+  | m <= 22 | 30, 22, 12 | 1.4e-5 / 1.4e-4 | 2.9e-6 / 3.6e-5 |
 
   Keep the harmonics of the surfaces, also those of the start, at least 4 below the poloidal modes of the field.
 - With 22 and 18 modes the rms error is below the 1e-4 of [gate M3](../../docs/equilibrium-mrxmhd.md#gates), width and phase meet the gate, and Greene's residue of the
-  O line is 0.0464 against 0.0472 in the coil field. The largest error, which the gate asks for, is 4e-4. The coil field
-  has a normal component of up to 5e-4 on the plasma boundary with m <= 18, 2e-4 with m <= 22, so a smaller error needs more harmonics, at least 26 poloidal modes.
+  O line is 0.0464 against 0.0472 in the coil field. The largest error, which the gate asks for, is 4e-4.
+- **What limits the largest error:** the harmonics that the start surfaces leave out. The coil field has a normal component of up to 4.8e-4 |B| on the
+  plasma boundary with m <= 18 and 1.6e-4 with m <= 22, the field of MILCA has none. With enough modes the largest error beside the island is of this size,
+  1.4e-4 with 30 and 22 modes, and sits on the plasma boundary. Inside interface 1 it is 3.6e-5, the normal component there, once 12 elements resolve the axis.
+  The gate therefore needs surfaces with harmonics above m = 22, more than 26 poloidal modes and 12 elements. The solve with them has not been run.
 - The field on the start surfaces with 22 and 18 modes gives the width within 0.3 %. The rest comes from the solve, which moves the interfaces. The force on the start
   surfaces is 1.3e-4 with 16 and 3.7e-5 with 18 toroidal modes.
 - Before, with as many harmonics as modes, the residue scattered from 0.029 to 0.061 and the width by 1 %.
