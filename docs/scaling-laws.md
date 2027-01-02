@@ -442,7 +442,8 @@ Exchanging \(A\) and \(C\) changes nothing in the first equation. Without the se
 | edge with exponents ± 0.2 and height (± 0.5 in \(\ln\)) of the calculated [barrier](edge-barrier.md) | 0.82 to 0.91 | 7.7 s, 95 % 3.0 to 37 | converged, but the edge term takes over nearly the whole energy and its field exponent moves from 1.6 to 0.8, four errors of its prior |
 
 - The third law does not describe the barrier. The calculated height holds 58 % of the energy at the mean of the rows, the fit gives it 97 %. It uses the edge term as the single power law and the core as a small correction.
-- On left-out devices it scores -0.30 against 0.00 of one term, a difference of -0.29 ± 0.20. Four of its 16 fits (ASDEX Upgrade, DIII-D, JFT-2M, NSTX left out) miss the criteria of the sampler with 4000 draws, so the score does not count.
+- No gain on left-out devices: score -0.29 against 0.00 of one term, a difference of -0.29 ± 0.20 (4 chains of 4000 draws). 14 of its 16 fits are reliable. Without DIII-D or Alcator C-Mod one chain of four stays in another
+  maximum (\(\hat R=1.53\)), which is the ambiguity of the two terms again. It does not change the result: with the best or the worst chain for both devices the difference is -0.26 or -0.30.
 - What the data do determine is the sum: exponents of \(\tau\) in the middle of the data. What is needed: the pressure at the top of the barrier in the rows of the database. 40 such rows would do in the synthetic case.
 
 ## Trends inside and between devices
