@@ -18,7 +18,8 @@ module milca_wells_kinetic
         FORTSPARSE_BACKEND_NATIVE, FORTSPARSE_LU_SUPERNODAL, &
         fortsparse_status_t, FORTSPARSE_OK
     use milca_boozer_file, only: boozer_surface_t, boozer_frame_t, boozer_frame
-    use milca_orbit_wells, only: well_t, orbit_wells_find, orbit_well_integrals
+    use milca_orbit_wells, only: well_t, orbit_line_t, orbit_line, orbit_wells_find, &
+        orbit_well_integrals
     implicit none
     private
     public :: wells_cell_t, wells_grid_t, wells_grid_build, wells_bounce_solve, &
@@ -139,6 +140,7 @@ contains
             type(wells_cell_t), allocatable :: tmp(:)
             type(wells_cell_t) :: c
             type(well_t), allocatable :: wells(:)
+            type(orbit_line_t) :: line
             integer, allocatable :: owner(:), prev_cell(:)
             real(dp), allocatable :: prev_a(:), prev_b(:)
             real(dp) :: phi0, lo, hi
@@ -149,9 +151,10 @@ contains
             n = 0
             phi0 = phi_cut - q*grid%alpha(i)
             lo = grid%alpha(i) - 2*span; hi = grid%alpha(i) + 3*span
+            call orbit_line(surf, phi0, lo, hi, 512, line)
             nprev = 0
             do j = 1, n_lambda
-                call orbit_wells_find(surf, phi0, grid%lambda(j), lo, hi, 512, wells)
+                call orbit_wells_find(line, grid%lambda(j), wells)
                 allocate (owner(size(wells)))
                 owner = 0
                 do k = 1, size(wells)
@@ -174,7 +177,7 @@ contains
                     ! them to the segment that starts there, despite rounding.
                     if (.not. inside .and. (c%phi_c < phi_cut - 1e-9_dp*grid%period .or. &
                         c%phi_c >= phi_cut + grid%period - 1e-9_dp*grid%period)) cycle
-                    call orbit_well_integrals(surf, phi0, grid%lambda(j), n_gauss, wells(k))
+                    call orbit_well_integrals(surf, line, grid%lambda(j), n_gauss, wells(k))
                     c%line = i; c%level = j
                     c%theta_a = wells(k)%theta_a; c%theta_b = wells(k)%theta_b
                     c%tau = wells(k)%tau_hat; c%d = wells(k)%drift_hat

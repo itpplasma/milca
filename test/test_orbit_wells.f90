@@ -26,6 +26,8 @@ program test_orbit_wells
     call quasi_helical()
     call invariant_identity()
     call binormal_identity()
+    call sampled_line()
+    call coverage()
     if (failures > 0) error stop 'FAIL'
     print '(a)', 'All tests passed!'
 contains
@@ -82,6 +84,51 @@ contains
         ! Rounding of theta moves 1 - eta B by 1e-13, whose root is 3e-7.
         call check(worst < 1e-5_dp, 'bounce time on a far turn')
     end subroutine far_turn
+
+    !> Turning points and integrals of a sampled line against the harmonics themselves, with short
+    !> waves of 2 %: 16 steps per shortest wave leave 1e-9 of their amplitude
+    subroutine sampled_line()
+        type(boozer_surface_t) :: surf
+        type(orbit_line_t) :: line
+        type(well_t), allocatable :: wells(:)
+        type(well_t) :: exact
+        real(dp) :: eta, worst(5)
+        integer :: k, j
+        call surface(surf, [0, 1, 2, 1, 3], [0, 0, 1, 50, 10], b0*[1.0_dp, -0.1_dp, 0.02_dp, 0.02_dp, 0.01_dp])
+        surf%bmn_s = [0.1_dp, -0.3_dp, 0.05_dp, 0.06_dp, 0.02_dp]
+        call orbit_line(surf, 0.3_dp, 0.0_dp, 20*pi, 1, line)
+        worst = 0; j = 0
+        eta = 1/(1.03_dp*b0)
+        call orbit_wells_find(line, eta, wells)
+        do k = 1, size(wells)
+            exact = wells(k)
+            call orbit_well_integrals(surf, line, eta, 200, wells(k))
+            call orbit_well_integrals(surf, 0.3_dp, eta, 200, exact)
+            worst = max(worst, abs([wells(k)%tau_hat - exact%tau_hat, wells(k)%action_hat - exact%action_hat, &
+                wells(k)%drift_hat - exact%drift_hat, wells(k)%binormal_hat - exact%binormal_hat, 0.0_dp] &
+                /[exact%tau_hat, exact%action_hat, exact%tau_hat, exact%tau_hat, 1.0_dp]))
+            j = j + 1
+        end do
+        print '(a, i0, a, 4es10.2)', 'sampled line, ', j, ' wells, deviations', worst(:4)
+        call check(j > 20 .and. maxval(worst) < 1.0e-6_dp, 'sampled line')
+        ! Extrema on steps of the line, whose points then are fewer
+        call surface(surf, [0, 1], [0, 0], [b0, -0.1_dp*b0])
+        do k = 1, 64
+            call orbit_line(surf, 0.0_dp, -pi, (2*k + 1)*pi, 128, line)
+            call check(lbound(line%th, 1) == 0 .and. ubound(line%th, 1) == ubound(line%at, 1) .and. &
+                line%th(0) == -pi .and. all(line%th(1:) > line%th(:ubound(line%th, 1) - 1)), 'points of a line')
+            call orbit_wells_find(line, 1/(1.02_dp*b0), wells)
+            call check(size(wells) == k + 1, 'one well per turn of a line')
+        end do
+    end subroutine sampled_line
+
+    !> iota = 3/7 + 1e-4: 3 poloidal turns shift the line by 7e-4 of a turn and the seven passes are
+    !> 1/7 apart, which takes 612 turns. The golden ratio keeps q |q iota - p| above 1/sqrt(5)
+    subroutine coverage()
+        call check(abs(orbit_line_turns(3/7.0_dp + 1.0e-4_dp)/(3/49.0_dp*1.0e4_dp) - 1) < 1.0e-9_dp, &
+            'turns next to a rational')
+        call check(orbit_line_turns((sqrt(5.0_dp) - 1)/2) < 30*sqrt(5.0_dp), 'turns of the golden ratio')
+    end subroutine coverage
 
     subroutine quasi_helical()
         type(boozer_surface_t) :: surf

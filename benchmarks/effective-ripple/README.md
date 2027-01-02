@@ -11,16 +11,19 @@ and the same file of harmonics in Boozer angles, with no code in common. NEO fol
 | Column | |
 |---|---|
 | `neo`, `neo_coarse` | 300 angles, 400 levels of \(B\), 300 steps per field period, and 200, 200, 200 |
-| `milca` | `wells_eps_eff NAME.bc 1 1 60 S`, 16 levels in each of 12 panels |
+| `milca` | `wells_eps_eff NAME.bc 1 1 60 S`, 256 levels in each of 12 panels |
 | `milca_error` | the error that it prints |
-| `milca_64_levels` | the same with 64 levels |
+| `milca_960_turns` | the same with 960 turns |
 
-With 64 levels `wells_eps_eff` is within 0.4 % of NEO on five surfaces. Two differ by more, and the cause is resolution on both sides:
+With 60 turns `wells_eps_eff` is within 0.03 % of NEO on four surfaces, 0.4 % in ARIES-CS and 0.6 % in CSX. With 960 turns all seven are within 0.5 %, CSX within 0.2 % of NEO at 20000 field
+periods (5.97e-6).
 
-- **074 (CSX), 1.5 %:** the value falls from 6.22e-6 over 6.15e-6 to 6.04e-6 with 16, 32 and 64 levels, 6.03e-6 with 240 turns. NEO rises to 5.97e-6 with 20000 field periods, which leaves 1.0 %.
-- **010 (NCSX), 13 %:** the rotational transform 0.42866 is within 1e-4 of 3/7, so that 60 turns do not cover the surface. 240 turns with 64 levels give 1.183e-7, 2 % from NEO.
+- **010 (NCSX):** the rotational transform 0.42866 is within 1e-4 of 3/7, so that 60 turns do not cover the surface and the ripple is 13 % low. The program says so and gives the number
+  of turns that do, here 660.
+- **Printed error:** it covers the change from 60 to 960 turns in LHD, ARIES-CS and CSX. In W7-X and HSX that change is 0.03 to 0.08 % and 2 to 5 times the printed error, because 30 turns agree with 60 by chance.
 
-With the 16 levels of the program the difference reaches 4.6 % in CSX and 3.0 % in ARIES-CS, and 18 % in NCSX. The printed error covers the difference on six surfaces and is half of it in CSX.
+**Time**, EPYC 9455, ripple and \(\Gamma_c\) of one surface with the errors of both: 0.9 to 2.1 s on 32 cores, 24 to 57 s on one. NEO takes 15 s on one core for the ripple alone. Before the harmonics were
+summed once per line, W7-X took 639 s on 32 cores with a quarter of the levels.
 
 The files are VMEC equilibria, scaled to the size of a reactor and transformed with booz_xform and 32 harmonics in both angles:
 

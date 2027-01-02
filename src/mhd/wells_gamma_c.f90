@@ -13,7 +13,8 @@ module milca_wells_gamma_c
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_legendre
     use milca_boozer_file, only: boozer_surface_t, boozer_frame_t, boozer_frame
-    use milca_orbit_wells, only: well_t, orbit_wells_find, orbit_well_integrals, orbit_wells_samples
+    use milca_orbit_wells, only: well_t, orbit_line_t, orbit_line, orbit_wells_find, &
+        orbit_well_integrals, orbit_wells_samples
     implicit none
     private
     public :: wells_gamma_c
@@ -35,6 +36,7 @@ contains
         real(dp), allocatable :: x(:), w(:)
         type(well_t), allocatable :: wells(:)
         type(boozer_frame_t) :: fr
+        type(orbit_line_t) :: track
         real(dp) :: q, theta_hi, lowest, highest, line, lo, hi, top, total, middle, ratio
         integer :: p, k, j, n, samples
         status = 1
@@ -45,12 +47,15 @@ contains
         samples = orbit_wells_samples(surf)
         n = samples*n_turns
         lowest = huge(1.0_dp); highest = 0; line = 0
+        !$omp parallel do private(fr) reduction(+:line) reduction(min:lowest) reduction(max:highest)
         do j = 1, n
             fr = boozer_frame(surf, theta_hi*(j - 0.5_dp)/n, phi0 + q*theta_hi*(j - 0.5_dp)/n)
             lowest = min(lowest, fr%bmod); highest = max(highest, fr%bmod)
             ! dl/B = (G + iota I) dphi_B/B^2
             line = line + abs((surf%g_cov + surf%iota*surf%i_cov)*q)*theta_hi/n/fr%bmod**2
         end do
+        !$omp end parallel do
+        call orbit_line(surf, phi0, 0.0_dp, theta_hi, samples, track)
         allocate (x(n_level), w(n_level))
         call gauss_legendre(n_level, x, w)
         total = 0
@@ -63,9 +68,9 @@ contains
             !$omp reduction(+:total) schedule(dynamic)
             do k = 1, n_level
                 top = lo + (hi - lo)*(x(k) + 1)/2
-                call orbit_wells_find(surf, phi0, 1/top, 0.0_dp, theta_hi, samples, wells)
+                call orbit_wells_find(track, 1/top, wells)
                 do j = 1, size(wells)
-                    call orbit_well_integrals(surf, phi0, 1/top, n_gauss, wells(j))
+                    call orbit_well_integrals(surf, track, 1/top, n_gauss, wells(j))
                     middle = phi0 + q*(wells(j)%theta_a + wells(j)%theta_b)/2
                     ratio = 2/pi*atan2(abs(wells(j)%drift_hat), &
                         abs(wells(j)%binormal_hat + surf%diota_ds*middle*wells(j)%drift_hat))
