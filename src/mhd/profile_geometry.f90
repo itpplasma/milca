@@ -7,6 +7,7 @@ module milca_profile_geometry
     use fortnum_quadrature, only: gauss_legendre
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_bootstrap_current, only: bootstrap_surface_t, bootstrap_chart_surfaces
+    use milca_bootstrap_leaves, only: bootstrap_circular_trapped
     implicit none
     private
     public :: profile_geometry_t, geometry_ellipse, geometry_chart, geometry_table, interpolate
@@ -237,7 +238,8 @@ contains
     elemental real(dp) function circular_trapped(eps) result(value)
         !! Trapped fraction of a circular surface with the inverse aspect ratio eps
         real(dp), intent(in) :: eps
-        value = min(1.0_dp, 1.46_dp*sqrt(eps) - 0.46_dp*eps*sqrt(eps))
+        call bootstrap_circular_trapped(eps, value)
+        value = min(1.0_dp, value)
     end function circular_trapped
 
     pure real(dp) function interpolate(x, y, at) result(value)

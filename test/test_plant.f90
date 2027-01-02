@@ -172,11 +172,13 @@ contains
     !> Uniform plasma in a thin torus: resistance of a wire with Spitzer's conductivity. Hydrogen with
     !! 1 keV and 1e20 m^-3: 2.8e-8 ohm m (NRL formulary, parallel)
     subroutine voltage
-        real(dp) :: v, resistivity, previous, reduced(3)
+        real(dp) :: v, resistivity, previous, reduced(3), x(12), d(12), h, up, down, error
         real(dp), parameter :: eps(3) = [0.03_dp, 0.2_dp, 0.4_dp]
-        integer :: i
-        v = loop_voltage(1.0e7_dp, 1.0_dp, 1.0_dp, 1.0e6_dp, 1.0e3_dp, 1.0e20_dp, [1.0_dp, 1.0_dp], &
-            [1.0e3_dp, 1.0e20_dp], 1.0_dp, 1.0_dp)
+        type(loop_plasma_t) :: slope
+        integer :: i, status
+        call loop_voltage(loop_plasma_t(1.0e7_dp, 1.0_dp, 1.0_dp, 1.0e6_dp, 1.0e3_dp, 1.0e20_dp, [1.0_dp, 1.0_dp], &
+            [1.0e3_dp, 1.0e20_dp], 1.0_dp, 1.0_dp), v, status, slope)
+        call check(status == 4, 'no slope in zeff at 1')
         resistivity = v*pi/(2*pi*1.0e7_dp*1.0e6_dp)
         ! NRL: eta = 1.03e-4 Z lnL/2 T^-1.5 along the field, lnL = 24 - ln(sqrt(n [cm^-3])/T)
         previous = 1.03e-4_dp/1.96_dp*(24 - log(sqrt(1.0e14_dp)/1.0e3_dp))/1.0e3_dp**1.5_dp
@@ -185,11 +187,38 @@ contains
         ! Trapped electrons carry no current: the voltage grows with the inverse aspect ratio, and
         ! falls with the temperature as T^-3/2
         do i = 1, 3
-            reduced(i) = loop_voltage(6.0_dp, 6*eps(i), 1.0_dp, 1.0e6_dp*(6*eps(i))**2, 2.0e4_dp, 1.0e20_dp, [1.0_dp, 1.0_dp], &
-                [2.0e4_dp, 1.0e20_dp], 1.5_dp, 3.0_dp)
+            call loop_voltage(loop_plasma_t(6.0_dp, 6*eps(i), 1.0_dp, 1.0e6_dp*(6*eps(i))**2, 2.0e4_dp, 1.0e20_dp, &
+                [1.0_dp, 1.0_dp], [2.0e4_dp, 1.0e20_dp], 1.5_dp, 3.0_dp), reduced(i), status)
         end do
         print '(a, 3f9.5)', 'voltage at equal current density', reduced
         call check(reduced(2) > 1.2_dp*reduced(1) .and. reduced(3) > 1.1_dp*reduced(2), 'trapped electrons')
+        ! Derivatives in all inputs of a plasma with profiles against differences
+        x = [9.0_dp, 2.9_dp, 1.65_dp, 1.0e7_dp, 2.5e4_dp, 1.0e20_dp, 1.5_dp, 1.2_dp, 4.0e3_dp, 6.0e19_dp, 1.8_dp, 3.5_dp]
+        call loop_voltage(plasma(x), v, status, slope, error)
+        d = [slope%r, slope%a, slope%kappa, slope%current, slope%temperature, slope%density, slope%peaking, slope%edge, &
+            slope%zeff, slope%q_edge]
+        do i = 1, 12
+            h = 1.0e-5_dp*x(i)
+            x(i) = x(i) + h
+            call loop_voltage(plasma(x), up, status)
+            x(i) = x(i) - 2*h
+            call loop_voltage(plasma(x), down, status)
+            x(i) = x(i) + h
+            print '(a, i3, 2es16.8)', 'derivative of the voltage', i, d(i), (up - down)/(2*h)
+            call check(abs(d(i) - (up - down)/(2*h)) < 1.0e-7_dp*v/x(i), 'derivative of the voltage')
+        end do
+        ! Mean of 1/sqrt(1 - eps^2) over the ellipse: eps^2/4 at the edge with equal weight, less with the
+        ! conductivity that falls outward
+        print '(a, f8.5)', 'error of the voltage by the model', error
+        call check(error > 0.03_dp .and. error < hypot(0.03_dp, (2.9_dp/9)**2/3), 'error of the voltage')
+        x(11) = 0.9_dp
+        call loop_voltage(plasma(x), v, status)
+        call check(status == 1, 'effective charge below 1')
+    contains
+        type(loop_plasma_t) function plasma(y)
+            real(dp), intent(in) :: y(12)
+            plasma = loop_plasma_t(y(1), y(2), y(3), y(4), y(5), y(6), y(7:8), y(9:10), y(11), y(12))
+        end function plasma
     end subroutine voltage
 
     !> Medians of the Monte Carlo study of the literature, interest 7 %, Table 1 and Figure 2 of its

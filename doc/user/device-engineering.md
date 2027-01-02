@@ -83,6 +83,8 @@ The output has the largest field and where it is, the force per length of coils 
 | `temperature_axis`, `temperature_edge`, `density_axis`, `density_edge` | electrons in eV and m^-3 | , 100, , 1e19 |
 | `peaking` | exponents of \(1-x^2\) in temperature and density | 1, 1 |
 | `zeff`, `q_edge` | effective charge, safety factor at the edge | 1.5, 3 |
+| `temperature_error`, `density_error`, `peaking_error`, `zeff_error` | relative errors of the plasma, which give that of the voltage | 0.1, 0.1, 0.2, 0.2 |
+| `volts_error` | relative error of `loop_volts` | 0.05 |
 
 ## Mass around the plasma
 

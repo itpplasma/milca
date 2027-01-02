@@ -2,7 +2,7 @@ program gen_plant
     ! Electric power of a power plant and flux of an inductive tokamak pulse (docs/power-plant.md),
     ! breeding and shielding of neutrons (docs/shield.md).
     ! Powers in MW, else SI units.
-    use fortsym_expr, only: expr_t, sym, rat, exp, log, sqrt, operator(+), operator(-), operator(*), &
+    use fortsym_expr, only: expr_t, sym, num, rat, exp, log, sqrt, operator(+), operator(-), operator(*), &
         operator(/), operator(**)
     use milca_gen_support, only: leaf_writer_t
     implicit none
@@ -45,6 +45,18 @@ program gen_plant
     used = (outer + mu*r*(li/2 + sym('ce')))*current
     call w%emit('pulse_flux', [character(3) :: 'r', 'e', 'k', 'c', 'li', 'ce', 'bp', 'mu0', 'pi'], &
         [character(3) :: 'lex', 'fr', 'fv'], [outer, used, vertical*bv*sym('pi')*r**2], ad=.true.)
+
+    ! Voltage of a stationary plasma. Density or temperature (1 - x^2)^p between axis and edge, l = ln(1 - x^2),
+    ! collisionality (A13) of docs/bootstrap-current.md with a safety factor from 1 to q, voltage from the mean
+    ! conductivity over the ellipse
+    call w%emit('pulse_profile', [character(2) :: 'l', 'v0', 've', 'p'], ['v'], &
+        [sym('ve') + (sym('v0') - sym('ve'))*exp(sym('p')*sym('l'))], ad=.true.)
+    a = sym('a')*sym('x')/r
+    call w%emit('pulse_collisionality', [character(3) :: 'x', 'r', 'a', 'n', 't', 'z', 'q', 'lnl'], ['nue'], &
+        [rat(6921_8, 10_8**18)/num(1000)*(1 + (sym('q') - 1)*sym('x')**2)*r*sym('n')*sym('z')*sym('lnl') &
+        /(sym('t')**2*a*sqrt(a))], ad=.true.)
+    call w%emit('pulse_voltage', [character(1) :: 'r', 'a', 'k', 'c', 's'], ['v'], &
+        [2*r*current/(sym('a')**2*k*sym('s'))], ad=.true.)
 
     ! Breeding of a blanket of the thickness t that covers the share s of the neutrons: those of the
     ! first flight and those that came back from any wall

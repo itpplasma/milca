@@ -87,7 +87,10 @@ contains
         call prove(subs(subs(ratio, nue, num(0)), ft, num(1)), &
             'conductivity without passing electrons')
         call w%emit('bootstrap_conductivity', [character(4) :: 'ft', 'nue', 'z', 'root'], &
-            ['ratio'], [ratio])
+            ['ratio'], [ratio], ad=.true.)
+        ! Trapped fraction of a circular surface with the inverse aspect ratio eps
+        call w%emit('bootstrap_circular_trapped', [character(3) :: 'eps'], ['ft'], &
+            [sqrt(sym('eps'))*(rat(146, 100) - rat(46, 100)*sym('eps'))], ad=.true.)
     end subroutine emit_conductivity
 
     function rat(numerator, denominator) result(value)

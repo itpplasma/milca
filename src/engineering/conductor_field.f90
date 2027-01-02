@@ -2,12 +2,12 @@ module milca_conductor_field
     !! Largest field at a conductor of finite size (docs/magnets.md): straight legs of the
     !! toroidal field coils of a tokamak, and coils of any shape given as closed lines.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_coils_3d, only: coil_set_t, coil_set_b_cart, coil_set_b_jacobian, coil_mu0
+    use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_b_cart, coil_set_b_jacobian, coil_mu0
     use milca_magnet_leaves, only: bar_field, bar_field_jvp, bar_curvature, bar_curvature_jvp, &
         filament_pair, filament_pair_jvp, filament_self, filament_self_jvp
     implicit none
     private
-    public :: peak_field_t, leg_peak_field, coil_peak_field, coil_self_field
+    public :: peak_field_t, leg_peak_field, coil_peak_field, coil_field_error, coil_self_field, lines_refined
 
     real(dp), parameter :: pi = acos(-1.0_dp), unit_field = coil_mu0/(4*pi)
     !> Share of the half width by which a point lies inside of the surface, off the corners where
@@ -215,6 +215,73 @@ contains
             end do
         end subroutine total
     end subroutine coil_peak_field
+
+    !> Relative error of the largest field at a coil that coil_peak_field found: second order in the larger
+    !! side over the radius of curvature (the factor 0.19 is that of a circular coil, docs/magnets.md),
+    !! sections of the other coils, that the field of a line leaves out, and points of the lines
+    subroutine coil_field_error(set, current, coil, depth, width, peak, error, status)
+        type(coil_set_t), intent(in) :: set
+        real(dp), intent(in) :: current(:), depth, width
+        integer, intent(in) :: coil
+        type(peak_field_t), intent(in) :: peak
+        real(dp), intent(out) :: error
+        integer, intent(out) :: status
+        type(coil_set_t) :: finer
+        type(peak_field_t) :: again
+        real(dp) :: points(3, 2*size(set%a, 2)), others, nearest, at(3), centre(3), frame(3, 3), k1, k2, regular(3), &
+            dregular(3, 2), curvature
+        integer :: k, i, start, last
+        error = huge(1.0_dp)
+        start = set%first(coil); last = set%first(coil + 1) - 1
+        at = set%a(:, start + peak%node - 1)
+        call lines_refined(set%a, set%first, points)
+        call coil_set_from_polylines(finer, [(2*(set%first(k + 1) - set%first(k)), k=1, set%ncoil)], points, status=status)
+        if (status /= 0) return
+        call coil_peak_field(finer, current, coil, depth, width, again)
+        ! Line at the distance r instead of a bar with the sides d and w: |d^2 - w^2|/(12 r^2) of its field
+        others = 0
+        do k = 1, set%ncoil
+            if (k == coil) cycle
+            nearest = huge(1.0_dp)
+            do i = set%first(k), set%first(k + 1) - 1
+                nearest = min(nearest, norm2(set%a(:, i) - at))
+            end do
+            others = others + 2*unit_field*abs(current(k))/nearest*abs(depth**2 - width**2)/(12*nearest**2)
+        end do
+        ! A bend that begins beside the point counts
+        centre = sum(set%a(:, start:last), dim=2)/(last - start + 1)
+        curvature = 0
+        do i = start, last
+            if (norm2(set%a(:, i) - at) > max(depth, width)) cycle
+            call coil_self_field(set%a(:, start:last), i - start + 1, centre, depth, width, frame, k1, k2, regular, dregular)
+            curvature = max(curvature, hypot(k1, k2))
+        end do
+        ! The parts can have the same sign
+        error = 0.19_dp*(max(depth, width)*curvature)**2 + others/peak%field + abs(again%field/peak%field - 1)
+    end subroutine coil_field_error
+
+    !> Closed lines x, line c from first(c), with a point more between each two, by a polynomial of
+    !! fifth degree in the number of the point
+    pure subroutine lines_refined(x, first, finer)
+        real(dp), intent(in) :: x(:, :)
+        integer, intent(in) :: first(:)
+        real(dp), intent(out) :: finer(:, :)
+        integer :: c, i, n
+        do c = 1, size(first) - 1
+            n = first(c + 1) - first(c)
+            do i = 0, n - 1
+                finer(:, 2*(first(c) + i) - 1) = at(i)
+                finer(:, 2*(first(c) + i)) = (150*(at(i) + at(i + 1)) - 25*(at(i - 1) + at(i + 2)) &
+                    + 3*(at(i - 2) + at(i + 3)))/256
+            end do
+        end do
+    contains
+        pure function at(m) result(p)
+            integer, intent(in) :: m
+            real(dp) :: p(3)
+            p = x(:, first(c) + modulo(m, n))
+        end function at
+    end subroutine lines_refined
 
     !> Field at point i of a closed line that acts on the coil as a whole, for the current
     !! 4 pi/mu0, with the directions along depth, width and current, the curvature along the first

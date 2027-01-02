@@ -48,10 +48,15 @@ are 12 and 50 times heavier (below). A stress of a stellarator coil needs finite
 | Quantity | Stated error | Reason |
 |---|---|---|
 | vertical force, toroidal force | 2 to 3 % | size of the winding pack |
-| energy, centring force, height | 5 % | shape of real coils |
+| energy, centring force, height of tokamak coils | 5 % | shape of real coils |
+| energy of coils of any shape | calculated, 0.2 % for W7-X | see below. A current that is not uniform in the pack is not included |
 | Tresca stress of the nose without bending (membrane) | 15 % | stiffness of the winding pack, next section |
 | largest local stress of the nose | 1.4 times the printed stress in ITER | bending at the edges of the case is not in the model |
 | out-of-plane forces, insulation, fatigue | not included | |
+
+The energy of coils of any shape has three errors: the change with twice as many points of the lines, the section of each coil over its radius of curvature, and the sections of two coils over their
+distance. The second is $0.022\,(d/R_\kappa)^2$ of the own energy, $d$ the larger side: rings of ten sections with sides of 0.05 to 0.3 of the radius against 48² circles in each give 0.006 to 0.022. The third follows
+from the second derivatives of $1/r$.
 
 ## Checks
 
@@ -63,6 +68,7 @@ are 12 and 50 times heavier (below). A stress of a stellarator coil needs finite
 | hoop force of the vault against the forces between 18 and 72 separate legs | 1.4 %, 0.1 %, smearing of the coils |
 | D shape: height, length, energy against the integrated curve, force against the tension | 1e-8 |
 | inductance of a ring with sides 0.04 and 0.06 m and the radius 1 m against Grover [4] | 1.8e-4, his constant holds within 0.2 % |
+| energy of two rings with sides 0.2 and 0.3 m against 20² circles in each, 20 and 0.5 m apart | -0.03 and -0.7 %, stated 0.2 and 0.9 % |
 | all derivatives against differences | 1e-6 |
 | [PROCESS](https://github.com/ukaea/PROCESS) `extended_plane_strain` with the same layers, 16 stresses of two coils | equal within 0.05 MPa, the last printed digit |
 
