@@ -474,7 +474,7 @@
     deviation = 0, text = 'electrons always gyro-Bohm in scans of rho_*, ions not in all regimes' /
 &claim supports = 'normalized_time_gyrobohm', stance = 'supports', reference = '10.1103/physrevlett.123.185001', read = 'F',
     kind = 'experiment', devices = 'LHD', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
-    deviation = 0, text = 'exponent -2.98 at fixed other numbers in the regression for hydrogen and deuterium' /
+    deviation = 0, text = 'printed exponent -2.98, -2.81 from the law in engineering variables of the same paper' /
 &relation name = 'normalized_time_bohm', target = 'normalized_confinement', label = 'Bohm transport', kind = 'power',
     source = 'normalized_gyroradius', exponent = -2, coefficient = 0, link = 'causal', evidence = 'derived', accuracy = 'D',
     configuration = 'both', model = 'DIM', limit = 'theory: eddies of the size of the plasma', derivation = 'normalized_time_bohm' /
@@ -566,7 +566,7 @@
     text = 'Bayesian comparison of kinetic models on W7-AS at low beta disagrees with the dimensionless form of ISS04, no model preferred at high beta' /
 &claim supports = 'iss04_dimensionless', stance = 'supports', reference = '10.1103/physrevlett.123.185001', read = 'F',
     kind = 'experiment', devices = 'LHD', design = 'intervention', errors = 'statistical', test = 'comparison', independent = T,
-    deviation = 0, text = 'LHD: rho_* -2.98, nu_* 0.19, beta -0.30, mass 0.99' /
+    deviation = 0, text = 'LHD: rho_* -2.81 from the law in engineering variables, printed -2.98 does not follow from it (docs/confinement-laws.md)' /
 
 ! Confinement time from theory
 &relation name = 'tau_gyrobohm', target = 'confinement_time', label = 'gyro-Bohm transport in engineering variables',
