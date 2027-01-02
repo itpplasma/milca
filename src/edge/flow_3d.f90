@@ -1648,7 +1648,7 @@ contains
         type(csc_t) :: jac
         type(fa_solver_t) :: solver
         real(dp) :: r(size(state%y, 1), m%n), d(size(state%y, 1), m%n), tol, step
-        real(dp) :: largest, path, goal, rise, last, losses(5), more, least, top
+        real(dp) :: largest, path, goal, rise, last, losses(5), more, least, top, part
         real(dp), allocatable :: settled(:, :)
         integer :: it, limit, halving, stuck, na, cycling, i
         real(dp) :: leak(4, 3)
@@ -1752,9 +1752,12 @@ contains
             if (allocated(model%atoms)) d(na, :) = d(na, :)*min(1.0_dp, 1/largest)
             more = more*min(1.0_dp, 1/largest)
             ! The upstream end of a leg or face changes from step to step. The mean of two
-            ! states ends such a cycle.
-            if (stuck > 3) d = d/2
-            if (stuck > 3) more = more/2
+            ! states ends such a cycle, and full steps would start it again.
+            if (stuck > 3 .and. part > 0.25_dp) then
+                part = part/2
+                stuck = 0; least = largest
+            end if
+            d = part*d; more = part*more
             if (allocated(model%core)) then
                 now%ln_core = now%ln_core + more
             else
@@ -1823,7 +1826,7 @@ contains
         subroutine follow(to)
             real(dp), intent(in) :: to
             path = to
-            stuck = 0; least = huge(1.0_dp)
+            stuck = 0; least = huge(1.0_dp); part = 1
             now%link = 1e-3_dp**(1 - min(path, 1.0_dp))
             now%drift = model%drift*max(path - 1, 0.0_dp)
         end subroutine follow
