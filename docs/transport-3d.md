@@ -254,7 +254,11 @@ A plasma that already carries currents, such as the one to which the atoms are a
 and drifts it would leave its state first.
 
 `start_csv` takes the `_nodes.csv` of an earlier run with the same fields as first guess, on the same or another grid.
-With `atom_rounds` the particles start in this plasma. Between two grids the interpolated fields would drive large currents. With a potential such a run takes only the atoms from the file and solves the plasma without atoms first. TCV-X21 with atoms and conduction without the
+A quadratic fit to the nodes around carries the fields between grids. A mean of these nodes is of first order, and its errors in \(T_e\) and \(\phi\) drive currents that heat the plasma at the X-point.
+With `atom_rounds` the particles start directly in this plasma, in the first round with steps from \(10^{-8}\) s on another grid and \(10^{-4}\) s on the same one. A solution with fluid atoms in between may lie far from both: in TCV-X21 with reversed field it empties the region at the X-point.
+
+On the way to the solution the current in (4) contains the inertia of the ions, \(-\nabla\cdot\big(\tfrac{nm_i}{B^2}\,\partial_t\nabla_\perp\phi\big)\), which vanishes in the steady state. It acts once the drifts have set in. Without it nothing ties the potential of a closed surface to its value before the step, and jumps of 50 to 100 V heat electrons until Newton fails.
+TCV-X21 with atoms and conduction without the
 kinetic reduction (`free_length_m` below zero) converges from there in 21 steps, from the start at rest it stalls.
 
 \(D_\sigma\) (`d_current_m2_s`) sets how far the potential may differ between neighbouring surfaces. SOLPS-ITER assumes \(D_\sigma=2.5\cdot10^{-4}\,T_e/\text{eV}\) m²/s
@@ -268,7 +272,8 @@ barriers slow, so runs with many threads set `OMP_PROC_BIND=true`.
 
 Edge codes solve the plasma between a surface inside the separatrix and one in the vacuum. `inner_at_m`, `outer_at_m` and `private_at_m` \(=R,Z\) cut an axisymmetric
 plasma at the surfaces through these places inside the separatrix, outside of it and in the private region. Each is off by default and works without the others. The flux that
-selects the nodes is \(\psi=\int R(B_Z\,dR-B_R\,dZ)\) from the axis, \(\rho\) stays that of the whole plasma. Atoms cross all three surfaces and fly on to the wall without plasma.
+selects the nodes is \(\psi=\int R(B_Z\,dR-B_R\,dZ)\) from the axis, \(\rho\) stays that of the whole plasma. Atoms that reach the inner surface are absorbed. They
+cross the other two and fly on to the wall, and the cells of `edge_cells_t` beyond these are empty while the fields themselves go on smoothly, since a spline would oscillate at a jump.
 
 | Surface | Conditions |
 |---|---|

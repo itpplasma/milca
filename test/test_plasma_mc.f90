@@ -610,7 +610,7 @@ contains
     end subroutine states
 
     !> Atoms of one speed v from a flat wall with cosine directions that are
-    !> ionised at the rate nu have the density 2 Gamma/v E_2(x nu/v).
+    !> ionised at the rate nu have the density 2 Gamma/v E_2(x nu/v), x from the edge of the plasma.
     subroutine penetration()
         integer, parameter :: strips = 2880, n = 10
         real(dp), parameter :: r0 = 5, half = 0.4_dp, depth = 0.01_dp ! v/nu
@@ -623,7 +623,7 @@ contains
         type(mc_control_t) :: control
         type(mc_result_t) :: res
         real(dp) :: v, flux, x, mu, exact, found, worst, first, wall(2, 5)
-        integer :: k, i, j
+        integer :: k, i, j, gap
         wall = reshape([r0 - 2*half, -half, r0, -half, r0, half, r0 - 2*half, half, &
             r0 - 2*half, -half], [2, 5])
         call mesh_add_revolution(mesh, 1, wall, 0.0_dp, 2*pi, strips)
@@ -655,26 +655,31 @@ contains
         call cells_build(cells, [r0 - n*depth/5, r0], [-half/2, half/2], n, 1, 1)
         control%markers = 400000; control%until_ionised = .true.; control%dt_factor = 0.02_dp
         control%step_length = depth
-        call mc_run(space, plasma, particle, source, control, res, cells)
-        call require(res%status == MC_OK .and. &
-            abs(sum(res%ends(1, :)) + sum(res%tri(TRI_DEPOSIT, :)) - 1) < 1e-10_dp, 'run')
-        worst = 0; first = 0
-        do k = 1, n
-            exact = 0
-            do i = 1, 40
-                x = (n - k + (i - 0.5_dp)/40)/5
-                do j = 1, 400
-                    mu = (j - 0.5_dp)/400
-                    exact = exact + 2*flux/v*exp(-x/mu)/400/40
+        ! The second time the plasma ends two cells before the wall, where its density jumps. Atoms
+        ! cross the vacuum freely.
+        do gap = 0, 2, 2
+            if (gap > 0) cells%empty = [(k > n - gap, k=1, n)]
+            call mc_run(space, plasma, particle, source, control, res, cells)
+            call require(res%status == MC_OK .and. &
+                abs(sum(res%ends(1, :)) + sum(res%tri(TRI_DEPOSIT, :)) - 1) < 1e-10_dp, 'run')
+            worst = 0; first = 0
+            do k = 1, n - gap
+                exact = 0
+                do i = 1, 40
+                    x = (n - gap - k + (i - 0.5_dp)/40)/5
+                    do j = 1, 400
+                        mu = (j - 0.5_dp)/400
+                        exact = exact + 2*flux/v*exp(-x/mu)/400/40
+                    end do
                 end do
+                found = res%cell(CELL_NUMBER, k)/cell_volume(cells, k)
+                if (k == n - gap) first = found/exact
+                worst = max(worst, abs(found/exact - 1))
             end do
-            found = res%cell(CELL_NUMBER, k)/cell_volume(cells, k)
-            if (k == n) first = found/exact
-            worst = max(worst, abs(found/exact - 1))
+            print '(a,f7.4,a,f7.4)', 'density at the wall over 2 Gamma/v E_2', first, &
+                '  largest deviation within two depths', worst
+            call require(worst < 0.02_dp, 'density of the atoms')
         end do
-        print '(a,f7.4,a,f7.4)', 'density at the wall over 2 Gamma/v E_2', first, &
-            '  largest deviation within two depths', worst
-        call require(worst < 0.02_dp, 'density of the atoms')
     end subroutine penetration
 
     !> Molecules from the outer wall of a ring in a uniform plasma. Their density falls as

@@ -35,7 +35,7 @@ program edge_transport_main
         sheath_density, along_strip, P_NE, P_TE, P_TI, P_FLOW, P_PHI
     use milca_edge_orbit, only: orbit_space_t
     use milca_edge_targets, only: mesh_inside
-    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, fa_onto, FA_OK
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, fa_onto, fa_from, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_work_t, flow_solve, flow_response, flow_residual, &
@@ -166,6 +166,7 @@ program edge_transport_main
     ! early_markers > 0 are followed instead of atom_markers in all but the last five rounds, whose
     ! means halve the noise of the earlier ones each time.
     integer :: atom_markers = 0, atom_rounds = 0, ion_markers = 0, early_markers = 0
+    real(dp) :: first_round_step = 1e-4_dp    ! [s] of the plasma in the first round
     ! conduction_ratio > 0 replaces all this by the linear equation of uniform coefficients
     ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
     ! [EMC3-Lite, Eq. (4.2) of Harrer 2026], with exit_m_s = sheath(1) c_s/chi [1/m], and
@@ -556,8 +557,10 @@ contains
         if (again) then
             call pass_rounds(writing=.false.)
             print '(a, i4)', ' goes on after round', rounds_done
-        else if (atom_rounds > 0 .and. same) then
-            ! The particles start in this plasma, which may be one with particles already.
+        else if (atom_rounds > 0 .and. start_csv /= '') then
+            ! The particles start in this plasma, which may be one with particles already. The
+            ! plasma with fluid atoms may be far from both.
+            first_round_step = merge(1e-4_dp, 1e-8_dp, same)
             allocate (flow%wall(3, m%nlegs), flow%plate(4, m%nlegs), first(size(flow%y, 1), m%n))
             call flow_residual(m, model, flow%y, first, ok, wall=flow%wall, plate=flow%plate)
             if (.not. ok) error stop 'edge_transport: start_csv is no plasma of this case'
@@ -668,16 +671,15 @@ contains
         call probe_write(path//'_probes.csv', names, t)
     end subroutine write_probes
 
-    ! First guess from the nodes of an earlier run with the same fields, on any grid: means over
-    ! its nodes nearby with a width of half their spacing. Between two grids the fields get
-    ! errors that drive large currents. The potential takes them up in the first steps, which
-    ! are too short for the plasma to move.
+    ! First guess from the nodes of an earlier run with the same fields, on any grid.
+    ! Between two grids the fields get errors that drive large currents. The potential takes them
+    ! up in the first steps, which are too short for the plasma to move.
     subroutine plasma_from(file, same)
         character(len=*), intent(in) :: file
         logical, intent(out) :: same
         character(len=512) :: line
-        real(dp), allocatable :: old(:, :), d2(:), w(:)
-        real(dp) :: v(14)
+        real(dp), allocatable :: old(:, :)
+        real(dp) :: v(14), here(6, m%n)
         integer :: in, io, a
         allocate (old(14, 0))
         open (newunit=in, file=file, status='old', action='read', iostat=io)
@@ -693,17 +695,12 @@ contains
             any(old(14, :) <= 0)) .or. (potential .and. all(abs(old(13, :)) <= 0))) &
             error stop 'edge_transport: start_csv lacks a field of this case'
         old(9:11, :) = log(old(9:11, :)); old(14, :) = log(max(old(14, :), tiny(1.0_dp)))
-        same = .true.
+        call fa_from(m, old(:3, :), old(9:14, :), here, same)
         do a = 1, m%n
-            d2 = (old(1, :) - m%x(1, a))**2 + (old(3, :) - m%x(3, a))**2 + &
-                (m%x(1, a)*(old(2, :) - m%x(2, a)))**2
-            same = same .and. minval(d2) < 1e-12_dp
-            w = exp(-8*pi*(d2 - minval(d2))*old(1, :)/old(4, :))
-            v = matmul(old, w)/sum(w)
-            flow%y(:4, a) = [v(10), v(11), v(9), v(12)*sqrt(qe*(exp(v(10)) + exp(v(11)))/ &
-                mass_kg)/speed]
-            if (potential) flow%y(5, a) = v(13)/volt
-            if (allocated(model%atoms)) flow%y(size(flow%y, 1), a) = v(14)
+            flow%y(:4, a) = [here(2, a), here(3, a), here(1, a), here(4, a)*sqrt(qe*(exp(here(2, a)) + &
+                exp(here(3, a)))/mass_kg)/speed]
+            if (potential) flow%y(5, a) = here(5, a)/volt
+            if (allocated(model%atoms)) flow%y(size(flow%y, 1), a) = here(6, a)
         end do
     end subroutine plasma_from
 
@@ -1494,7 +1491,7 @@ contains
             ! An error of an early round halves in every later one.
             call flow_solve(m, model, flow, st, merge(max(tolerance, 1e-3_dp), tolerance, &
                 round <= atom_rounds - 5), max_iterations=500, verbose=.true., begun=.true., &
-                first_step=1e-4_dp, kept=work)
+                first_step=merge(first_round_step, 1e-4_dp, round == 1), kept=work)
             if (st /= HEAT_OK) error stop 'edge_transport: flow with particles'
             if (hollow) print '(a, 2es11.3)', ' ions in and atoms absorbed at the inner boundary', &
                 flow%inner(3), sum([(res(k)%ends(1, MC_CORE), k=1, 3)])
@@ -1685,6 +1682,8 @@ contains
         if (hollow) control%core_depth = 1 - inner_rho
         call cells_build(cells, [r(1) - dr/2, r(size(r)) + dr/2], [z(1) - dz/2, &
             z(size(z)) + dz/2], size(r), size(z), merge(1, nk*max(field%periods, 1), nk > m%stored))
+        if (cut) cells%empty = reshape(spread(beyond == BEYOND_OUTER .or. beyond == BEYOND_PRIVATE, 2, &
+            cells%planes), [cells%n])
     end subroutine atoms_in_plasma
 
     ! Sums of the cells next to each node. Atoms end at the inner boundary, so what they do in a cell
@@ -1693,6 +1692,8 @@ contains
         type(edge_cells_t), intent(in) :: cells
         real(dp), intent(in) :: cell(:, :)
         real(dp) :: tally(size(cell, 1), m%n), x(3), turn
+        integer, parameter :: in_cell(4) = [CELL_NUMBER, CELL_MOLECULES, CELL_ENERGY, &
+            CELL_ENERGY_MOLECULES]
         integer :: k, l
         logical :: plasma(m%n)
         plasma = .true.
@@ -1706,6 +1707,9 @@ contains
             k = minloc((m%x(1, :) - x(1))**2 + (m%x(3, :) - x(3))**2 + merge(0.0_dp, &
                 (x(1)*(modulo(m%x(2, :) - x(2) + turn/2, turn) - turn/2))**2, m%stored == 1), 1, plasma)
             tally(:, k) = tally(:, k) + cell(:, l)
+            ! Atoms in the vacuum meet no plasma. Only an event just across the surface counts.
+            if (.not. allocated(cells%empty)) cycle
+            if (cells%empty(l)) tally(in_cell, k) = tally(in_cell, k) - cell(in_cell, l)
         end do
     end function at_nodes
 
@@ -2007,14 +2011,10 @@ contains
                             abs(z(j) - z2(near(z2(:, l), z(j)), l)) < dz) &
                             a = m%id(near(r2(:, l), r(i)), near(z2(:, l), z(j)), l)
                         if (cut .and. a == 0) then
-                            select case (beyond(near(r2(:, l), r(i)), near(z2(:, l), z(j))))
-                            case (BEYOND_OUTER, BEYOND_PRIVATE)
-                                known(i, k, j) = .true.
-                                values(BG_N, i, k, j) = 1e12_dp
-                            case (BEYOND_INNER)
+                            if (beyond(near(r2(:, l), r(i)), near(z2(:, l), z(j))) == BEYOND_INNER) then
                                 known(i, k, j) = .true.
                                 values([BG_N, BG_RHO], i, k, j) = [inner_density_m3, -1.0_dp]
-                            end select
+                            end if
                         end if
                         if (a == 0) cycle
                         known(i, k, j) = .true.
@@ -2026,7 +2026,8 @@ contains
                 end do
             end do
         end associate
-        ! The plasma fades beside the mesh.
+        ! The plasma fades beside the mesh. A surface that ends it cuts this off (cells%empty). A
+        ! jump here would let the spline oscillate in the plasma.
         do l = 1, size(r) + size(z)
             if (all(known)) exit
             before = known

@@ -6,7 +6,7 @@ module milca_edge_cells
     use fortnum_rng, only: rng_t, rng_uniform
     implicit none
     private
-    public :: edge_cells_t, cells_build, cell_of, cell_volume, cell_centre, cells_draw
+    public :: edge_cells_t, cells_build, cell_of, cell_empty, cell_volume, cell_centre, cells_draw
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
@@ -15,6 +15,8 @@ module milca_edge_cells
     type :: edge_cells_t
         integer :: nr = 0, nz = 0, planes = 1, n = 0
         real(dp), allocatable :: r(:), z(:)
+        !> Cells beyond the surfaces that end the plasma. None are empty if it is not allocated.
+        logical, allocatable :: empty(:)
     end type
 contains
 
@@ -40,6 +42,17 @@ contains
         k = min(c%planes - 1, int(modulo(atan2(x(2), x(1)), 2*pi)/(2*pi)*c%planes))
         n = 1 + i + c%nr*(k + c%planes*j)
     end function cell_of
+
+    !> Whether the Cartesian point x lies beyond the plasma.
+    pure logical function cell_empty(c, x) result(empty)
+        type(edge_cells_t), intent(in) :: c
+        real(dp), intent(in) :: x(3)
+        integer :: n
+        empty = .false.
+        if (.not. allocated(c%empty)) return
+        n = cell_of(c, x)
+        if (n > 0) empty = c%empty(n)
+    end function cell_empty
 
     pure subroutine cell_split(c, n, i, k, j)
         type(edge_cells_t), intent(in) :: c

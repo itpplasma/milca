@@ -17,7 +17,7 @@ module milca_plasma_mc
     use milca_species, only: qe => elementary_charge_si
     use milca_edge_atomic_data, only: ATOMIC_OK, atomic_data_t, atomic_eval
     use milca_edge_background_3d, only: edge_bg3d_t, bg3d_eval, BG_N, BG_T, BG_U, BG_RHO, BG_NF
-    use milca_edge_cells, only: edge_cells_t, cell_of, cell_volume, cells_draw
+    use milca_edge_cells, only: edge_cells_t, cell_of, cell_empty, cell_volume, cells_draw
     use milca_edge_divertor_leaves, only: field_tensor_divergence
     use milca_edge_field, only: FIELD_OK
     use milca_edge_impurity_background, only: imp_state_t, amu_si, epsilon0_si
@@ -405,8 +405,11 @@ contains
                 if (p%o%motion /= MOVE_CENTRE) then
                     call orbit_sheath(space, p%o%x, phi, e, step)
                     fade = exp(phi)
-                    f(BG_N) = f(BG_N)*fade
                 end if
+                if (present(cells)) then
+                    if (cell_empty(cells, p%o%x)) fade = 0
+                end if
+                f(BG_N) = f(BG_N)*fade
             end if
             call rng_uniform(g, u)
             call orbit_velocity(space, p%o, u, v, b, status)
@@ -608,18 +611,22 @@ contains
         type(mc_result_t), intent(inout) :: res
         type(edge_cells_t), intent(in), optional :: cells
         real(dp) :: f(BG_NF), hot(BG_NF), b(3), e(3), v(3), ion(3), before(3), d(3), rate(5), te, &
-            ti, phi, step, speed, dt, used, u, energy, own, total, side, dense
+            ti, phi, step, speed, dt, used, u, energy, own, total, side, dense, fade
         integer :: tri, status, cell, k
         associate (mol => particle%molecules, m => particle%mass, w => p%w)
         do
             call bg3d_eval(plasma%bg, p%o%x, f)
             call orbit_sheath(space, p%o%x, phi, e, step)
-            f(BG_N) = max(f(BG_N), 0.0_dp)*exp(phi)
+            fade = exp(phi)
+            if (present(cells)) then
+                if (cell_empty(cells, p%o%x)) fade = 0
+            end if
+            f(BG_N) = max(f(BG_N), 0.0_dp)*fade
             f(BG_T) = max(f(BG_T), 1e-3_dp*qe)
             ti = f(BG_T)/qe; te = ti; dense = f(BG_N)
             if (associated(plasma%electrons)) then
                 call bg3d_eval(plasma%electrons, p%o%x, hot)
-                te = max(hot(BG_T)/qe, 1e-3_dp); dense = max(hot(BG_N), 0.0_dp)*exp(phi)
+                te = max(hot(BG_T)/qe, 1e-3_dp); dense = max(hot(BG_N), 0.0_dp)*fade
             end if
             v = p%o%v; speed = norm2(v)
             call space%field%eval(p%o%x, b, status)

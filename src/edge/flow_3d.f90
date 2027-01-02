@@ -17,6 +17,7 @@ module milca_flow_3d
         leg_flow, leg_viscosity, cross_flow, target_flow, carried_face, leg_current, &
         cross_current, side_flow, &
         drift_moments, drift_fade, ion_drift_fade
+    use milca_anderson, only: anderson
     use milca_field_aligned_mesh, only: fa_mesh_t
     use milca_field_aligned_solver, only: fa_solver_t, solver_solve
     use milca_heat_3d, only: heat_model_t, HEAT_OK, HEAT_BAD_INPUT, HEAT_NO_CONVERGENCE, &
@@ -1356,7 +1357,7 @@ contains
         subroutine current_to(id, c)
             integer, intent(in) :: id(3)
             real(dp), intent(in) :: c(2)
-            real(dp) :: u(13, 4), yn(5, 3), amb, flow
+            real(dp) :: u(13, 4), yn(5, 3), amb, flow, inertia
             integer :: i1, j1
             yn = y(:5, id)
             amb = 0; flow = 0
@@ -1376,6 +1377,16 @@ contains
             u(9:11, :) = u(9:11, :)*volt
             u(12:13, :) = u(12:13, :)*speed
             call between(id, 5, u(:, 1)*unit(5))
+            ! On the way to the solution the inertia of the ions, n m/B^2 dE/dt, lets the potential
+            ! change no faster than in a plasma. Nothing else ties its value on a closed surface to
+            ! the one before, and a jump heats electrons on the way. Before the drifts set in the
+            ! potential still has no value to keep.
+            if (present(rate) .and. model%drift > 0) then
+                inertia = (exp(yn(3, 1)) + exp(yn(3, 2)))/2*model%mass(2)/ &
+                    sum(m%b(:, id(1))**2)*c(1)*rate*volt*unit(5)
+                call put(5, id(1), 5, id(1), inertia); call put(5, id(1), 5, id(2), -inertia)
+                call put(5, id(2), 5, id(2), inertia); call put(5, id(2), 5, id(1), -inertia)
+            end if
             call between(id, 3, u(:, 1)*unit(3)/qe)
             call between(id, 4, u(:, 2)*unit(4))
             call between(id, 2, u(:, 3))
@@ -1904,7 +1915,11 @@ contains
         real(dp) :: r(size(state%y, 1), m%n), d(size(state%y, 1), m%n), tol, step
         real(dp) :: largest, path, goal, rise, last, losses(5), more, least, top, part
         real(dp), allocatable :: settled(:, :)
-        integer :: it, limit, halving, stuck, na, cycling, i
+        !> The plasma before the last step, its source or core, and the size of its residual and step.
+        real(dp) :: before(size(state%y, 1), m%n), part_before, size_before, step_size
+        !> The last steps without inertia, and the unknowns of the next.
+        real(dp), allocatable :: history(:, :, :), x(:, :), fx(:, :)
+        integer :: it, limit, halving, stuck, na, cycling, i, steady
         logical :: ok, electric
         status = HEAT_BAD_INPUT
         tol = 1e-8_dp; limit = 200
@@ -1925,7 +1940,7 @@ contains
         work%solver%group = fields_together(m, model)
         ! The potential has no inertia and settles before the plasma moves.
         step = merge(1e-14_dp, 1e-5_dp, electric)
-        cycling = 0
+        cycling = 0; steady = 0; size_before = huge(1.0_dp); step_size = 0
         if (present(first_step)) step = first_step
         ! The full conductivity drives large currents between plates of the first guess, whose
         ! heat runs away. It is raised once the plasma has settled, and the drifts after it.
@@ -1962,6 +1977,21 @@ contains
                 call follow(last + rise)
                 cycle
             end if
+            if (step > 1e-2_dp .and. step_size > 0.3_dp .and. norm2(r) > 30*size_before) then
+                ! The step was too long. From where it led only very short ones would go on.
+                state%y = before
+                if (allocated(model%core)) then
+                    now%ln_core = part_before
+                else
+                    state%fuel = part_before
+                    now%source = state%fuel*model%source
+                end if
+                step = min(step, 1.0_dp)/100
+                steady = 0; size_before = huge(1.0_dp); d = 0
+                cycle
+            end if
+            size_before = norm2(r); before = state%y
+            part_before = merge(now%ln_core, state%fuel, allocated(model%core))
             status = HEAT_FACTOR
             ! On the way the density approaches its aim within the time of the particles.
             call solve_linear(m, now, model%source, work%solver, work%jac%a, state%y, -r, &
@@ -2013,14 +2043,30 @@ contains
                 stuck = 0; least = largest
             end if
             d = part*d; more = part*more
+            ! The balance of the atoms is linear in their density.
+            if (allocated(model%atoms)) d(na, :) = log(max(1 + d(na, :), 0.1_dp))
+            ! The matrix lacks how the plasma changes the Coulomb logarithm, the factors of few
+            ! collisions and the upstream ends. Near the steady state the last steps supply it.
+            steady = merge(steady + 1, 0, step > 1 .and. path >= goal .and. state%change < 0.3_dp)
+            if (steady > 0) then
+                if (.not. allocated(history)) allocate (history(size(d) + 1, 2, 0:5))
+                x = reshape([state%y, part_before], [size(d) + 1, 1])
+                fx = x + reshape([d, more], shape(x))
+                call anderson(steady, history, x, fx, 1.0_dp)
+                if (maxval(abs(x(:size(d), 1) - reshape(state%y, [size(d)]))) < 1) then
+                    d = reshape(x(:size(d), 1), shape(d)) - state%y
+                    more = x(size(x), 1) - part_before
+                else
+                    steady = 0
+                end if
+            end if
+            step_size = maxval(abs(d(:4, :)))
             if (allocated(model%core)) then
                 now%ln_core = now%ln_core + more
             else
                 state%fuel = state%fuel + more
                 now%source = state%fuel*model%source
             end if
-            ! The balance of the atoms is linear in their density.
-            if (allocated(model%atoms)) d(na, :) = log(max(1 + d(na, :), 0.1_dp))
             state%y = state%y + d
             if (step > 1e-2_dp .and. path < goal .and. state%change < 0.1_dp) then
                 settled = state%y; last = path

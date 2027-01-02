@@ -174,6 +174,8 @@ contains
                 ok = maxval(abs(x - old)) < settled*maxval(abs(x))
                 if (ok) exit
             end if
+            ! Newton can cycle around the densities where the exchange has a kink.
+            if (round > 8) x = (x + old)/2
             old = x
         end do
         if (.not. ok) return
