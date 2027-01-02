@@ -6057,6 +6057,102 @@ pure elemental subroutine flux_angle_change(f1, f2, f3, f11, f12, f22, f13, f23,
 end subroutine flux_angle_change
 
 
+pure elemental subroutine flux_aligned(x11, x21, x31, x12, x22, x32, x13, x23, x33, y111, y211, &
+        y311, y112, y212, y312, y122, y222, y322, y113, y213, y313, y123, y223, y323, y133, y233, y333, &
+        psi1, psi2, iota, iota1, l2, l3, l21, l22, l23, l31, l33, m10, m20, m30, m40, m50, m11, m21, m31, &
+        m41, m51, m12, m22, m32, m42, m52, m13, m23, m33, m43, m53)
+    real(dp), intent(in) :: x11, x21, x31, x12, x22, x32, x13, x23, x33, y111, y211, y311, y112, &
+        y212, y312, y122, y222, y322, y113, y213, y313, y123, y223, y323, y133, y233, y333, psi1, psi2, &
+        iota, iota1, l2, l3, l21, l22, l23, l31, l33
+    real(dp), intent(out) :: m10, m20, m30, m40, m50, m11, m21, m31, m41, m51, m12, m22, m32, m42, &
+        m52, m13, m23, m33, m43, m53
+    real(dp) :: x22_x33_m_x23_x32, x12_x33_m_x13_x32, x12_x23_m_x13_x22, total, inv_psi1, iota_m_l3, &
+        l2_p_one, total_2, total_3, total_4, inv_norm_sq, prod, prod_inv_psi1, total_5, total_6, total_7, &
+        l2_p_one_psi2_p_l21_psi1, total_8, inv_total, inv_total_total_2, total_9, inv_total_total_3, &
+        total_10, total_4_inv_total, total_11, two_total, inv_norm_sq_total_5, inv_norm_sq_total_6, prod_sq, &
+        total_12, total_13, total_14, total_15, two_total_2, l23_psi1, total_16, total_17, total_18, &
+        total_19, total_20, two_total_3
+
+    x22_x33_m_x23_x32 = x22*x33 - x23*x32
+    x12_x33_m_x13_x32 = x12*x33 - x13*x32
+    x12_x23_m_x13_x22 = x12*x23 - x13*x22
+    total = x22_x33_m_x23_x32*x11 - x12_x33_m_x13_x32*x21 + x12_x23_m_x13_x22*x31
+    inv_psi1 = 1.0_dp/psi1
+    iota_m_l3 = iota - l3
+    l2_p_one = l2 + 1
+    total_2 = iota_m_l3*x12 + l2_p_one*x13
+    total_3 = iota_m_l3*x22 + l2_p_one*x23
+    total_4 = iota_m_l3*x32 + l2_p_one*x33
+    inv_norm_sq = 1.0_dp/(total_4**2 + total_2**2 + total_3**2)
+    prod = inv_norm_sq*total*inv_psi1
+    prod_inv_psi1 = prod*inv_psi1
+    total_5 = total_4*x33 + total_2*x13 + total_3*x23
+    total_6 = total_4*x32 + total_2*x12 + total_3*x22
+    total_7 = iota_m_l3*psi2 + psi1*(iota1 - l31)
+    l2_p_one_psi2_p_l21_psi1 = l2_p_one*psi2 + l21*psi1
+    total_8 = x22_x33_m_x23_x32*y111 - x12_x33_m_x13_x32*y211 + x12_x23_m_x13_x22*y311 + x11*(x22* &
+        y313 - x23*y312 - x32*y213 + x33*y212) - x21*(x12*y313 - x13*y312 - x32*y113 + x33*y112) + x31*(x12* &
+        y213 - x13*y212 - x22*y113 + x23*y112)
+    inv_total = 1.0_dp/total
+    inv_total_total_2 = inv_total*total_2
+    total_9 = total_7*x12 + l2_p_one_psi2_p_l21_psi1*x13 + psi1*(iota_m_l3*y112 - total_8* &
+        inv_total_total_2 + l2_p_one*y113)
+    inv_total_total_3 = inv_total*total_3
+    total_10 = total_7*x22 + l2_p_one_psi2_p_l21_psi1*x23 + psi1*(iota_m_l3*y212 - total_8* &
+        inv_total_total_3 + l2_p_one*y213)
+    total_4_inv_total = total_4*inv_total
+    total_11 = total_7*x32 + l2_p_one_psi2_p_l21_psi1*x33 + psi1*(iota_m_l3*y312 - total_8* &
+        total_4_inv_total + l2_p_one*y313)
+    two_total = (total_4*total_11 + total_9*total_2 + total_10*total_3)*2
+    inv_norm_sq_total_5 = inv_norm_sq*total_5
+    inv_norm_sq_total_6 = inv_norm_sq*total_6
+    prod_sq = prod**2
+    total_12 = x22_x33_m_x23_x32*y112 - x12_x33_m_x13_x32*y212 + x12_x23_m_x13_x22*y312 + x11*(x22* &
+        y323 - x23*y322 - x32*y223 + x33*y222) - x21*(x12*y323 - x13*y322 - x32*y123 + x33*y122) + x31*(x12* &
+        y223 - x13*y222 - x22*y123 + x23*y122)
+    total_13 = iota_m_l3*y122 - inv_total_total_2*total_12 + l2_p_one*y123 + l22*x13 - l23*x12
+    total_14 = iota_m_l3*y222 - inv_total_total_3*total_12 + l2_p_one*y223 + l22*x23 - l23*x22
+    total_15 = iota_m_l3*y322 - total_4_inv_total*total_12 + l2_p_one*y323 + l22*x33 - l23*x32
+    two_total_2 = (total_4*total_15 + total_13*total_2 + total_14*total_3)*2
+    l23_psi1 = l23*psi1
+    total_16 = total_4*y323 + total_2*y123 + total_3*y223
+    total_17 = x22_x33_m_x23_x32*y113 - x12_x33_m_x13_x32*y213 + x12_x23_m_x13_x22*y313 + x11*(x22* &
+        y333 - x23*y323 - x32*y233 + x33*y223) - x21*(x12*y333 - x13*y323 - x32*y133 + x33*y123) + x31*(x12* &
+        y233 - x13*y223 - x22*y133 + x23*y123)
+    total_18 = iota_m_l3*y123 - inv_total_total_2*total_17 + l2_p_one*y133 + l23*x13 - l33*x12
+    total_19 = iota_m_l3*y223 - inv_total_total_3*total_17 + l2_p_one*y233 + l23*x23 - l33*x22
+    total_20 = iota_m_l3*y323 - total_4_inv_total*total_17 + l2_p_one*y333 + l23*x33 - l33*x32
+    two_total_3 = (total_4*total_20 + total_18*total_2 + total_19*total_3)*2
+    m10 = prod_inv_psi1*total
+    m20 = iota_m_l3*psi1
+    m30 = l2_p_one*psi1
+    m40 = prod*total_5
+    m50 = -prod*total_6
+    m11 = -prod*prod_inv_psi1*two_total
+    m21 = total_7
+    m31 = l2_p_one_psi2_p_l21_psi1
+    m41 = prod_inv_psi1*(total_9*x13 + total_10*x23 + total_11*x33 - two_total*inv_norm_sq_total_5 + &
+        psi1*(total_4*y313 + total_2*y113 + total_3*y213))
+    m51 = -prod_inv_psi1*(total_9*x12 + total_10*x22 + total_11*x32 - two_total* &
+        inv_norm_sq_total_6 + psi1*(total_4*y312 + total_2*y112 + total_3*y212))
+    m12 = -prod_sq*two_total_2
+    m22 = -l23_psi1
+    m32 = l22*psi1
+    m42 = prod*(total_16 - inv_norm_sq_total_5*two_total_2 + total_13*x13 + total_14*x23 + total_15* &
+        x33)
+    m52 = -prod*(total_4*y322 - inv_norm_sq_total_6*two_total_2 + total_13*x12 + total_14*x22 + &
+        total_15*x32 + total_2*y122 + total_3*y222)
+    m13 = -prod_sq*two_total_3
+    m23 = -l33*psi1
+    m33 = l23_psi1
+    m43 = prod*(total_4*y333 - inv_norm_sq_total_5*two_total_3 + total_18*x13 + total_19*x23 + &
+        total_20*x33 + total_2*y133 + total_3*y233)
+    m53 = -prod*(total_16 - inv_norm_sq_total_6*two_total_3 + total_18*x12 + total_19*x22 + &
+        total_20*x32)
+
+end subroutine flux_aligned
+
+
 pure elemental subroutine flux_covariant(x11, x21, x31, x12, x22, x32, x13, x23, x33, psi1, iota, &
         l2, l3, jac, bt, bz)
     real(dp), intent(in) :: x11, x21, x31, x12, x22, x32, x13, x23, x33, psi1, iota, l2, l3
@@ -6076,6 +6172,20 @@ pure elemental subroutine flux_covariant(x11, x21, x31, x12, x22, x32, x13, x23,
 
 end subroutine flux_covariant
 
+pure subroutine flux_aligned_array(xu, xuu, psi1, psi2, iota, iota1, lam, m)
+    ! m(:, 1) the entries, m(:, 2:4) their derivatives in rho, theta and zeta
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    real(dp), intent(in) :: xu(3,3), xuu(3,3,3), psi1, psi2, iota, iota1, lam(7)
+    real(dp), intent(out) :: m(5,4)
+    call flux_aligned(xu(1,1),xu(2,1),xu(3,1),xu(1,2),xu(2,2),xu(3,2), &
+        xu(1,3),xu(2,3),xu(3,3),xuu(1,1,1),xuu(2,1,1),xuu(3,1,1),xuu(1, &
+        1,2),xuu(2,1,2),xuu(3,1,2),xuu(1,2,2),xuu(2,2,2),xuu(3,2,2), &
+        xuu(1,1,3),xuu(2,1,3),xuu(3,1,3),xuu(1,2,3),xuu(2,2,3),xuu(3,2, &
+        3),xuu(1,3,3),xuu(2,3,3),xuu(3,3,3),psi1,psi2,iota,iota1, &
+        lam(1),lam(2),lam(3),lam(4),lam(5),lam(6),lam(7),m(1,1),m(2,1), &
+        m(3,1),m(4,1),m(5,1),m(1,2),m(2,2),m(3,2),m(4,2),m(5,2),m(1,3), &
+        m(2,3),m(3,3),m(4,3),m(5,3),m(1,4),m(2,4),m(3,4),m(4,4),m(5,4))
+end subroutine flux_aligned_array
 pure subroutine flux_jets_array(xu, xuu, psi1, psi2, &
         iota, iota1, pp, lam, jac, b, g, q, t)
     use, intrinsic :: iso_fortran_env, only: dp => real64

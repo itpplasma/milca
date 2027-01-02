@@ -413,7 +413,7 @@ contains
         ! Ideal growth rate of the families n_0 = 0 and 1, resistive one of n_0 = 0
         type(sf_map_t), intent(in) :: map
         real(dp), intent(out) :: rates(3)
-        character(*), parameter :: grid = "free = T, cells = 12, nvt = 32, " &
+        character(*), parameter :: grid = "free = T, cells = 8, nvt = 32, " &
             //"nvz = 24, ntheta = 32, nzeta = 24, conjugates = T, rows = "
         character(*), parameter :: even = "0,0,6, 2,-6,7, -2,0,6, ", odd = "-1,-3,6, 1,-3,6, -3,-2,8, 3,-3,8, "
         type(state_mode_t) :: mode
