@@ -200,11 +200,11 @@
 &evidence rung = 'fitted_neoclassical', step = 'limits', against = 'all electrons trapped, no collisions', quantity = 'coefficient of the density gradient', deviation = 1e-12, error = 1e-9, 0.0,
     test = 'neutral_beam', link = 'docs/neutral-beams.md#analytical-limits' /
 &evidence rung = 'fitted_neoclassical', step = 'measurements', against = 'current without loop voltage', needed = 'published discharge with profiles and equilibrium' /
-&evidence rung = 'current_diffusion', step = 'limits', against = 'cylinder with uniform resistivity', quantity = 'decay rates at held voltage and held current', deviation = 2e-5, error = 1e-4, 0.0,
+&evidence rung = 'current_diffusion', step = 'limits', against = 'cylinder with uniform resistivity', quantity = 'decay rates at held voltage, held current and with an inductance outside', deviation = 2e-5, error = 1e-4, 0.0,
     test = 'current_diffusion_cylinder', link = 'docs/current-diffusion.md#solver' /
 &evidence rung = 'current_diffusion', step = 'codes', against = 'TORAX', quantity = 'current and rotational transform after 10 s at held current and at held voltage', deviation = 7.5e-5, error = 1e-4, 1.1e-4,
     cause = 'current at the edge from two of 100 cells, 1.8e-5 with 200 cells', shared = 'shape of the surfaces, resistivity', test = 'current_diffusion_torax', link = 'docs/current-diffusion.md#comparison-with-torax' /
-&evidence rung = 'current_diffusion', step = 'measurements', against = 'relaxation of the current', needed = 'published internal inductance or safety factor over time with temperature profiles' /
+&evidence rung = 'current_diffusion', step = 'measurements', against = 'relaxation of the current', needed = 'temperature and density profiles of the W7-X discharges with published relaxation times as numbers' /
 
 ! equilibrium
 &evidence rung = 'nested_map', step = 'codes', against = 'GVEC, figure-eight stellarator', quantity = 'field on the edge', deviation = 3e-5,
