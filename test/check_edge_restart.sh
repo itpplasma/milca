@@ -37,7 +37,7 @@ for run in coarse:24,40 rest:30,50 finer:30,50; do
   sed -e "s/'first'/'$name'/; s/power_w = /potential = .true., drifts = 1, power_w = /" \
       -e "s/grid_nodes = 30, 50/grid_nodes = ${run##*:}/" $dir/first.nml > $dir/$name.nml
 done
-sed -i "s#csv_dir = .*#csv_dir = '$dir', start_csv = '$dir/coarse_nodes.csv'#" $dir/finer.nml
+sed -i.bak "s#csv_dir = .*#csv_dir = '$dir', start_csv = '$dir/coarse_nodes.csv'#" $dir/finer.nml
 for name in coarse rest finer; do "$1" --config $dir/$name.nml > $dir/$name.log; done
 awk -F, '
   /^[a-z]/ && FNR > 5 {if (FILENAME ~ /rest_s/) a[$1] = $2; else b[$1] = $2}

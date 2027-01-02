@@ -28,7 +28,7 @@ reflect() {
   printf '# second: deg\n# second_values: 0 30 60 85\n'
   awk -v r="$2" 'BEGIN {c[1] = 1; c[2] = 0.866; c[3] = 0.5; c[4] = 0.087
     for (e = 1; e <= 10000; e *= 10) {
-      printf "%g", e; for (k = 1; k <= 4; k++) printf " %.5f", r < 1 ? 1 - (1 - r/e^0.1)*c[k] : 1
+      printf "%g", e; for (k = 1; k <= 4; k++) printf " %.5f", (r < 1 ? 1 - (1 - r/e^0.1)*c[k] : 1)
       print ""}}'
 }
 reflect particle 1 > $dir/all.dat; reflect energy 1 > $dir/all-energy.dat
