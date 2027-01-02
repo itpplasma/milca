@@ -37,6 +37,7 @@ program test_neoclassical_chart
         bootstrap_chart_surfaces, bootstrap_parallel
     use milca_neoclassical_chart, only: neoclassical_surfaces, neoclassical_options_t, &
         neoclassical_surface_t, neoclassical_geometry, NEOCLASSICAL_OK, NEOCLASSICAL_BAD_INPUT
+    use milca_coulomb_logarithm, only: coulomb_ions
     use milca_dk_ambipolar, only: ambipolar_surface_t
     use milca_profile_geometry, only: profile_geometry_t, geometry_chart
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
@@ -109,6 +110,10 @@ contains
         real(dp), parameter :: other(4) = [2.2611e4_dp, 7.3452e16_dp, 2.9715e17_dp, -3.6993e16_dp]
         real(dp), parameter :: share = 0.05_dp !! of carbon in the electrons
         real(dp) :: density(2), one, deviation(4)
+        ! 4e13 cm^-3 of deuterium at 3 keV and 2e12 cm^-3 of carbon at 0.5 keV give 16.196 by the
+        ! NRL formula in its own units, whose constant 23 is 29.91 in m^-3 and 30 here
+        if (abs(coulomb_ions(4e19_dp/3000 + 36*2e18_dp/500, 6.0_dp, 2.014_dp, 3000.0_dp, 12.011_dp, &
+            500.0_dp) - 16.196_dp) > 0.1_dp) error stop 'Coulomb logarithm of unlike ions'
         density = 5e19_dp*[1.0_dp, -0.5_dp]
         call solve(tokamak, 1, 0)
         reference = s(1)
