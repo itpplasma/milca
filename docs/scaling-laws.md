@@ -597,7 +597,8 @@ devices, brings W7-X closer and improves left-out devices ([protocol](../benchma
 - Gyrokinetic modes: electromagnetic, kinetic electrons, collisions, fluxes by [(I9)](gyrokinetics.md#stellarator-flux-rule), one setting (3e19 m\(^{-3}\), 5 MW, 300 eV in LHD), no ripple. The confinement times are
   59.5, 65.9 and 69.7 ms in LHD from 3.60 to 3.90 m, 97.2 ms in W7-X, 23.9 ms in ATF and 4.78 ms in HSX. Inside LHD they miss the measured trend by 0.86 in \(\ln\tau\).
   The saturation rule and the other model errors leave 0.25 in each \(\ln\tau\), so 0.86 is 2.4 times the error of a difference even if they were independent between the positions. Two versions of the search for the modes
-  differ by 0.002. Points along the line change the fluxes by [up to 5 %](profile-transport.md#modes), estimated as 0.02 in \(\ln\tau\).
+  differ by 0.002. Points along the line change the fluxes by [up to 5 %](profile-transport.md#modes), estimated as 0.02 in \(\ln\tau\)
+  at most. In W7-X 8 instead of 16 points per period change them by up to 7 % and \(\ln\tau\) by 0.0004.
 - So the linear modes of a field line at equal edge temperature do not hold the cause of the lower confinement of LHD with the axis further out. Not in this calculation: ripple together with the modes, a change of the edge with
   the axis, and zonal flows that differ between the positions.
 
