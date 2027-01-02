@@ -1,0 +1,17 @@
+! profile_evolution iter-heating.nml: the plasma of iter.nml with a third of its heating, whose power
+! rises to the full one within 10 s. The temperature at the top of the pedestal is assumed and held.
+&profiles
+  major = 6.2, minor = 2, elongation = 1.7, field = 5.3
+  iota = 1, -0.7
+  edge = 0.9
+  density = 1.02e20, -0.04e20
+  power_e = 33e6, power_i = 17e6, width_e = 0.35, width_i = 0.35
+  edge_te = 4500, edge_ti = 4500, centre = 20000
+  model%zeff = 1.7, model%impurity_charge = 7, model%fuel = 1
+/
+&evolution
+  duration = 12, steps = 120, outputs = 6
+  time = 0, 2, 12
+  heat_e = 0.33, 0.33, 1
+  heat_i = 0.33, 0.33, 1
+/

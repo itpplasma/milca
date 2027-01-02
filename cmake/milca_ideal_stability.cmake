@@ -124,7 +124,7 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/apps/spline_fourier_wout.f90 src/mhd/error_field.f90
     src/import/nested_islands.f90 src/mhd/island_drive.f90
     src/import/gvec_state.f90
-    src/import/booz_xform_file.f90 src/mhd/boozer_mc.f90 src/mhd/boozer_mc_path.f90 src/mhd/boozer_mc_gpu.f90
+    src/import/booz_xform_file.f90 src/mhd/boozer_mc.f90 src/mhd/boozer_mc_path.f90 src/mhd/boozer_mc_gpu.f90 src/mhd/boozer_mc_score.f90
     src/mhd/fast_orbits.f90 src/mhd/fast_outside.f90 src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/chart_file.f90
@@ -743,6 +743,22 @@ foreach(case parabola threshold neoclassical exchange sources balance derivative
     set_tests_properties(profile_transport_${case} PROPERTIES TIMEOUT 60)
     milca_test_labels(profile_transport_${case} fast CLASSES mhd TARGETS test_profile_transport)
 endforeach()
+# The same profiles in time (docs/profile-evolution.md).
+add_executable(profile_evolution app/profile_evolution.f90)
+target_link_libraries(profile_evolution PRIVATE milca_ideal_vmec)
+add_executable(test_profile_evolution test/test_profile_evolution.f90)
+target_link_libraries(test_profile_evolution PRIVATE milca_mhd)
+foreach(case decay pulse manufactured balance steady derivatives)
+    add_test(NAME profile_evolution_${case} COMMAND test_profile_evolution ${case})
+    set_tests_properties(profile_evolution_${case} PROPERTIES TIMEOUT 60)
+    milca_test_labels(profile_evolution_${case} fast CLASSES mhd TARGETS test_profile_evolution)
+endforeach()
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/evolution-torax)
+add_test(NAME profile_evolution_torax COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_evolution_torax.sh
+    $<TARGET_FILE:profile_evolution> ${CMAKE_SOURCE_DIR}/benchmarks/profile-transport/evolution
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/evolution-torax)
+set_tests_properties(profile_evolution_torax PROPERTIES TIMEOUT 60)
+milca_test_labels(profile_evolution_torax fast CLASSES mhd TARGETS profile_evolution)
 add_executable(test_itg_lines test/test_itg_lines.f90)
 target_link_libraries(test_itg_lines PRIVATE milca)
 foreach(case circular faces fluxes tangent)

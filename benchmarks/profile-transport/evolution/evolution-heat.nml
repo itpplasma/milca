@@ -1,0 +1,26 @@
+&profiles
+  table = 'evolution-heat.txt'
+  major = 6.2
+  field = 5.3
+  cells = 200
+  density = 1e+20, -2e+19
+  solve_density = F
+  edge_te = 300.0
+  edge_ti = 300.0
+  model%mass = 2.51505
+  model%convection = 0
+  model%q_exponent = 0
+  model%stiffness_i = 2.0
+  model%electron_share = 0.5
+  model%diffusion_ratio = 0.2
+  model%residual_i = 0
+  model%residual_e = 0
+  model%stiffness_e = 0
+  model%axisymmetric = 0
+  model%width = 0.001
+  model%bremsstrahlung = 0
+/
+&evolution
+  duration = 4.0, steps = 800, outputs = 1
+  start_te = 3000.0, start_ti = 3000.0
+/

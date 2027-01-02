@@ -11,7 +11,8 @@ Results and references: [docs/profile-transport.md](../../docs/profile-transport
 | `iter_gene.py` | profiles, sources and results of ITER with GENE-Tango, vector graphics of arXiv:2511.03336 | numbers cited |
 | `stellarator_itg.py` | 100705 nonlinear gyrokinetic runs, doi:10.5281/zenodo.14867777 | CC BY 4.0 |
 
-The head of each script gives its command.
+The head of each script gives its command. `torax_evolution.py`, with the same version of TORAX, compares
+[the evolution in time](../../docs/profile-evolution.md#comparison-with-torax). Its decks for `profile_evolution` and its table are in `evolution/`.
 
 | Discharge | $T_e$ model/measured at rho 0.2, 0.4, 0.6 | $T_i$ |
 |---|---|---|

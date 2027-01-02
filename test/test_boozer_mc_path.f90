@@ -8,6 +8,8 @@ program test_boozer_mc_path
     use milca_boozer_mc
     use milca_boozer_mc_path
     use milca_boozer_mc_gpu
+    use milca_boozer_mc_score, only: boozer_mc_loss_births
+    use milca_flux_chart, only: flux_point_t, flux_jacobian
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_ideal_flux_vmec, only: vmec_flux_t, vmec_flux_read
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t
@@ -34,6 +36,7 @@ program test_boozer_mc_path
     case ('tables'); call tables()
     case ('order'); call order()
     case ('derivatives'); call derivatives()
+    case ('losses'); call losses()
     case ('gpu_double'); call gpu(.false.)
     case ('gpu_single'); call gpu(.true.)
     case default; error stop 'unknown case'
@@ -284,6 +287,77 @@ contains
         if (place(1) > 1e-6_dp) error stop 'beam'
         call boozer_mc_gpu_free(g)
     end subroutine gpu
+
+    ! Derivative of the losses with respect to the births, where the losses are known: all births
+    ! outside of the edge, none later. The births have the volume of the chart.
+    subroutine losses()
+        integer, parameter :: points = 5, radii = 80, markers = 200000, batches = 40
+        real(dp), parameter :: outer = 0.75_dp, d = 1e-4_dp
+        type(boozer_mc_control_t) :: control
+        type(boozer_mc_end_t), allocatable :: ends(:)
+        type(mc_plasma_t) :: ions
+        type(mc_particle_t) :: alpha
+        type(flux_point_t) :: e
+        real(dp), allocatable :: places(:, :)
+        real(dp) :: volume(radii), profile(points), slope(points, 2), error(points, 2), &
+            expected(points), change(points), spread_of(points), part(points, 2, batches), &
+            part_error(points, 2, batches)
+        integer :: i, j, k
+        profile = [1.0_dp, 0.9_dp, 0.7_dp, 0.4_dp, 0.1_dp]
+        call boozer_mc_profiles(f, [(1e20_dp, k=1, points)], [(1e4_dp, k=1, points)], profile, status)
+        if (status /= BOOZER_MC_OK) error stop 'profiles'
+        allocate (places(4, markers))
+        call boozer_mc_births(f, control%seed, places)
+        control%collisions = .false.; control%edge = outer**2; control%t_max = 1e-12_dp
+        alpha%mass = alpha_mass
+        call boozer_mc_run(f, ions, alpha, 2.0_dp, energy, control, ends, status, places)
+        if (status /= BOOZER_MC_OK) error stop 'run'
+        call boozer_mc_loss_births(f, ends, control%t_max, slope, error)
+        volume = 0
+        do i = 1, radii
+            do j = 1, 24
+                do k = 1, 24
+                    call chart%evaluate((i - 0.5_dp)/radii, 2*pi*j/24, &
+                        2*pi*k/(24*source%state%nfp), e)
+                    volume(i) = volume(i) + abs(flux_jacobian(e))
+                end do
+            end do
+        end do
+        do k = 1, points
+            change = [(merge(d, 0.0_dp, i == k), i=1, points)]
+            expected(k) = (outside(profile*exp(change), volume, outer) - &
+                outside(profile*exp(-change), volume, outer))/(2*d)
+        end do
+        print '(a,f7.4)', 'lost: ', count_of(ends%kind == END_LOST)/real(markers, dp)
+        print '(a,5f9.5)', 'derivative by the births: ', slope(:, 1), 'standard error:           ', &
+            error(:, 1), 'known:                    ', expected
+        ! the points are correlated, so each is tested alone: 4 standard errors are 3e-4 for all five
+        if (any(abs(slope(:, 1) - expected) > 4*error(:, 1))) error stop 'derivative'
+        ! standard error of a batch against the spread of the batches: their ratio has a standard
+        ! error of 1/sqrt(2*(batches - 1)) = 0.11
+        do k = 1, batches
+            call boozer_mc_loss_births(f, ends((k - 1)*markers/batches + 1:k*markers/batches), &
+                control%t_max, part(:, :, k), part_error(:, :, k))
+        end do
+        spread_of = [(sqrt(sum((part(k, 1, :) - sum(part(k, 1, :))/batches)**2)/(batches - 1)), &
+            k=1, points)]/(sum(part_error(:, 1, :), 2)/batches)
+        print '(a,5f6.2)', 'spread of batches over the standard error: ', spread_of
+        if (any(abs(spread_of - 1) > 0.45_dp)) error stop 'standard error'
+        ! births times a number change no share
+        if (abs(sum(slope(:, 1))) > 1e-12_dp) error stop 'scale'
+    end subroutine losses
+
+    ! Share of the births outside of r = outer with the volume of equal steps of r
+    pure real(dp) function outside(births, volume, outer)
+        real(dp), intent(in) :: births(:), volume(:), outer
+        real(dp) :: born(size(volume)), x
+        integer :: m, l
+        do m = 1, size(volume)
+            x = (m - 0.5_dp)/size(volume)*(size(births) - 1); l = int(x) + 1
+            born(m) = volume(m)*((l - x)*births(l) + (x - l + 1)*births(l + 1))
+        end do
+        outside = sum(born(nint(outer*size(volume)) + 1:))/sum(born)
+    end function outside
 
     real(dp) function median(x)
         real(dp), intent(in) :: x(:)
