@@ -190,4 +190,22 @@ pure elemental subroutine boozer_drift(r, u, w, km, b, b_r, b_t, b_z, q, q_t, q_
 
 end subroutine boozer_drift
 
+
+pure elemental subroutine boozer_motion(u, h_u, h_psi, h_t, h_z, iota, g, i, g_s, i_s, psi_s, &
+        psi_dot, theta_dot, zeta_dot, u_dot)
+    real(dp), intent(in) :: u, h_u, h_psi, h_t, h_z, iota, g, i, g_s, i_s, psi_s
+    real(dp), intent(out) :: psi_dot, theta_dot, zeta_dot, u_dot
+    real(dp) :: u_inv_psi_s, u_inv_psi_s_i_s_p_one, iota_m_u_inv_psi_s_g_s, inv_total
+
+    u_inv_psi_s = u/psi_s
+    u_inv_psi_s_i_s_p_one = u_inv_psi_s*i_s + 1
+    iota_m_u_inv_psi_s_g_s = iota - u_inv_psi_s*g_s
+    inv_total = 1.0_dp/(u_inv_psi_s_i_s_p_one*g + iota_m_u_inv_psi_s_g_s*i)
+    psi_dot = -inv_total*(g*h_t - h_z*i)
+    theta_dot = inv_total*(iota_m_u_inv_psi_s_g_s*h_u + g*h_psi)
+    zeta_dot = -inv_total*(h_psi*i - u_inv_psi_s_i_s_p_one*h_u)
+    u_dot = -inv_total*(u_inv_psi_s_i_s_p_one*h_z + iota_m_u_inv_psi_s_g_s*h_t)
+
+end subroutine boozer_motion
+
 end module milca_boozer_orbit_leaves
