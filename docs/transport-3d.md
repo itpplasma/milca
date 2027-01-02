@@ -258,6 +258,10 @@ kinetic reduction (`free_length_m` below zero) converges from there in 21 steps,
 \(D_\sigma\) (`d_current_m2_s`) sets how far the potential may differ between neighbouring surfaces. SOLPS-ITER assumes \(D_\sigma=2.5\cdot10^{-4}\,T_e/\text{eV}\) m²/s
 ([arXiv:2609.27435](https://arxiv.org/abs/2609.27435)), 0.01 m²/s at 40 eV but 0.002 m²/s at 8 eV. `d_current_per_ev` adds such a part \(\propto T_e\), with which the conductivity \(\propto n\). The default is 0.01 m²/s everywhere. With 1 m²/s the potential of the scrape-off layer flattens and the current carries more ions across it than diffusion.
 
+The places of the entries of the matrix do not change between the steps of Newton. They are found once and the threads add up their share of the columns (`milca_csc_sum`).
+Factors serve later steps, also those of the next round of particles, as preconditioner of the iteration until it needs many steps. Threads that move between cores make the
+barriers slow, so runs with many threads set `OMP_PROC_BIND=true`.
+
 ## Plasma between magnetic surfaces
 
 Edge codes solve the plasma between a surface inside the separatrix and one in the vacuum. `inner_at_m`, `outer_at_m` and `private_at_m` \(=R,Z\) cut an axisymmetric
@@ -345,6 +349,8 @@ nothing changes. Released atoms per second:
 
 All leave with a cosine distribution and fly until they are ionised. Carbon that meets the wall stays there. (18) then has the drifts of the charges: E x B of (17) and
 \(\nabla\cdot(\mathbf b\times\nabla G_k/(keB))\) with \(G_k=n_k(T_i+m_zu^2/2)\). Exchange as for the fuel keeps \(n_k>0\), here with the weight \(\delta^2\) and iterated until \(n_k\) changes by less than \(10^{-3}\).
+Behind the inner surface of a plasma [between surfaces](#plasma-between-magnetic-surfaces) no balance sets \(\phi\). Each \(n_k\) has one value there, as \(n\) has, or E x B of that \(\phi\) would pile up charges
+at single nodes.
 
 Without a potential \(E_\parallel\) balances the pressure of all electrons, \(r_en\). With that of the fuel alone a place poor in fuel would attract the charges, whose pressure drives out the rest of it.
 
@@ -461,6 +467,10 @@ The fluid (20) keeps the fifth of `atom_files`, which only shapes the steps of t
 much in lines at 5 to 60 eV and \(10^{18}\) to \(10^{19}\) m⁻³. Deuterium atoms of the mean energy \(\frac32T_i\) exchange their charge 1.13 to 1.26 times as often at 2 to 60 eV as `ccd96` says at \(T_i\), slow ones 0.90 to 0.98 times.
 The ion is drawn from the Maxwellian without the weight of its relative velocity.
 
+With `early_markers` all but the last five rounds follow that many particles instead of `atom_markers`, and their plasmas are solved to \(10^{-3}\), because every later round halves the error of
+an earlier one. Each round leaves `_rounds.dat` with the plasma, the means of the particles and the carbon. `continue_rounds` goes on from there, also to a larger `atom_rounds`.
+`particle_balance` in `_summary.csv` compares the ions that the particles make with those that leave, `atoms_pumped_s` counts the particles that the wall keeps.
+
 ## Derivatives and probes
 
 The steady plasma \(U\) of the balance \(F(U,c)=0\) with coefficients \(c_j\) has the derivatives
@@ -536,6 +546,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | Coulomb logarithm of the NRL formulary at two states, by hand | 12.03 and 9.68 |
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
 | charge 1 from the axis of a torus, \(d_k\) limited by \(L_c=10\) m at 1 keV, \(D=1\) m²/s, slope of the density over the radius, 24 and 48 cells | 1.0003 and 1.0000 of the exact one. With \(d_k\) on \(2\times2\) nodes 1/290 and 1/72 |
+| charges with one density behind the inner surface for two potentials there (`charge_drifts`) | the same |
 | charge 1 and 2 that stream freely, electrons of the fuel against the same number with up to \(e^2\) from an impurity (`charge_states`) | \(10^{-4}\) |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
 | drifts of charge 1 with the mass of the fuel against those of the fuel, 16 and 32 cells (`charge_drifts`) | 0.033 and 0.002 % |
@@ -605,6 +616,7 @@ G-EQDSK files, coils with island divertor and closed vessels. `saddle_*` adds ro
 | `_profiles.csv` | mean on the surface, spread on it, error from \(\chi\), one-dimensional result |
 | `_strips.csv`, `_loads.csv` | heat load of the targets and ions that arrive there, mean and largest value around the torus, value per triangle. `_strips.csv` also \(T_e\), \(T_i\) and \(\phi\) at the entrance of the sheath and the current into the plate |
 | `_nodes.csv` | solution on the nodes of one field period |
+| `_rounds.dat` | state after the last complete round of `atom_rounds`, read with `continue_rounds` on the same mesh |
 | `_summary.csv` | stored energy, confinement time, axis, power per surface, balance, radiation, ionisation |
 | `_atoms.csv` | density of the atoms of (20) against `atom_markers` particles in the same plasma. With `atom_rounds` the particles are the atoms of the solution, and (20), also in `_nodes.csv`, has no limit of its flux. Ionisation of both, mean energies, molecules and the ions made of them |
 | `_carbon.csv` | with `carbon_wall` the electrons, every charge of carbon, its light and the power it takes, per node |

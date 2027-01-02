@@ -6,10 +6,11 @@
 module milca_flow_3d
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
+    use milca_csc_sum, only: csc_sum_t
     use fortsparse, only: csc_t, csc_from_triplet, csc_transpose, fortsparse_status_t
     use milca_species, only: qe => elementary_charge_si
-    use milca_atoms_3d, only: atoms_t, impurity_radiation_t, triplets_t, atoms_terms, &
-        exchange_matrix, radiation_terms, ionisation_ev, ln_rate, molecule_rate, &
+    use milca_atoms_3d, only: atoms_t, impurity_radiation_t, entries_t, atoms_terms, &
+        leg_matrix, radiation_terms, ionisation_ev, ln_rate, molecule_rate, &
         approach
     use milca_edge_background_leaves, only: sheath_floating
     use milca_edge_transport_leaves, only: parallel_heat, cross_heat, &
@@ -22,8 +23,8 @@ module milca_flow_3d
         HEAT_FACTOR
     implicit none
     private
-    public :: flow_model_t, flow_state_t, flow_solve, flow_residual, flow_response, target_state, &
-        density_gauge, linear_mean, flow_leak, plate_slip
+    public :: flow_model_t, flow_state_t, flow_work_t, flow_solve, flow_residual, flow_response, &
+        target_state, density_gauge, linear_mean, flow_leak, plate_slip
 
     real(dp), parameter, public :: speed = 1e5_dp    !< unit of the flow [m/s]
     real(dp), parameter, public :: volt = 100        !< unit of the potential [V]
@@ -113,6 +114,12 @@ module milca_flow_3d
         !> atoms to the wall, radiation of the impurity [W], multiple of the source.
         real(dp) :: atoms(4) = 0, dirt = 0, fuel = 1
         integer :: iterations = 0, factors = 0, krylov = 0
+    end type
+
+    !> Matrix of the Newton steps and its factors.
+    type :: flow_work_t
+        type(csc_sum_t) :: jac
+        type(fa_solver_t) :: solver
     end type
 
 contains
@@ -497,26 +504,25 @@ contains
         real(dp), intent(in) :: y(:, :)
         real(dp), intent(out) :: r(:, :)
         logical, intent(out) :: ok
-        type(csc_t), intent(out), optional :: jac
+        !> Keeps its pattern from call to call.
+        type(csc_sum_t), intent(inout), optional, target :: jac
         real(dp), intent(in), optional :: rate
         !> losses are state%atoms and state%dirt.
         real(dp), intent(out), optional :: wall(:, :), side(3), losses(5), plate(:, :), inner(3)
         !> Units of the equations: particles count with 100 eV, momentum with the unit speed.
         real(dp), parameter :: unit(5) = [1.0_dp, 1.0_dp, 100*qe, speed, volt]
-        type(csc_t) :: part(2)
-        type(triplets_t) :: own_terms
+        type(entries_t) :: own_terms
         type(fortsparse_status_t) :: st
         !> Flux of the flow and of conduction to the far end and terms of the own node, per
         !> equation: value, derivatives in the own and in the far state.
-        real(dp), allocatable :: f(:, :, :), hot(:, :, :), g(:, :, :), v(:), vi(:)
+        real(dp), allocatable :: f(:, :, :), hot(:, :, :), g(:, :, :)
         !> Power of the current in the field of a leg, which heats the electrons of the node.
         real(dp), allocatable :: joule(:, :), power(:), turning(:)
         real(dp) :: pushed(2)    ! work of E x B at the inner boundary [W]
-        logical :: core(m%n), behind(m%n)
-        integer, allocatable :: row(:), col(:), ri(:), ci(:)
+        logical :: core(m%n), behind(m%n), first_time
         real(dp) :: far(5), warm(5), rich(2), ends(2), means(2), t(9, 7), h(5), z(2), w(2), dw(2, 5), both, &
             df(8, 5), wl(8), sg, aa, ab, b0, kin, own(5), lost_atoms(5), x
-        integer :: nf, nt, to(9), n, l, a, k, q, e, bad, j, s, nw
+        integer :: nf, nt, to(9), n, l, a, k, q, e, bad, s
         !> Share of the flow along the field in the speed of sound at each cell of the wall and its
         !> derivatives in the potential flux, in ln Te and ln Ti there, those of the terms of a leg
         !> in the share at its end and in that of its node, and the leg that carries what E x B
@@ -529,7 +535,7 @@ contains
         integer, parameter :: who(12) = [1, 2, 3, 1, 1, 2, 3, 1, 2, 3, 1, 2], &
             what(12) = [3, 3, 3, 1, 2, 2, 2, 5, 5, 5, 4, 4]
         real(dp) :: unit_all(size(y, 1))
-        n = m%n; nw = size(m%node); nf = merge(5, 4, allocated(model%ds))
+        n = m%n; nf = merge(5, 4, allocated(model%ds))
         nt = size(y, 1)
         allocate (f(1 + 2*nt, nt, m%nlegs), hot(1 + 2*nt, nt, m%nlegs), &
             g(1 + 2*nt, nt, m%nlegs), joule(1 + 2*nt, m%nlegs), source=0.0_dp)
@@ -733,6 +739,7 @@ contains
             by(e, :, :) = by(e, :, :)*unit(e)
         end do
         if (present(wall)) call through_doors()
+        if (present(jac)) call jacobian_of_legs()
         lost_atoms = 0
         if (allocated(model%atoms)) then
             if (present(jac)) then
@@ -756,13 +763,6 @@ contains
                     - m%weight(k)*hot(1, :, l)
             end do
         end do
-        q = 0
-        if (present(jac)) then
-            allocate (row((432 + 260*(nf - 4))*m%nlinks + (nt**2 + nt)*(m%nlegs + nw) + 92*n + &
-                merge(1900*size(m%face, 2) + 1100*size(m%rim, 2), 0, nf > 4) + &
-                400*count(m%tri > 0)))
-            allocate (col(size(row)), v(size(row)))
-        end if
         call links()
         if (nf > 4) call drifts()
         if (present(jac)) call follow_doors()
@@ -828,43 +828,8 @@ contains
         if (any(core)) call one_core()
         ok = all(ieee_is_finite(r))
         if (.not. present(jac)) return
-        do l = 1, m%nlegs
-            a = m%from(l)
-            do s = 1, nf
-                call put(1, a, s, a, joule(1 + s, l))
-                if (.not. abs(joule(1 + nt + s, l)) > 0) cycle
-                do k = m%first(l), m%first(l + 1) - 1
-                    call put(1, a, s, m%node(k), m%weight(k)*joule(1 + nt + s, l))
-                end do
-            end do
-            do e = 1, nt
-                do s = 1, nt
-                    call put(e, a, s, a, g(1 + s, e, l))
-                    do k = m%first(l), m%first(l + 1) - 1
-                        if (abs(g(1 + nt + s, e, l)) > 0) call put(e, a, s, m%node(k), &
-                            m%share(k)*g(1 + nt + s, e, l))
-                    end do
-                end do
-            end do
-        end do
-        call exchange_matrix(m, m%share, f, part(1))
-        call exchange_matrix(m, m%weight, hot, part(2))
-        ri = [row(:q), part(1)%row_idx, part(2)%row_idx]
-        ci = [col(:q), (((j, k=part(s)%col_ptr(j), part(s)%col_ptr(j + 1) - 1), j=1, nt*n), &
-            s=1, 2)]
-        vi = [v(:q), part(1)%val, part(2)%val]
-        if (own_terms%top > 0) then
-            associate (top => own_terms%top)
-                do k = 1, top
-                    if (own_terms%row(k) > 4*n) cycle
-                    if (behind(1 + mod(own_terms%row(k) - 1, n))) own_terms%value(k) = 0
-                end do
-                ri = [ri, own_terms%row(:top)]; ci = [ci, own_terms%col(:top)]
-                vi = [vi, own_terms%value(:top)]
-            end associate
-        end if
         if (any(core)) call one_core_rows()
-        call csc_from_triplet(size(y), size(y), ri, ci, vi, jac, st)
+        call jac%finish(st)
     contains
         !> The sum of the balances of all nodes beyond the inner boundary in place of that of
         !> the first one, and the conditions of flow_model_t%core in place of all others.
@@ -882,28 +847,41 @@ contains
             end do
         end subroutine one_core
 
+        !> The pattern of the matrix and what the legs give. Of the nodes beyond the inner boundary
+        !> the first one gets the energy of all, and no other balance counts.
+        subroutine jacobian_of_legs()
+            integer :: first, a1
+            ! With the zeros of the first matrix the pattern holds most of what comes later.
+            first_time = .not. allocated(jac%a%val)
+            call jac%start(nt*n, nt*n)
+            if (any(core)) then
+                first = findloc(core, .true., 1)
+                jac%into = [(a1, a1=1, nt*n)]
+                jac%into(:n) = merge(first, jac%into(:n), core)
+                jac%into(n + 1:2*n) = merge(n + first, jac%into(n + 1:2*n), core)
+                jac%into(2*n + 1:3*n) = merge(0, jac%into(2*n + 1:3*n), core)
+                jac%into(3*n + 1:4*n) = merge(0, jac%into(3*n + 1:4*n), core)
+            end if
+            own_terms%total => jac
+            own_terms%drop = [behind, behind, behind, behind]
+            call leg_matrix(m, m%share, f, g, jac)
+            call leg_matrix(m, m%weight, hot, reshape(joule, [1 + 2*nt, 1, m%nlegs]), jac)
+            ! Most of the pattern is known with this, and the rest finds its place.
+            if (first_time) call jac%finish(st)
+        end subroutine jacobian_of_legs
+
         subroutine one_core_rows()
-            integer :: first, a1, k1, e1
-            real(dp), allocatable :: more(:)
-            integer, allocatable :: to1(:), of1(:)
+            integer :: first, a1, e1
             first = findloc(core, .true., 1)
-            do k1 = 1, size(ri)
-                if (ri(k1) > 4*n) cycle
-                a1 = 1 + mod(ri(k1) - 1, n)
+            deallocate (jac%into)
+            do a1 = first, n
                 if (.not. core(a1)) cycle
-                if (ri(k1) > 2*n) then
-                    vi(k1) = 0
-                else
-                    ri(k1) = ri(k1) - a1 + first
-                end if
+                do e1 = 1, 4
+                    if (e1 < 3 .and. a1 == first) cycle
+                    call put(e1, a1, e1, a1, 1.0_dp)
+                    if (e1 < 3) call put(e1, a1, e1, first, -1.0_dp)
+                end do
             end do
-            to1 = [((e1*n + a1, a1=1, n), e1=0, 3)]
-            to1 = pack(to1, [(core, e1=1, 4)])
-            to1 = pack(to1, to1 > 2*n .or. 1 + mod(to1 - 1, n) /= first)
-            of1 = pack(to1, to1 <= 2*n)
-            more = [(1.0_dp, k1=1, size(to1)), (-1.0_dp, k1=1, size(of1))]
-            ci = [ci, to1, of1 - 1 - mod(of1 - 1, n) + first]
-            ri = [ri, to1, of1]; vi = [vi, more]
         end subroutine one_core_rows
 
         !> What E x B carries into the faces of a cell at the wall enters the sheath there. The
@@ -1041,8 +1019,7 @@ contains
             integer, intent(in) :: e1, a1, e2, a2
             real(dp), intent(in) :: value
             if (.not. present(jac)) return
-            q = q + 1
-            row(q) = (e1 - 1)*n + a1; col(q) = (e2 - 1)*n + a2; v(q) = value
+            if (abs(value) > 0 .or. first_time) call jac%add((e1 - 1)*n + a1, (e2 - 1)*n + a2, value)
         end subroutine put
 
         !> Ions of molecules and what the electrons spend on them beyond the energy of ions.
@@ -1687,7 +1664,7 @@ contains
     !> path then starts at its goal with a short step instead of without conductivity and drifts,
     !> which such a plasma leaves far behind.
     subroutine flow_solve(m, model, state, status, tolerance, max_iterations, verbose, begun, &
-            first_step)
+            first_step, kept)
         type(fa_mesh_t), intent(in) :: m
         type(flow_model_t), intent(in) :: model
         type(flow_state_t), intent(inout) :: state
@@ -1697,9 +1674,12 @@ contains
         logical, intent(in), optional :: verbose, begun
         !> Time [s] of the first step, longer for a guess close to the solution.
         real(dp), intent(in), optional :: first_step
+        !> Matrix and factors of the last call with this mesh and these equations, which serve
+        !> again.
+        type(flow_work_t), intent(inout), optional, target :: kept
         type(flow_model_t) :: now
-        type(csc_t) :: jac
-        type(fa_solver_t) :: solver
+        type(flow_work_t), target :: own
+        type(flow_work_t), pointer :: work
         real(dp) :: r(size(state%y, 1), m%n), d(size(state%y, 1), m%n), tol, step
         real(dp) :: largest, path, goal, rise, last, losses(5), more, least, top
         real(dp), allocatable :: settled(:, :)
@@ -1719,8 +1699,10 @@ contains
         allocate (state%wall(3, m%nlegs))
         if (allocated(state%plate)) deallocate (state%plate)
         allocate (state%plate(4, m%nlegs))
+        work => own
+        if (present(kept)) work => kept
         ! Sound couples density and flow along the lines.
-        solver%group = fields_together(m, model)
+        work%solver%group = fields_together(m, model)
         ! The potential has no inertia and settles before the plasma moves.
         step = merge(1e-14_dp, 1e-5_dp, electric)
         cycling = 0
@@ -1742,13 +1724,13 @@ contains
         do it = 1, limit
             call now%renew_log(state%y(1, :), state%y(3, :))
             call now%renew_weak(state%y(2, :), state%y(3, :))
-            call flow_residual(m, now, state%y, r, ok, jac=jac, rate=1/step)
+            call flow_residual(m, now, state%y, r, ok, jac=work%jac, rate=1/step)
             ! A potential below that of the sheath draws electrons without bound.
             do halving = 1, 20
                 if (ok .or. it == 1) exit
                 d = d/2
                 state%y = state%y - d
-                call flow_residual(m, now, state%y, r, ok, jac=jac, rate=1/step)
+                call flow_residual(m, now, state%y, r, ok, jac=work%jac, rate=1/step)
             end do
             if (.not. ok) then
                 ! No valid plasma near this one. A smaller part of the path from the last
@@ -1762,10 +1744,10 @@ contains
             end if
             status = HEAT_FACTOR
             ! On the way the density approaches its aim within the time of the particles.
-            call solve_linear(m, now, model%source, solver, jac, state%y, -r, &
+            call solve_linear(m, now, model%source, work%solver, work%jac%a, state%y, -r, &
                 step/(step + 1e-3_dp), d, more, ok)
             if (.not. ok) return
-            state%krylov = solver%steps; state%factors = solver%factors
+            state%krylov = work%solver%steps; state%factors = work%solver%factors
             state%change = maxval(abs(d(:4, :)))
             ! The potential changes against the temperature.
             if (electric) state%change = max(state%change, volt*maxval(abs(d(5, :))* &
@@ -1848,7 +1830,8 @@ contains
                 stuck = 0
                 cycle
             end if
-            step = min(max(step*min(max(0.5_dp/largest, 0.2_dp), 20.0_dp), 1e-14_dp), 1e30_dp)
+            top = merge(1e3_dp, 20.0_dp, step > 1e-2_dp .and. largest < 1e-2_dp)
+            step = min(max(step*min(max(0.5_dp/largest, 0.2_dp), top), 1e-14_dp), 1e30_dp)
         end do
         status = HEAT_NO_CONVERGENCE
         now%link = 1; now%drift = model%drift
@@ -1862,7 +1845,10 @@ contains
         state%defect = [top - sum(state%wall(:2, :)) - sum(state%side(:2)) - &
             losses(1) - qe*ionisation_ev*losses(2) - sum(losses(4:5)), &
             sum(now%source) + state%inner(3) - sum(state%wall(3, :)) - state%side(3)]
-        if (allocated(model%atoms)) then
+        if (allocated(model%extra)) then
+            ! The atoms are particles, and the fluid does not know what the wall keeps of them.
+            state%defect(2) = state%defect(2) + losses(2)
+        else if (allocated(model%atoms)) then
             state%defect(2) = state%defect(2) - losses(3) + &
                 model%atoms%recycling*sum(state%wall(3, :))
             do i = 1, m%n
@@ -1913,9 +1899,11 @@ contains
         type(csc_t), intent(in) :: jac
         real(dp), intent(out) :: d(:, :), more
         logical, intent(out) :: ok
+        !> Newton repeats an inexact step.
+        real(dp), parameter :: accuracy = 1e-4_dp
         real(dp) :: x(size(y)), gain(size(y, 1), m%n)
         more = 0
-        call solver_solve(solver, m, jac, reshape(transpose(b), [size(y)]), x, ok)
+        call solver_solve(solver, m, jac, reshape(transpose(b), [size(y)]), x, ok, accuracy)
         d = transpose(reshape(x, [m%n, size(y, 1)]))
         if (.not. (ok .and. allocated(model%gauge))) return
         gain = 0
@@ -1925,7 +1913,7 @@ contains
             gain(3, :) = 100*qe*source
             gain(2, :) = model%mass(2)*(speed*y(4, :))**2/2*source
         end if
-        call solver_solve(solver, m, jac, reshape(transpose(gain), [size(y)]), x, ok)
+        call solver_solve(solver, m, jac, reshape(transpose(gain), [size(y)]), x, ok, accuracy)
         gain = transpose(reshape(x, [m%n, size(y, 1)]))
         more = part*(model%aim - sum(model%gauge*y(3, :)))
         if (allocated(model%core)) then
@@ -1955,7 +1943,7 @@ contains
         integer, intent(out) :: status
         real(dp), intent(out), optional :: wall(:, :)
         type(flow_model_t) :: now
-        type(csc_t) :: jac
+        type(csc_sum_t) :: jac
         type(fa_solver_t) :: solver
         real(dp), parameter :: largest = 1e-4_dp    ! change of y in a difference
         real(dp) :: r(size(dy, 1), m%n), up(size(dy, 1), m%n), down(size(dy, 1), m%n), &
@@ -1987,7 +1975,7 @@ contains
                 if (.not. (ok .and. good)) return
                 aim = merge(1.0_dp, 0.0_dp, names(k) == 'density')
                 if (allocated(model%gauge)) now%aim = level + aim - sum(model%gauge*dy(3, :, k))
-                call solve_linear(m, now, model%source, solver, jac, state%y, (down - up)/(2*h), &
+                call solve_linear(m, now, model%source, solver, jac%a, state%y, (down - up)/(2*h), &
                     1.0_dp, d, more, ok)
                 if (.not. ok) return
                 dy(:, :, k) = dy(:, :, k) + d; fuel = fuel + more

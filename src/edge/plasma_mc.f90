@@ -389,7 +389,12 @@ contains
         do
             fade = 1
             if (associated(plasma%bg)) then
-                call bg3d_eval(plasma%bg, p%o%x, f, df)
+                ! Only collisions of ions ask for the gradients.
+                if (p%o%charge > 0) then
+                    call bg3d_eval(plasma%bg, p%o%x, f, df)
+                else
+                    call bg3d_eval(plasma%bg, p%o%x, f)
+                end if
                 f(BG_N) = max(f(BG_N), 0.0_dp)
                 f(BG_T) = max(f(BG_T), 1e-3_dp*qe)
                 if (f(BG_RHO) < 0 .and. p%o%charge > 0 .and. .not. p%crossed) then

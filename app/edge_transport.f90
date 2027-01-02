@@ -12,6 +12,8 @@ program edge_transport_main
     use milca_atoms_3d, only: ionisation_ev, atoms_solve, ln_rate, charges_power
     use milca_atoms_kinetic_3d, only: atoms_recombined, atoms_correction
     use milca_charge_states_3d, only: impurity_t, charge_states_solve, mixture
+    use milca_edge_state_file, only: state_file_t
+    use milca_field_aligned_solver, only: fa_solver_t
     use milca_core_closure, only: closed_surface_t, surface_follow, neoclassical_ions, &
         ripple_t, ripple_conduction
     use milca_edge_atomic_data, only: atomic_data_t, atomic_eval, atomic_remainder, ATOMIC_OK, &
@@ -36,7 +38,7 @@ program edge_transport_main
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
-    use milca_flow_3d, only: flow_model_t, flow_state_t, flow_solve, flow_response, flow_residual, &
+    use milca_flow_3d, only: flow_model_t, flow_state_t, flow_work_t, flow_solve, flow_response, flow_residual, &
         density_gauge, linear_mean, flow_leak, speed, volt
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, mc_run, &
         mc_recycling_source_t, mc_point_source_t, mc_wall_source_t, MC_OK, MC_CORE, MC_IONISED, &
@@ -159,7 +161,9 @@ program edge_transport_main
     ! its density, temperature, flow and potential, with drifts and without, and writes
     ! <case_id>_ions.csv and _ion_strips.csv. They diffuse with the uniform d_edge_m2_s, so
     ! not together with flute_limit.
-    integer :: atom_markers = 0, atom_rounds = 0, ion_markers = 0
+    ! early_markers > 0 are followed instead of atom_markers in all but the last five rounds, whose
+    ! means halve the noise of the earlier ones each time.
+    integer :: atom_markers = 0, atom_rounds = 0, ion_markers = 0, early_markers = 0
     ! conduction_ratio > 0 replaces all this by the linear equation of uniform coefficients
     ! 0 = conduction_ratio dT/ds^2 + laplace_perp T for the power leaving the closed lines
     ! [EMC3-Lite, Eq. (4.2) of Harrer 2026], with exit_m_s = sheath(1) c_s/chi [1/m], and
@@ -191,6 +195,9 @@ program edge_transport_main
     ! viscosity (viscosity_ratio), power, density at the separatrix,
     ! loss = 1 - recycling and radiator. surface is a name of the wall, or empty.
     character(len=256) :: csv_dir = 'output', start_csv = '', probe_csv = ''
+    ! Every round of atom_rounds leaves <case_id>_rounds.dat. continue_rounds goes on from there
+    ! if this file exists, also towards a larger atom_rounds.
+    logical :: continue_rounds = .false.
     namelist /benchmark_case/ case_id, title, observables, reference
     namelist /plasma/ density_axis_m3, density_edge_m3, density_exponent, exit_m_s, power_w, &
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
@@ -205,18 +212,26 @@ program edge_transport_main
         impurity_radiates, carbon_wall, chemical_yield, &
         radiator, radiator_share, radiator_rho, radiator_ne_tau, &
         atom_files, recycling, pump, pump_of_all, release_ev, &
-        atom_limit, atom_markers, atom_rounds, reflection_files, side_files, &
+        atom_limit, atom_markers, early_markers, atom_rounds, reflection_files, side_files, &
         molecule_file, hydrogen_file, wall_k, &
         ion_angle_deg, ion_impact, side_release, ion_markers, density_separatrix_m3, &
         density_place_m
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir, &
-        start_csv, probe_csv
+        start_csv, probe_csv, continue_rounds
     type(fa_mesh_t) :: m, radial
     type(fa_label_t) :: label
     type(flow_model_t) :: model, model1
     type(heat_state_t) :: state, state1
     type(flow_state_t) :: flow, flow1
+    !> Means of the particles over the rounds and the last round that is complete.
+    real(dp), allocatable :: mean_tally(:, :)
+    integer :: rounds_done = 0
+    !> Heat of the ions and push without the atoms of carbon.
+    real(dp), allocatable :: heat_alone(:), push_alone(:)
+    !> Charges of the carbon in the last plasma and the factors of their balance.
+    real(dp), allocatable :: last_charges(:, :)
+    type(fa_solver_t) :: carbon_factors
     real(dp), allocatable :: dy(:, :, :), rho(:), table(:, :), ions(:, :)
     character(len=:), allocatable :: commit, tree, path
     integer :: unit, st, csv, i, j
@@ -495,8 +510,8 @@ contains
         real(dp), allocatable :: all(:, :, :), bounce(:, :), first(:, :), launch(:), leaves(:, :)
         character(9), allocatable :: responses(:)
         real(dp) :: first_step
-        logical :: begun, same
-        begun = .false.; same = .false.
+        logical :: begun, same, again
+        begun = .false.; same = .false.; again = .false.
         first_step = 1e-14_dp
         if (atom_rounds > 0 .and. (atom_files(1) == '' .or. atom_markers < 1)) error stop &
             'edge_transport: atom_rounds need atom_files and atom_markers'
@@ -531,18 +546,24 @@ contains
         else if (allocated(model%atoms)) then
             flow%y(size(flow%y, 1), :) = flow%y(3, :) - 5
         end if
-        if (allocated(model%atoms) .and. start_csv == '') then
+        if (continue_rounds .and. atom_rounds > 0) inquire (file=path//'_rounds.dat', exist=again)
+        if (allocated(model%atoms) .and. start_csv == '' .and. .not. again) then
             call first_atoms()
             begun = .true.
         end if
-        if (atom_rounds > 0 .and. same) then
+        if (again) then
+            call pass_rounds(writing=.false.)
+            print '(a, i4)', ' goes on after round', rounds_done
+        else if (atom_rounds > 0 .and. same) then
             ! The particles start in this plasma, which may be one with particles already.
             allocate (flow%wall(3, m%nlegs), flow%plate(4, m%nlegs), first(size(flow%y, 1), m%n))
             call flow_residual(m, model, flow%y, first, ok, wall=flow%wall, plate=flow%plate)
             if (.not. ok) error stop 'edge_transport: start_csv is no plasma of this case'
         else
-            call flow_solve(m, model, flow, st, tolerance, max_iterations=500, verbose=.true., &
-                begun=begun, first_step=merge(first_step, 1e-5_dp, potential))
+            ! Particles change this plasma, so that they need no exact one.
+            call flow_solve(m, model, flow, st, merge(max(tolerance, 1e-2_dp), tolerance, &
+                atom_rounds > 0), max_iterations=500, verbose=.true., begun=begun, &
+                first_step=merge(first_step, 1e-5_dp, potential))
             if (st /= HEAT_OK) error stop 'edge_transport: flow'
         end if
         if (impurity_charge > 0 .and. impurity_radiates) call radiating_impurity()
@@ -1215,7 +1236,7 @@ contains
                 call row('particle_balance', flow%defect(2)/sum(flow%wall(3, :)), 0.0_dp)
                 call row('ions_to_wall_s', sum(flow%wall(3, :)), 0.0_dp)
                 call row('ionisation_s', flow%atoms(2), 0.0_dp)
-                call row('atoms_pumped_s', flow%atoms(3), 0.0_dp)
+                if (atom_rounds < 1) call row('atoms_pumped_s', flow%atoms(3), 0.0_dp)
                 call row('atoms_in_vessel', sum(m%vol*a), 0.0_dp)
                 call row('atoms_in_vessel_inside', sum(m%vol*a, mask=label%rho < 1), 0.0_dp)
                 call row('radiation_W_hydrogen', flow%atoms(1), 0.0_dp)
@@ -1281,6 +1302,7 @@ contains
         imp%coulomb_log = merge(coulomb_log, usual_log, coulomb_log > 0); imp%length = model%free
         imp%decay = decay_m
         imp%d = model%d; imp%closed = .not. label%open
+        if (allocated(model%core)) imp%core = model%core
         imp%source = m%vol*exp(-((label%rho - impurity_rho)/particle_width)**2)
         imp%source = imp%source*impurity_s/sum(imp%source)
         if (present(source)) imp%source = source
@@ -1317,7 +1339,14 @@ contains
             call coefficient(impurity_files(5), k + 1, rate)
             imp%recombination(k, :) = imp%recombination(k, :) + rate*atoms*exp(-model%ln_n)
         end do
-        call charge_states_solve(m, imp, flow%y(:merge(5, 4, potential), :), n1, wall1, ok)
+        if (present(source) .and. allocated(last_charges)) then
+            call charge_states_solve(m, imp, flow%y(:merge(5, 4, potential), :), n1, wall1, ok, &
+                last_charges, carbon_factors)
+        else
+            call charge_states_solve(m, imp, flow%y(:merge(5, 4, potential), :), n1, wall1, ok, &
+                kept=carbon_factors)
+        end if
+        if (present(source)) last_charges = n1
         if (.not. ok) error stop 'edge_transport: impurity'
         do f = 3, 4
             if (len_trim(impurity_files(f)) == 0) cycle
@@ -1394,18 +1423,24 @@ contains
     ! before halves their noise and ends a cycle of the two.
     subroutine kinetic_atoms()
         type(mc_result_t) :: res(3)
-        real(dp), allocatable :: tally(:, :), mean(:, :), old(:, :)
+        real(dp), allocatable :: tally(:, :), old(:, :)
         real(dp) :: match, made
         integer :: round, k
-        allocate (model%extra(4, m%n), model%more_atoms(m%n), source=0.0_dp)
-        if (allocated(mol)) allocate (model%broken(4, m%n), source=0.0_dp)
+        type(flow_work_t) :: work
+        if (rounds_done == 0) then
+            allocate (model%extra(4, m%n), model%more_atoms(m%n), source=0.0_dp)
+            if (allocated(mol)) allocate (model%broken(4, m%n), source=0.0_dp)
+        end if
         ! The fluid drops out of the result. Without the limit of its flux it is linear, while
         ! with it Newton may cycle in a thin plasma. The heat it then moves is many times the
         ! heating, so only its ions stay.
         model%atoms%limit = 1e9_dp; model%atoms%carries = .false.
-        call atoms_solve(m, model%atoms, mass_kg, speed, flow%y, flow%wall(3, :), ok, tol=1e-6_dp)
-        if (.not. ok) error stop 'edge_transport: atoms without a limit'
-        do round = 1, atom_rounds
+        if (rounds_done == 0) then
+            call atoms_solve(m, model%atoms, mass_kg, speed, flow%y, flow%wall(3, :), ok, &
+                tol=1e-6_dp)
+            if (.not. ok) error stop 'edge_transport: atoms without a limit'
+        end if
+        do round = rounds_done + 1, atom_rounds
             call atoms_follow(round, tally, res)
             made = sum(tally([CELL_IONISED, CELL_BORN], :))
             print '(a, i3, 2es10.2)', ' round, atoms, share made ions inside', round, &
@@ -1414,29 +1449,70 @@ contains
             ! Means of the particles over the rounds, with as many atoms as are born now. The
             ! fluid to compare them with is that of this plasma, or ions would be made or lost.
             tally = tally/made
-            if (round == 1) mean = tally
-            mean = (mean + tally)/2
+            if (round == 1) mean_tally = tally
+            mean_tally = (mean_tally + tally)/2
             if (carbon_wall) call carbon_of_wall(round, res(1)%tri + res(2)%tri + res(3)%tri, &
-                made*mean(CELL_NUMBER, :)/m%vol)
+                made*mean_tally(CELL_NUMBER, :)/m%vol)
             if (allocated(mol)) then
                 call atoms_correction(m, model%atoms, mass_kg, speed, flow%y, flow%wall(3, :), &
-                    made*mean, model%more_atoms, model%extra, match, model%broken)
+                    made*mean_tally, model%more_atoms, model%extra, match, model%broken)
             else
                 call atoms_correction(m, model%atoms, mass_kg, speed, flow%y, flow%wall(3, :), &
-                    made*mean, model%more_atoms, model%extra, match)
+                    made*mean_tally, model%more_atoms, model%extra, match)
             end if
             model%held = flow%y([3, 2, size(flow%y, 1), 4], :)
             old = flow%y
-            call flow_solve(m, model, flow, st, tolerance, max_iterations=500, verbose=.true., &
-                begun=.true., first_step=1e-7_dp)
+            ! An error of an early round halves in every later one.
+            call flow_solve(m, model, flow, st, merge(max(tolerance, 1e-3_dp), tolerance, &
+                round <= atom_rounds - 5), max_iterations=500, verbose=.true., begun=.true., &
+                first_step=1e-4_dp, kept=work)
             if (st /= HEAT_OK) error stop 'edge_transport: flow with particles'
             if (hollow) print '(a, 2es11.3)', ' ions in and atoms absorbed at the inner boundary', &
                 flow%inner(3), sum([(res(k)%ends(1, MC_CORE), k=1, 3)])
             print '(a, i3, 2es10.2)', ' atoms as particles, change', round, &
                 maxval(abs(flow%y(:4, :) - old(:4, :))), &
                 sqrt(sum(m%vol*(flow%y(3, :) - old(3, :))**2)/sum(m%vol))
+            rounds_done = round
+            call pass_rounds(writing=.true.)
         end do
     end subroutine kinetic_atoms
+
+    ! Writes or reads all that one round leaves to the next one.
+    subroutine pass_rounds(writing)
+        logical, intent(in) :: writing
+        type(state_file_t) :: f
+        real(dp), allocatable :: place(:, :)
+        real(dp) :: balance(10)
+        call f%open(path//'_rounds.dat', writing)
+        call f%pass(rounds_done)
+        place = m%x
+        call f%pass(place)
+        ok = f%ok
+        if (ok) ok = size(place) == size(m%x)
+        if (ok) ok = all(abs(place - m%x) < 1e-9_dp)
+        if (.not. ok) error stop 'edge_transport: rounds of another mesh'
+        call f%pass(flow%y); call f%pass(flow%wall); call f%pass(flow%plate)
+        call f%pass(mean_tally)
+        call f%pass(model%extra); call f%pass(model%broken); call f%pass(model%held)
+        call f%pass(model%heat); call f%pass(model%rich); call f%pass(model%mixed)
+        call f%pass(carbon); call f%pass(carbon_lost); call f%pass(last_charges)
+        if (carbon_wall .and. .not. writing) model%dirt%n = carbon
+        call f%pass(model%more_atoms); call f%pass(model%heavy); call f%pass(model%push)
+        call f%pass(heat_alone); call f%pass(push_alone)
+        call f%pass(model%atoms%electrons)
+        call f%pass_fixed(carbon_from)
+        balance = [flow%fuel, flow%side, flow%defect, flow%change, flow%inner]
+        call f%pass_fixed(balance)
+        call f%pass_fixed(flow%atoms)
+        flow%fuel = balance(1); flow%side = balance(2:4); flow%defect = balance(5:6)
+        flow%change = balance(7); flow%inner = balance(8:10)
+        balance(1) = flow%dirt
+        call f%pass_fixed(balance(:1))
+        flow%dirt = balance(1)
+        call f%pass(flow%iterations)
+        call f%close()
+        if (.not. f%ok) error stop 'edge_transport: file of the rounds'
+    end subroutine pass_rounds
 
     ! Atoms from the ions that reach the wall, res(1), that recombine, res(2), and that leave
     ! through the outer boundary, res(3), on their way
@@ -1502,7 +1578,7 @@ contains
         born%rate = sum(born%cdf)
         born%cdf = [(sum(born%cdf(:a)), a=1, m%n)]/born%rate
         call mc_run(space, plasma, atom, source, control, res(1), cells)
-        control%markers = max(atom_markers/10, 2)
+        control%markers = max(control%markers/10, 2)
         call mc_run(space, plasma, atom, born, control, res(2), cells)
         if (any(res(:2)%status /= MC_OK)) error stop &
             'edge_transport: particles of the atoms'
@@ -1572,7 +1648,9 @@ contains
         space%field => field; space%mesh => mesh; space%bg => bg
         plasma%bg => bg; plasma%electrons => electrons
         plasma%mass = [mass_kg]; plasma%charge = [1.0_dp]; plasma%share = [1.0_dp]
-        control%markers = atom_markers; control%until_ionised = .true.; control%t_max = 1
+        control%markers = atom_markers
+        if (early_markers > 0 .and. mod(seed, 1000) <= atom_rounds - 5) control%markers = early_markers
+        control%until_ionised = .true.; control%t_max = 1
         control%dt_factor = 1; control%step_length = dr; control%seed = seed
         if (hollow) control%core_depth = 1 - inner_rho
         call cells_build(cells, [r(1) - dr/2, r(size(r)) + dr/2], [z(1) - dz/2, &
@@ -1625,7 +1703,6 @@ contains
         type(edge_cells_t) :: cells
         type(mc_result_t) :: res
         real(dp), allocatable :: power(:), n(:, :), lost(:, :), new(:, :)
-        real(dp), allocatable, save :: heat(:), push(:)
         real(dp) :: legs(5, m%nlegs), arrive(5, mesh%ntri), tally(CELL_N, m%n), share, side
         integer :: a, k, l, t, nt
         call carbon_released(legs)
@@ -1666,7 +1743,7 @@ contains
         if (.not. allocated(model%rich)) then
             allocate (model%rich(2, m%n), source=0.0_dp)
             allocate (model%mixed(5, m%n), model%heavy(m%n), source=1.0_dp)
-            heat = model%heat(2, :); push = model%push
+            heat_alone = model%heat(2, :); push_alone = model%push
         end if
         state%y = flow%y(:2, :); model%ln_n = flow%y(3, :)
         call trace_of_impurity(power, n, lost, side, source=tally(CELL_IONISED, :), atoms=atoms)
@@ -1675,8 +1752,8 @@ contains
         share = merge(1.0_dp, 0.5_dp, round == 1)
         carbon = (1 - share)*carbon + share*new
         carbon_lost = (1 - share)*carbon_lost + share*lost
-        model%heat(2, :) = (1 - share)*model%heat(2, :) + share*(heat + tally(CELL_POWER, :))
-        model%push = (1 - share)*model%push + share*(push + tally(CELL_MOMENTUM, :))
+        model%heat(2, :) = (1 - share)*model%heat(2, :) + share*(heat_alone + tally(CELL_POWER, :))
+        model%push = (1 - share)*model%push + share*(push_alone + tally(CELL_MOMENTUM, :))
         do a = 1, m%n
             call mixture(exp(flow%y(3, a)), carbon(1:, a), carbon_u, mass_kg/amu, &
                 model%rich(:, a), model%mixed(:, a))
@@ -1855,6 +1932,8 @@ contains
         ! What the plasma does not get back it gave to the wall.
         call atoms_recombined(m, model%atoms, flow%y, tally(1, :))
         if (hollow) where (model%behind) tally(1, :) = 0
+        if (atom_rounds > 0) call row('atoms_pumped_s', &
+            sum([(sum(res(k)%tri(TRI_DEPOSIT, :)), k=1, 3)]), 0.0_dp)
         if (hollow) call row('atoms_absorbed_inner_s', &
             sum([(res(k)%ends(1, MC_CORE), k=1, 3)]), 0.0_dp)
         if (allocated(model%leak) .and. side_release == 'atoms') tally(1, :) = tally(1, :) + &

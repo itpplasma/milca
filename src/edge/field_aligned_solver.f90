@@ -83,47 +83,70 @@ module milca_field_aligned_solver
         !> Fields with the same number are eliminated together. Without it each goes alone.
         integer, allocatable :: group(:)
         integer :: factors = 0, steps = 0
+        !> Steps with the present factors.
+        integer :: spent = 0
     contains
         procedure :: apply => solver_apply
     end type
 contains
 
     !> Solve a x = b. The factors of an earlier matrix serve as long as they converge
-    !> within a few iterations.
-    subroutine solver_solve(s, m, a, b, x, ok)
+    !> within a few iterations. The residual falls to the share accuracy of b, 1e-7 if absent.
+    subroutine solver_solve(s, m, a, b, x, ok, accuracy)
         type(fa_solver_t), intent(inout) :: s
         type(fa_mesh_t), intent(in) :: m
         type(csc_t), intent(in) :: a
         real(dp), intent(in) :: b(:)
         real(dp), intent(out) :: x(:)
         logical, intent(out) :: ok
-        real(dp), parameter :: tolerance = 1e-7_dp
+        real(dp), intent(in), optional :: accuracy
         integer, parameter :: most = 200
         type(matrix_t) :: op
-        real(dp) :: residual, scale, c(size(b))
+        real(dp) :: tolerance, residual, scale, c(size(b))
         integer :: info, its, steps, attempt, reuse
         ok = .true.
         x = 0
-        ! Dense factors cost as much as about a hundred solutions with them.
-        reuse = merge(15, 60, m%stored == 1)
+        tolerance = 1e-7_dp
+        if (present(accuracy)) tolerance = accuracy
+        ! New factors cost as much as about a hundred steps with the old ones.
+        reuse = merge(25, 60, m%stored == 1)
+        if (m%stored == 1 .and. s%spent > 80) s%ready = .false.
         op%a = a
         call eliminate(op%a, b, c)
         call balance(op%a, c, m%n, s%common)
         scale = norm2(c)
         ok = scale <= huge(scale)
         if (.not. scale > 0) return
+        info = KRYLOV_OK - 1
         do attempt = merge(1, 2, s%ready), 2
             if (.not. s%ready) then
                 s%factor%common = s%common
                 call factor_build(s%factor, m, op%a, s%group, ok)
                 if (.not. ok) return
                 s%factors = s%factors + 1
+                s%spent = 0
             end if
-            its = merge(reuse, most, s%ready)
+            its = most
+            if (s%ready) then
+                ! The first steps show whether old factors will do.
+                its = reuse - reuse/3
+                call real_fgmres(op, s, c/scale, x, tolerance, reuse/3, reuse/3, info, steps, &
+                    residual)
+                s%steps = s%steps + steps
+                s%spent = s%spent + steps
+                if (info /= KRYLOV_OK .and. .not. residual < tolerance**0.25_dp) then
+                    x = 0
+                    s%ready = .false.
+                    cycle
+                end if
+            end if
             s%ready = .true.
-            call real_fgmres(op, s, c/scale, x, tolerance, its, min(its, 60), info, steps, &
-                residual)
-            s%steps = s%steps + steps
+            if (info /= KRYLOV_OK) then
+                call real_fgmres(op, s, c/scale, x, tolerance, its, min(its, 60), info, steps, &
+                    residual)
+                s%steps = s%steps + steps
+                s%spent = s%spent + steps
+            end if
             ! Rounding of the stiff parallel terms bounds the reduction of a residual that
             ! is already small. Newton repeats an inexact step.
             ok = info == KRYLOV_OK .or. (attempt == 2 .and. residual < 1e-2_dp)
@@ -145,6 +168,7 @@ contains
         real(dp) :: size1(n, size(b)/n), scale(size(b))
         integer :: j, k
         size1 = 0
+        !$omp parallel do private(k) schedule(static)
         do j = 1, a%ncol
             do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
                 if (a%row_idx(k) == j) size1(1 + mod(j - 1, n), 1 + (j - 1)/n) = abs(a%val(k))
@@ -152,7 +176,10 @@ contains
         end do
         if (common) size1 = spread(maxval(size1, 2), 2, size(size1, 2))
         scale = reshape(1/size1, [size(b)])
-        a%val = a%val*scale(a%row_idx)
+        !$omp parallel do schedule(static)
+        do k = 1, size(a%val)
+            a%val(k) = a%val(k)*scale(a%row_idx(k))
+        end do
         b = b*scale
     end subroutine balance
 
@@ -166,6 +193,7 @@ contains
         logical :: alone(size(b))
         integer :: j, k
         alone = .true.
+        !$omp parallel do private(k) schedule(static) reduction(.and.:alone)
         do j = 1, a%ncol
             do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
                 if (a%row_idx(k) == j) diagonal(j) = a%val(k)
@@ -176,6 +204,7 @@ contains
         where (alone) known = b/diagonal
         c = b - csc_matvec(a, known)
         where (alone) c = b
+        !$omp parallel do private(k) schedule(static)
         do j = 1, a%ncol
             if (.not. alone(j)) cycle
             do k = a%col_ptr(j), a%col_ptr(j + 1) - 1
@@ -242,6 +271,9 @@ contains
             end if
             call sparse_free(c%whole)
             c%whole%options%lu_method = FORTSPARSE_LU_SUPERNODAL
+            ! The Krylov steps show whether the factors are good enough.
+            c%whole%options%verify_factor = .false.
+            c%whole%options%verify_perturbed = .false.
             call sparse_factor(c%whole, c%held, st)
             ok = status_ok(st)
             return
