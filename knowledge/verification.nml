@@ -384,6 +384,8 @@
     parameter = 'k_y\rho_i', range_lo = 0.2, range_hi = 0.5, error = 0.005, 0.01, deviation = 0.004, shared = 'geometry file, adiabatic electrons', test = 'gk_line', 'gk_tube_growth' /
 &pair name = 'field_line_electrons', first = 'gyrokinetics', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'frequency and growth with kinetic electrons and magnetic fluctuations, Cyclone case',
     parameter = '\beta', range_lo = 0, range_hi = 0.015, error = 0.01, 0.001, deviation = 0.007, shared = 'geometry file, mass ratio of 1/25', test = 'gk_tube_species' /
+&pair name = 'field_line_fast_ions', first = 'gyrokinetics', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'frequency and growth with kinetic electrons, magnetic fluctuations and fast helium 3, Cyclone case',
+    parameter = '\beta', range_lo = 0.002, range_hi = 0.002, error = 0.01, 0.001, deviation = 0.0032, shared = 'geometry file, mass ratio of 1/25', test = 'gk_tube_species' /
 &pair name = 'hot_ions_drift', first = 'dispersion_relation', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'density response of fast Maxwellian ions in resonance with their drift',
     parameter = 'T_f/T_e', range_lo = 20, range_hi = 20, error = 0, 0.001, deviation = 0.00075, shared = 'uniform field and potential', test = 'gk_line' /
 &pair name = 'slowing_down_response', first = 'dispersion_relation', second = 'quasilinear', kind = 'equations', configuration = 'both', quantity = 'density response of slowing-down ions on straight orbits',

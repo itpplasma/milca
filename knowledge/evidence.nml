@@ -200,6 +200,14 @@
     test = 'gk_line', link = 'docs/gyrokinetics.md' /
 &evidence rung = 'quasilinear', step = 'codes', against = 'GX', quantity = 'linear frequency of the Cyclone case with kinetic electrons', deviation = 0.13,
     link = 'docs/gyrokinetics.md' /
+&evidence rung = 'quasilinear', step = 'codes', against = 'CGYRO', quantity = 'linear growth rate with fast deuterium or helium 3 at 4 to 39 times the electron temperature, electrostatic', deviation = 0.025,
+    link = 'docs/gyrokinetics.md#field-line-integral' /
+&evidence rung = 'quasilinear', step = 'codes', against = 'GS2', quantity = 'linear growth rate with fast helium 3 and magnetic fluctuations at a beta of 0.33 %', deviation = 0.024, error = 0.018, 0.005,
+    link = 'docs/gyrokinetics.md#field-line-integral' /
+&evidence rung = 'quasilinear', step = 'codes', against = 'nonlinear GX, 3 runs', quantity = 'ion heat flux with fast helium 3 at 12 to 24 times the electron temperature, electrostatic', deviation = 0.24,
+    cause = 'saturation rule', link = 'docs/gyrokinetics.md#field-line-integral' /
+&evidence rung = 'quasilinear', step = 'codes', against = 'nonlinear GX, 2 runs', quantity = 'ion heat flux at a beta of 0.33 % without and with fast helium 3', deviation = 3.2,
+    cause = 'the saturation rule lacks the further reduction by magnetic fluctuations', link = 'docs/gyrokinetics.md#field-line-integral' /
 &evidence rung = 'quasilinear', step = 'measurements', against = '6 tokamak discharges', quantity = 'ion temperature at 0.4 of the radius', deviation = 0.65,
     cause = 'fast ions are missing in JET, 30 % in the others', link = 'docs/profile-transport.md#measurements' /
 &evidence rung = 'quasilinear', step = 'measurements', against = '47 plasmas of 16 tokamaks', quantity = 'energy confinement time, standard deviation between devices', deviation = 0.38,
