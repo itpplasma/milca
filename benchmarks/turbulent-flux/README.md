@@ -37,7 +37,7 @@ build/benchmark_turbulent_flux electron benchmarks/turbulent-flux/electron_scale
 python benchmarks/turbulent-flux/compare.py cgyro.out cbc.out w7x.out etg.out
 ```
 
-About 3 processor minutes per case. `compare.py` prints the table of the documentation, without values below 0.3.
+About 4 processor minutes per case. `compare.py` prints the table of the documentation, without values below 0.3.
 
 Discharges against the power balance, 1.5 processor hours per surface for MILCA and seconds for TGLF:
 
@@ -50,7 +50,7 @@ python benchmarks/turbulent-flux/tglf.py collect sat2 > tglf-sat2.csv
 python benchmarks/turbulent-flux/channel_fluxes.py compare GACODE DATABASE milca.csv tglf-sat2.csv
 ```
 
-Modes of many lines and comparison of rules, about 6 processor minutes per line with Boltzmann electrons:
+Modes of many lines and comparison of rules, about 2 processor minutes per line with Boltzmann electrons:
 
 ```sh
 ninja -C build benchmark_line_modes

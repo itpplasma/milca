@@ -367,14 +367,17 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
   of the electrons left a remainder and modes grew at up to 60 times the sound rate.
 - A cell of `lambda` holds the exact share of the Maxwellian, the difference of `xi` between its edges, also at the turning points.
 - (I4) becomes `M(omega) phi = 0`, a matrix of the size of the line. Two-sided inverse iteration with the exact `M'` finds a root in 4 to 7 steps.
-  A contour integral gives start values for all roots in a region.
+  A contour integral gives start values for all roots in a region. They need no accuracy and come from fewer pitch cells and energies. The search refines them by
+  falling growth rate and ends when the modes asked for grow 1.3 times faster than every start value left.
 - An electron that leaves the trapped region keeps its `H` over several turns, since a transit is short against `1/omega`, and returns to a well.
   With `H = 0` for passing particles in `C` the growth rate at `nu = 0.1` was 12 % too low.
 - The flux of each species splits into the parts of `omega Z/T`, `f` and `t`: convection, diffusion and thermodiffusion.
 
-- With collisions the cost grows with the averages, whose number is that of the wells times the trapped cells. On two turns of a stellarator with 16 points per field
-  period a response takes 0.06 s in W7-X (188 points, 172 averages), 1.5 s in LHD at 3.60 m (834, 458) and 2.8 s in ATF (1072, 658) on one core. Most averages
-  reach one well alone, and sums over their own points replace the full product, which took 4 s of 6 s in LHD.
+- The response of a point to sources behind it is a product of a factor of the point and one of the source, summed over the orbits. Blocks of 16 points take all
+  sources outside the block by one matrix product over pitch cells and energies, and follow (I5) step by step inside it.
+- Collisions couple the averages of a well to those of the next deeper and the next shallower cell alone. The wells form a tree, which the elimination of
+  `1 - <unit> nu C` climbs from the deepest cells to the passing ones at a cost linear in the number of averages. The matrix for two species, collisions and electrostatic
+  modes takes 0.03 s with 188 points (W7-X, two turns) and 0.3 s with 834 (LHD at 3.60 m) on one core, 3 and 8 times less than orbit by orbit with a dense closure.
 
 | Test `gk_line` | Reference | Deviation |
 |---|---|---|
@@ -635,9 +638,11 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
 - 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2, with a sheared flow also from 0 to -2. Zonal flows are left out.
 - A contour integral misses modes that grow slowly. A search therefore takes a second region of height `k_y`, starts at gradients 1.5 times as large and
-  follows the modes down in three steps, also between neighbouring wave numbers. Without the second region a weakly driven tokamak case (`a/L_T = 1.66`)
+  follows the modes down in three steps, also between neighbouring wave numbers. The contour integral at the full gradients counts the modes
+  found so as known and refines only start values that could outgrow them. Without the second region a weakly driven tokamak case (`a/L_T = 1.66`)
   gave 0.6 of the heat flux, with jumps of 30 % for 1 % of the gradient. With it searched and followed modes agree within 5 %.
-- With two kinetic species and magnetic fluctuations a search takes about 700 processor seconds and following the modes of a near state 20.
+- All wave numbers of a line take 250 processor seconds in W7-X and 600 in LHD with two kinetic species and collisions.
+  Following the modes of a near state costs a small part of it.
 
 | Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
 |---|---|---|---|---|
