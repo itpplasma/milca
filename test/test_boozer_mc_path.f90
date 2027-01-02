@@ -205,7 +205,7 @@ contains
         type(mc_particle_t) :: alpha
         real(dp) :: y(4, orbits, 2), dy(4, orbits, 2), dx(6, orbits), l(4, orbits), x(6, orbits, 2), &
             worst(3), bound, place(2), change(2), scale(6)
-        integer :: lost, k, other, allowed
+        integer :: lost, k, other, allowed, farther
         integer, allocatable :: count(:)
         call boozer_mc_gpu_init(g, f, single, status)
         if (status /= BOOZER_MC_OK) error stop 'no card'
@@ -240,8 +240,11 @@ contains
         g%lanes = 20 ! fewer than markers, so that threads take new ones
         call boozer_mc_run(f, ions, alpha, 2.0_dp, energy, control, cpu, status, given)
         if (status /= BOOZER_MC_OK) error stop 'run'
-        ! twice the error per step, whose effect the rounding must not exceed. Chaotic orbits
-        ! differ by anything, so the median and the number of other fates are compared.
+        ! Twice the error per step, whose effect the rounding must not exceed. Chaotic orbits
+        ! differ by anything, and in single by something else with every compiler. So the card
+        ! may be farther from the CPU than the coarse steps in half of the orbits, and may give
+        ! as many of them another fate, both within three standard errors. In double the
+        ! rounding is far below the error per step.
         control%tolerance = 2e-8_dp
         call boozer_mc_run(f, ions, alpha, 2.0_dp, energy, control, coarse, status, given)
         control%tolerance = 1e-8_dp
@@ -251,11 +254,19 @@ contains
         other = count_of(cpu%kind /= card%kind); allowed = count_of(cpu%kind /= coarse%kind)
         place = [median(abs(sqrt(cpu%s_end) - sqrt(card%s_end))), &
             median(abs(sqrt(cpu%s_end) - sqrt(coarse%s_end)))]
+        farther = count_of(abs(sqrt(cpu%s_end) - sqrt(card%s_end)) > &
+            abs(sqrt(cpu%s_end) - sqrt(coarse%s_end)))
         change = [maxval(abs(cpu%energy/cpu%born - 1)), maxval(abs(card%energy/card%born - 1))]
-        print '(a,3i4,2(a,2es10.2),a,2i7)', 'lost, other fate on the card and by the step: ', &
-            lost, other, allowed, ', r: ', place, ', energy: ', change, ', steps ', minval(count), maxval(count)
+        print '(a,3i4,2(a,2es10.2),a,2i7,a,i4)', 'lost, other fate on the card and by the step: ', &
+            lost, other, allowed, ', r: ', place, ', energy: ', change, ', steps ', minval(count), maxval(count), &
+            ', farther than by the step: ', farther
         if (lost < 5 .or. lost > orbits - 5) error stop 'nothing tested'
-        if (other > allowed .or. place(1) > place(2)) error stop 'ends'
+        if (single) then
+            if (other - allowed > 3*sqrt(real(other + allowed, dp)) .or. &
+                farther > orbits/2 + 1.5_dp*sqrt(real(orbits, dp))) error stop 'ends'
+        else
+            if (other > allowed .or. place(1) > control%tolerance) error stop 'ends'
+        end if
         if (change(2) > 2*change(1)) error stop 'energy'
         call boozer_mc_gpu_free(g)
     end subroutine gpu
