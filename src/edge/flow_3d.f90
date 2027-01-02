@@ -387,8 +387,9 @@ contains
             end do
             if (s < 3 .or. .not. norm2(r) < last) then
                 ! The flux limit bends the balance, and conduction back from a wall that is too
-                ! hot may exceed the convection.
-                d = d/2
+                ! hot may exceed the convection. Until some heat arrives the wall gets colder by
+                ! full steps, since halved ones would end at a fixed temperature.
+                if (last < huge(last)) d = d/2
                 z = z - d
                 cycle
             end if
@@ -1953,6 +1954,13 @@ contains
                 state%y = state%y - d
                 call flow_residual(m, now, state%y, r, ok, jac=work%jac, rate=1/step)
             end do
+            if (ok .and. halving > 1 .and. step > 1e-9_dp) then
+                ! The plasma was on the way to a state without a balance at the wall. With the
+                ! same time it would go there again.
+                step = step/10
+                d = 0
+                cycle
+            end if
             if (.not. ok) then
                 ! No valid plasma near this one. A smaller part of the path from the last
                 ! settled one may avoid it.
