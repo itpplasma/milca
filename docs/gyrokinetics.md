@@ -641,7 +641,7 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
   follows the modes down in three steps, also between neighbouring wave numbers. The contour integral at the full gradients counts the modes
   found so as known and refines only start values that could outgrow them. Without the second region a weakly driven tokamak case (`a/L_T = 1.66`)
   gave 0.6 of the heat flux, with jumps of 30 % for 1 % of the gradient. With it searched and followed modes agree within 5 %.
-- All wave numbers of a line take 250 processor seconds in W7-X and 600 in LHD with two kinetic species and collisions.
+- All wave numbers of a line take 250 processor seconds in W7-X and 700 in LHD with two kinetic species and collisions.
   Following the modes of a near state costs a small part of it.
 
 | Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
