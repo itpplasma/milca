@@ -9,7 +9,7 @@ Method and findings: [docs/fast-ions.md](../../docs/fast-ions.md#against-ascot5)
 | `invariants.py` | the ions that only one code loses without collisions, followed as particles and as guiding centres from the same births |
 | `chance.py` | the births of this tokamak that collisions lose or keep by chance within 1 ms, many times in both codes, for differences of 0.01 % of the births |
 | `w7x.py` | W7-X with the coils and the boundary of simsopt and a wall 10 cm outside of the plasma, full gyration in ASCOT5 |
-| `w7x_field.py` | the same beam with guiding centres in both codes up to the edge of the plasma, in ASCOT5 with the field of the equilibrium file that MILCA takes, or with that of the coils. Its `table` takes the mean over repeated runs, also for the wall run of `w7x.py` |
+| `w7x_field.py` | the same beam with guiding centres in both codes up to the edge of the plasma, in ASCOT5 with the field of the equilibrium file that MILCA takes, or with that of the coils. With `wall` it goes on to the wall, in the fields of MILCA. Its `table` takes the mean over repeated runs, also for the wall run of `w7x.py` |
 
 ASCOT5 is [github.com/itpplasma/ascot5](https://github.com/itpplasma/ascot5) at `5d7ecde1`, version 5.6.4 with fixes that upstream does not have, LGPL-3.0, run outside of this repository. `a5py` and `ascot5_main` are needed.
 
@@ -29,9 +29,9 @@ python invariants.py table work > invariants.csv
 |---|---|---|
 | births, plasma, wall | the same file, linear between the same knots of the root of the toroidal flux, no plasma outside of 0.99 of the poloidal flux | the same |
 | field | Boozer chart of the G-EQDSK file inside, splines outside | splines of the file |
-| field of W7-X | equilibrium file inside of the plasma, coils outside | coils everywhere, in `w7x_field.py plasma` the equilibrium file |
+| field of W7-X | equilibrium file inside of the plasma, coils outside | coils everywhere, in `w7x_field.py plasma` the equilibrium file, in `w7x_field.py wall` as in MILCA |
 | orbit | guiding centre, last gyration before the wall as a particle | guiding centre, in `*-wall-gyration`, `wall-gyration-free`, `cx*` and W7-X the particle |
-| steps | error 1e-6 of the orbit, collisions over 0.2 % of their time | 0.1 µs, without collisions an error of 1e-10, as a particle 1/40 of a gyration |
+| steps | error 1e-6 of the orbit, collisions over 0.2 % of their time | 0.1 µs, in `w7x_field.py wall` 0.02 µs, without collisions an error of 1e-10, as a particle 1/40 of a gyration |
 | classical diffusion of the guiding centre | none in `along`, `against` and W7-X, on in the others | none (`DISABLE_GCDIFF_CCOLL`) in `along` and `against`, on in `*-diffusion` |
 | thermal | below 3/2 T at the guiding centre | below 3/2 T at the marker |
 | Coulomb logarithm | each from its own routine | the same |

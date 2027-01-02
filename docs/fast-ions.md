@@ -169,11 +169,16 @@ The same for a beam of 55 keV hydrogen in the standard configuration of W7-X, bo
 | to a wall 10 cm outside, gyration against guiding centre in ASCOT5 | difference 0.0 ± 0.2 % |
 | with collisions until they are thermal or at the edge, 32000 ions, guiding centres, field of the same file, mean of 8 runs of MILCA and 2 of ASCOT5 | 46.2 % in MILCA and 46.1 % in ASCOT5, difference 0.1 ± 0.2 %. Energy 40.3 and 40.2 %, difference 0.1 ± 0.15 % |
 | to the wall with gyration in ASCOT5 and the field of the coils, 8000 ions, mean of 12 runs of MILCA and one of ASCOT5 | 44.7 % in MILCA and 44.3 % in ASCOT5, energy 38.3 and 38.0 %, differences 0.4 ± 0.55 % and 0.3 ± 0.4 % |
+| to the wall, 8000 ions, first 2 ms with collisions and classical diffusion, guiding centres in ASCOT5, field of the file inside of the plasma and of the coils outside in both, mean of 12 runs of MILCA and 15 of ASCOT5 | 12.97 % in MILCA and 12.75 % in ASCOT5, difference 0.2 ± 0.13 % |
+| the same with gyration in ASCOT5 and the field of the coils everywhere, mean of 3 runs | 12.4 %, 0.5 ± 0.2 % fewer than in MILCA. Without collisions 7.2 % against 6.9 %, one run each, difference 0.35 ± 0.3 % |
 
 - The field of the coils is not that of the equilibrium file. Its part normal to the surfaces of the file is 0.04 % at \(s=0.1\) and 0.26 % at the edge (rms), and \(|\mathbf B|\) differs as much. Without collisions it makes up the difference within its error. With them ASCOT5 loses 45.8 % in both fields, one run each.
 - Single ions often have another fate, 390 of 8000 within 5 ms and 12000 of 32000 with collisions, where the random numbers differ. Only the sums can be compared.
 - The places of birth are the same for every seed, so that runs with other random numbers measure the difference of the codes. Single runs of MILCA to the wall lose between 43.2 and 45.6 %. Repeating them costs 4 minutes each on 32 cores and takes their part of the error away.
-- What is left in the last row is the error of the single run of ASCOT5. 18000 more ions would bring it to 0.3 %.
+- The run until the ions are thermal still has the error of a single run of ASCOT5 and no classical diffusion in MILCA. Its difference can be larger than 1 %. `w7x_field.py input WORK wall` prepares it with equal fields and guiding centres,
+  which take seconds where the gyration takes minutes.
+- The change between both fields at the edge is sharp in MILCA. On the grid of ASCOT5 it takes 1 % of the radius. Steps of 0.1 µs, enough up to the edge, lose 0.64 ± 0.13 % fewer ions there in 2 ms than those of 0.02 µs, and 5 ns change nothing more (12.75 %).
+- The gyrating particle of ASCOT5 cannot be used in this joined field. With collisions it loses 1.6 ± 0.2 % fewer ions in 2 ms than its guiding centre, in the field of the coils it does not. The jump of the field within a gyration is suspected, which a field without a jump does not have.
 
 A collision leaves the ion at its place and so moves the guiding centre, [(8) of the wall loads](wall-loads.md#collisions). `classical_diffusion = .true.` adds this classical diffusion, which ASCOT5 has by default. It is off by default,
 runs on the CPU only and takes 15 % more time. In ASCOT5 it lowers the density and the current near the axis by 1 to 3 %. Without it in MILCA the shells of density, pressures and current along the current are

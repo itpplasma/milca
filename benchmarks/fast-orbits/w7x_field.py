@@ -1,13 +1,15 @@
-"""Beam ions of W7-X to the edge of the plasma, guiding centres in both codes, in the field of one file (README.md).
+"""Beam ions of W7-X to the edge of the plasma, guiding centres in both codes, in the field of one file, or to the wall (README.md).
 
-Usage: w7x_field.py input WORK plasma|coils OUT.h5 [TIME]   input of ASCOT5 for the births of WORK/births.csv
+Usage: w7x_field.py input WORK plasma|coils|wall OUT.h5 [TIME]   input of ASCOT5 for the births of WORK/births.csv
        w7x_field.py table WORK ENDS.csv[,...] OUT.h5[,...] [TIME]...    share of the ions lost up to each time [s]
 
 table takes the mean over runs of the same births with other random numbers (control%seed in MILCA), which lowers the error of that code.
 
 WORK holds wout_w7x.nc, births.csv and w7x.h5 of w7x.py. With plasma the field is that of wout_w7x.nc, which MILCA takes inside of the
-plasma, with coils that of w7x.h5. With TIME the ions have no collisions and end there, without they go on until they are thermal.
-MILCA takes orbits.nml without wall_file, and with TIME control%collisions = .false., control%t_max = TIME. Needs h5py, netCDF4, scipy.
+plasma, with coils that of w7x.h5. With wall it is the first inside of the plasma and the second from the edge on, as in a run of MILCA
+with wall_file, and the guiding centres go to the wall. With TIME the ions have no collisions and end there, without they go on until
+they are thermal. MILCA takes orbits.nml, with wall the key classical_diffusion and else no wall_file, and with TIME
+control%collisions = .false., control%t_max = TIME. Needs h5py, netCDF4, scipy.
 """
 import multiprocessing
 import sys
@@ -17,14 +19,16 @@ import h5py
 import numpy as np
 
 PERIODS, BOX, NODES, ANGLES = 5, (4.2, 6.9, -1.35, 1.35), (181, 120, 181), 180
+FINE, WIDTH = (361, 120, 361), 0.01  # grid of both fields together and share of the radius in which they pass into each other
 U, QE, LOST = 1.66053906892e-27, 1.602176634e-19, 8 | 32  # bits of the ends on the wall and at the edge in ASCOT5
 
 
 class File:
     """Shape and field of a wout file without Nyquist modes."""
 
-    def __init__(self, path):
+    def __init__(self, path, nodes):
         from netCDF4 import Dataset
+        self.nodes = nodes
         data = Dataset(path)
         self.m, self.n, self.r, self.z, self.lam, self.flux, self.iota = (
             np.array(data[k][:], float) for k in ("xm", "xn", "rmnc", "zmns", "lmns", "phi", "iotaf"))
@@ -54,7 +58,7 @@ class File:
             shells[-1][5] = (root[-1] + k)**2
         axis = np.array([self.r[0] @ np.cos(self.n * phi), -self.z[0] @ np.sin(self.n * phi)])
         points = np.concatenate([np.concatenate([axis, shells[0][2:5].mean(1), [0]])[:, None], *shells], 1)
-        x = np.meshgrid(np.linspace(*BOX[:2], NODES[0]), np.linspace(*BOX[2:], NODES[2]), indexing="ij")
+        x = np.meshgrid(np.linspace(*BOX[:2], self.nodes[0]), np.linspace(*BOX[2:], self.nodes[2]), indexing="ij")
         b = CloughTocher2DInterpolator(points[:2].T, points[2:].T)(*x)
         away = np.isnan(b[..., 0])
         b[away] = NearestNDInterpolator(points[:2].T, points[2:].T)(x[0][away], x[1][away])
@@ -62,16 +66,32 @@ class File:
         return b, axis
 
 
-def plasma_field(group, path):
-    """Puts the field of the wout file in place of that of the coils, with its sign."""
+def refined(old, nodes):
+    """Field of the coils [component, R, angle, Z] on the grid of the plasma."""
+    from scipy.interpolate import RegularGridInterpolator
+    nr, nphi, nz = old.shape[1:]
+    known = np.linspace(*BOX[:2], nr), np.arange(-4, nphi + 5) / nphi, np.linspace(*BOX[2:], nz)
+    at = np.meshgrid(np.linspace(*BOX[:2], nodes[0]), np.arange(nodes[1]) / nodes[1], np.linspace(*BOX[2:], nodes[2]), indexing="ij")
+    return [RegularGridInterpolator(known, np.take(b, np.arange(-4, nphi + 5) % nphi, 1), method="cubic")(tuple(at)) for b in old]
+
+
+def plasma_field(group, path, outside=False):
+    """Puts the field of the wout file in place of that of the coils, with its sign, with outside only in the plasma. The field of the coils
+    takes over within WIDTH of the radius, as sharply as MILCA changes at the edge."""
+    nodes = FINE if outside else NODES
     with multiprocessing.Pool() as pool:
-        cuts = pool.map(File(path).cut, np.arange(NODES[1]) * 2 * np.pi / PERIODS / NODES[1])
+        cuts = pool.map(File(path, nodes).cut, np.arange(nodes[1]) * 2 * np.pi / PERIODS / nodes[1])
     b, axis = np.stack([c[0] for c in cuts], 1), np.array([c[1] for c in cuts])
     b[..., :3] *= np.sign(np.median(group["bphi"])) * np.sign(np.median(b[..., 1]))
     b[..., 3] = np.maximum(b[..., 3], 0)
+    if outside:
+        x = np.clip((np.sqrt(b[..., 3]) - 1) / WIDTH, 0, 1)
+        share = x * x * (3 - 2 * x)
+        for i, far in enumerate(refined(np.stack([group[k][:].transpose(2, 1, 0) for k in ("br", "bphi", "bz")]), nodes)):
+            b[..., i] += share * (far - b[..., i])
     new = {k: b[..., i].transpose(2, 1, 0) for i, k in enumerate(("br", "bphi", "bz", "psi"))}
-    new |= {p + k: np.array([n], "i4") for p in ("b_", "psi_") for k, n in zip(("nr", "nphi", "nz"), NODES)}
-    new |= {"axis_nphi": np.array([NODES[1]], "i4"), "axisr": axis[:, 0], "axisz": axis[:, 1]}
+    new |= {p + k: np.array([n], "i4") for p in ("b_", "psi_") for k, n in zip(("nr", "nphi", "nz"), nodes)}
+    new |= {"axis_nphi": np.array([nodes[1]], "i4"), "axisr": axis[:, 0], "axisz": axis[:, 1]}
     for k, v in new.items():
         del group[k]
         group[k] = v
@@ -100,11 +120,12 @@ def prepare(work, field, out, time):
             if k != "results":
                 old.copy(k, new)
         bfield, marker, options = (new[k][list(new[k])[0]] for k in ("bfield", "marker", "options"))
-        if field == "plasma":
-            plasma_field(bfield, work / "wout_w7x.nc")
+        if field != "coils":
+            plasma_field(bfield, work / "wout_w7x.nc", field == "wall")
         put_markers(marker, births(work))
-        setting = dict(SIM_MODE=2, ENDCOND_WALLHIT=0, ENDCOND_RHOLIM=1, ENDCOND_MAX_RHO=1, DISABLE_GCDIFF_CCOLL=1,
-                       ENABLE_ADAPTIVE=0, FIXEDSTEP_USE_USERDEFINED=1, FIXEDSTEP_USERDEFINED=1e-7)
+        setting = dict(SIM_MODE=2, ENABLE_ADAPTIVE=0, FIXEDSTEP_USE_USERDEFINED=1, FIXEDSTEP_USERDEFINED=2e-8 if field == "wall" else 1e-7)
+        if field != "wall":
+            setting |= dict(ENDCOND_WALLHIT=0, ENDCOND_RHOLIM=1, ENDCOND_MAX_RHO=1, DISABLE_GCDIFF_CCOLL=1)
         if time:
             setting |= dict(ENABLE_COULOMB_COLLISIONS=0, ENDCOND_MAX_MILEAGE=time, ENABLE_ADAPTIVE=1, ADAPTIVE_TOL_ORBIT=1e-9, ADAPTIVE_MAX_DPHI=5,
                             ADAPTIVE_MAX_DRHO=1)
