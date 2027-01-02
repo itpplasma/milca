@@ -11,7 +11,7 @@ program neoclassical_gradient_program
     use milca_neoclassical_chart, only: neoclassical_surfaces, neoclassical_options_t, &
         neoclassical_surface_t, neoclassical_geometry, neoclassical_profiles
     use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_current, &
-        ambipolar_root_t, AMBIPOLAR_OK
+        ambipolar_root_t, ambipolar_refine, coarser_resolution, COARSER, AMBIPOLAR_OK
     use milca_dk_collop, only: collop_make_grid, COLLOP_FULL, COLLOP_MOMENTUM
     use milca_dk_moment, only: moment_table_t, moment_table, moment_rows_t, full_collisions, &
         MOMENT_OK
@@ -35,21 +35,24 @@ program neoclassical_gradient_program
         effective_charge, helicity, boozer, options, impurity_charge, impurity_mass, classical
     ! Harmonics cos(m theta - n nfp phi) of |B| [T] in right-handed (psi, theta, phi). step:
     ! central differences of solved surfaces with this relative change, 0: none. collisions: full,
-    ! or momentum for the operator of the moment form. moment: the moment form instead
+    ! or momentum for the operator of the moment form. moment: the moment form instead. errors: of
+    ! the resolution, from three coarser solutions
     integer :: m(50) = -1, n(50) = 0
     real(dp) :: step = 0
     character(16) :: collisions = 'full'
-    logical :: moment = .false.
-    namelist /gradient/ m, n, step, collisions, moment
+    logical :: moment = .false., errors = .true.
+    namelist /gradient/ m, n, step, collisions, moment, errors
     type(vmec_flux_t) :: source
     type(sfl_flux_t) :: chart
     type(bootstrap_plasma_t) :: plasma
+    type(neoclassical_options_t) :: given
     type(neoclassical_surface_t), allocatable :: found(:)
     type(ambipolar_surface_t) :: base
-    real(dp) :: b0, asymmetry, er, values(targets), up(targets), down(targets), h
-    real(dp), allocatable :: d(:, :)
-    integer :: io, status, k, nfp, count_, harmonics, solutions
+    real(dp) :: b0, asymmetry, er, values(targets), up(targets), down(targets), h, table_time
+    real(dp), allocatable :: d(:, :), fine(:, :), band(:, :)
+    integer :: io, status, k, nfp, count_, harmonics, solutions, direction
     integer(8) :: t0, t1, hz
+    logical :: estimating = .false.
     if (command_argument_count() /= 1) call fail('usage: neoclassical_gradient INPUT')
     call get_command_argument(1, path)
     open (newunit=io, file=trim(path), status='old', action='read', iostat=status)
@@ -72,15 +75,8 @@ program neoclassical_gradient_program
     if (status /= 0) call fail('Boozer angles')
     plasma = bootstrap_plasma_t(density, electron_temperature, ion_temperature, effective_charge, &
         helicity)
-    call collop_make_grid(options%speed, options%elements, options%order, base%grid, status)
-    if (status /= 0) call fail('speed grid')
-    base%n_leg = options%legendre; base%gpu = options%gpu
-    base%model = merge(COLLOP_FULL, COLLOP_MOMENTUM, collisions == 'full')
     options%symmetry = 0
-    call neoclassical_geometry(chart, nfp, source%b0, sqrt(s(1)), 0, options, base, b0, asymmetry, &
-        status)
-    if (status == 0) call neoclassical_profiles(plasma, options, sqrt(s(1)), base, status)
-    if (status /= 0) call fail('surface')
+    call surface_of(options)
     if (options%ambipolar) then
         call neoclassical_surfaces(chart, nfp, source%b0, [sqrt(s(1))], plasma, options, found, status)
         if (status /= 0) call fail('no electric field')
@@ -91,14 +87,8 @@ program neoclassical_gradient_program
     harmonics = count(m >= 0)
     count_ = harmonics + others
     allocate (d(count_, targets))
-    call system_clock(t0, hz)
-    if (moment) then
-        call fast()
-    else
-        if (options%ambipolar) call root(base, er)
-        call derivatives(base, values, d)
-    end if
-    call system_clock(t1)
+    call derive()
+    if (moment) print '(a, f9.2)', '# time of the table [s] ', table_time
     print '(a, f9.2, a, i6)', '# time of the derivatives [s] ', real(t1 - t0, dp)/hz, &
         ', FGMRES iterations ', solutions
     print '(a, f8.5, a, 3f12.6, es14.6)', '# s ', s(1), ', iota, G, I [T m], dPhi/drho [V] ', iota(), &
@@ -116,7 +106,59 @@ program neoclassical_gradient_program
             print '(a16, *(es15.6))', '  difference', (up - down)/(2*h)
         end if
     end do
+    if (errors) call error_lines()
 contains
+    subroutine surface_of(opt)
+        ! Surface, profiles and speed grid with the resolution opt
+        type(neoclassical_options_t), intent(in) :: opt
+        call collop_make_grid(opt%speed, opt%elements, opt%order, base%grid, status)
+        if (status /= 0) call fail('speed grid')
+        base%n_leg = opt%legendre; base%gpu = opt%gpu
+        base%model = merge(COLLOP_FULL, COLLOP_MOMENTUM, collisions == 'full')
+        call neoclassical_geometry(chart, nfp, source%b0, sqrt(s(1)), 0, opt, base, b0, asymmetry, &
+            status)
+        if (status == 0) call neoclassical_profiles(plasma, opt, sqrt(s(1)), base, status)
+        if (status /= 0) call fail('surface')
+    end subroutine surface_of
+
+    subroutine derive()
+        ! values and d on base, with the electric field next to er
+        type(ambipolar_point_t) :: p
+        call system_clock(t0, hz)
+        if (moment) then
+            call fast()
+        else
+            if (options%ambipolar) then
+                call ambipolar_refine(base, er, 1.0e-7_dp*abs(er), p, status)
+                if (status /= AMBIPOLAR_OK) call fail('electric field')
+            end if
+            call derivatives(base, values, d)
+        end if
+        call system_clock(t1)
+    end subroutine derive
+
+    subroutine error_lines()
+        ! Twice the sum of the changes with coarser_resolution, of the values and the derivatives
+        real(dp) :: field
+        estimating = .true.; field = er
+        fine = reshape([values, transpose(d)], [targets, count_ + 1])
+        allocate (band(targets, count_ + 1), source=0.0_dp)
+        do direction = 1, COARSER
+            given = options; er = field
+            call coarser_resolution(direction, given%ntheta, given%nzeta, given%legendre, &
+                given%elements, status)
+            if (status /= 0) call fail('the resolution is the lowest')
+            call surface_of(given)
+            call derive()
+            band = band + 2*abs(reshape([values, transpose(d)], [targets, count_ + 1]) - fine)
+        end do
+        print '(a)', '# Numerical errors of the resolution in the same columns, estimated'
+        do k = 0, count_
+            if (k == 0) print '(a, a10, *(es15.6))', '# error ', 'value', band(:, 1)
+            if (k > 0) print '(a, a15, *(es15.6))', '# error ', label(k), band(:, k + 1)
+        end do
+    end subroutine error_lines
+
     pure real(dp) function iota()
         iota = 1/base%q
     end function iota
@@ -248,7 +290,8 @@ contains
         real(dp) :: x
         integer :: its
         x = er
-        if (options%ambipolar) call root(at, x)
+        if (options%ambipolar) call ambipolar_refine(at, x, 1.0e-7_dp*abs(x), p, status)
+        if (status /= AMBIPOLAR_OK) call fail('electric field')
         call ambipolar_current(at, x, p, status)
         if (status /= AMBIPOLAR_OK) call fail('difference')
         associate (w => wanted())
@@ -258,21 +301,6 @@ contains
         value(1) = value(1)*field/b0
         value(2:3) = p%gamma_r; value(4:5) = p%q_r; value(6) = -x
     end subroutine solved
-
-    subroutine root(at, x)
-        ! Newton steps of the full current
-        type(ambipolar_surface_t), intent(in) :: at
-        real(dp), intent(inout) :: x
-        type(ambipolar_point_t) :: p
-        integer :: i
-        do i = 1, 12
-            call ambipolar_current(at, x, p, status)
-            if (status /= AMBIPOLAR_OK) call fail('electric field')
-            x = x - p%current/p%slope
-            if (abs(p%current/p%slope) < 1.0e-7_dp*abs(x)) return
-        end do
-        call fail('electric field')
-    end subroutine root
 
     subroutine fast()
         ! The moment form, with its own electric field
@@ -300,7 +328,7 @@ contains
             er = r%er
         end if
         call system_clock(t0)
-        print '(a, f9.2)', '# time of the table [s] ', real(t0 - a, dp)/hz
+        table_time = real(t0 - a, dp)/hz
         last = merge(targets, targets - 1, options%ambipolar)
         values = 0; d = 0; solutions = 0
         associate (w => wanted())
@@ -320,6 +348,10 @@ contains
 
     subroutine fail(message)
         character(*), intent(in) :: message
+        if (estimating) then
+            print '(a)', '# error unknown: '//message
+            stop
+        end if
         write (error_unit, '(a)') 'neoclassical_gradient: '//message
         error stop 1
     end subroutine fail

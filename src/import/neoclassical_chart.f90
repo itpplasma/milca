@@ -11,13 +11,13 @@ module milca_neoclassical_chart
     use milca_spline_fourier_flux, only: sf_flux
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         power_series
-    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ions
     use milca_dk_collop, only: collop_species_t, collop_make_grid, COLLOP_OK, COLLOP_LORENTZ, &
         COLLOP_FULL
     use milca_dk_surface_gpu, only: surface_device_t
     use milca_dk_surface, only: surface_transport, surface_fluxes, surface_coefficients, SURFACE_OK
     use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_root_t, &
-        ambipolar_current, ambipolar_roots, ambipolar_select, radial_current_t, AMBIPOLAR_OK
+        ambipolar_current, ambipolar_roots, ambipolar_select, radial_current_t, &
+        ambipolar_logarithms, coarser_resolution, COARSER, AMBIPOLAR_OK
     use milca_dk_ambipolar_leaves, only: dk_ambipolar_electric
     implicit none
     private
@@ -115,9 +115,8 @@ contains
     end subroutine neoclassical_surfaces
 
     subroutine neoclassical_errors(boozer, nfp, unit, rho, plasma, options, surfaces, errors, status)
-        !! Numerical errors of surfaces, the solutions of neoclassical_surfaces: sum of the changes
-        !! with two thirds of the points on the surface, two thirds of the polynomials and one element
-        !! less, one after the other, since together they may cancel. While the polynomials do not
+        !! Numerical errors of surfaces, the solutions of neoclassical_surfaces, from the changes
+        !! with coarser_resolution. While the polynomials do not
         !! resolve the layer at the trapped orbits, the error falls with the inverse of their number
         !! and is twice the change. Once resolved it falls faster, as in speed, where the splines are
         !! of high order. No bound: the speed of the convergence is assumed, and the harmonics of the
@@ -135,16 +134,14 @@ contains
         integer :: direction, k
         allocate (errors(size(rho)))
         errors%status = surfaces%status
-        status = NEOCLASSICAL_BAD_INPUT
-        if (options%ntheta < 5 .or. options%legendre < 6 .or. options%elements < 2) return
-        do direction = 1, 3
+        do direction = 1, COARSER
             fewer = options
-            select case (direction)
-            case (1)
-                fewer%ntheta = 2*(options%ntheta/3) + 1; fewer%nzeta = 2*(options%nzeta/3) + 1
-            case (2); fewer%legendre = 2*(options%legendre/3)
-            case (3); fewer%elements = options%elements - 1
-            end select
+            call coarser_resolution(direction, fewer%ntheta, fewer%nzeta, fewer%legendre, &
+                fewer%elements, status)
+            if (status /= AMBIPOLAR_OK) then
+                status = NEOCLASSICAL_BAD_INPUT
+                return
+            end if
             call neoclassical_surfaces(boozer, nfp, unit, rho, plasma, fewer, other, status)
             do k = 1, size(rho)
                 associate (e => errors(k), o => surfaces(k), c => other(k))
@@ -314,8 +311,8 @@ contains
         ! current depends on the electric field
         real(dp), parameter :: neutral = 1.0e-3_dp
         real(dp), allocatable :: z(:), mass(:), density(:), t(:), slope(:), t_slope(:)
-        real(dp) :: n, te, ti, dn, dte, dti, light
-        integer :: k, j, kinds
+        real(dp) :: n, te, ti, dn, dte, dti
+        integer :: k, kinds
         call plasma%at(rho**2, n, te, ti, dn, dte, dti)
         status = NEOCLASSICAL_BAD_INPUT
         if (.not. (n > 0 .and. te > 0)) return
@@ -334,20 +331,14 @@ contains
             if (abs(sum(z*density)/n - 1) > neutral) return
         end if
         if (.not. (all(density > 0) .and. all(t > 0) .and. all(z > 0) .and. all(mass > 0))) return
-        call coulomb_electron(n, te, light)
-        if (options%logarithms(1) > 0) light = options%logarithms(1)
         kinds = size(z)
-        if (allocated(s%lnlambda)) deallocate (s%lnlambda)
-        allocate (s%lnlambda(kinds + 1, kinds + 1), source=light)
-        do k = 1, kinds
-            do j = 1, kinds
-                s%lnlambda(j + 1, k + 1) = coulomb_ions(sum(density*z**2/t), z(j)*z(k), mass(j), t(j), &
-                    mass(k), t(k))
-            end do
-        end do
-        if (options%logarithms(2) > 0) s%lnlambda(2:, 2:) = options%logarithms(2)
         s%species = [collop_species_t(electron_mass, -1.0_dp, n, te*elementary), &
             (collop_species_t(mass(k)*dalton, z(k), density(k), t(k)*elementary), k=1, kinds)]
+        s%lnlambda = ambipolar_logarithms(s%species)
+        if (options%logarithms(1) > 0) then
+            s%lnlambda(1, :) = options%logarithms(1); s%lnlambda(:, 1) = options%logarithms(1)
+        end if
+        if (options%logarithms(2) > 0) s%lnlambda(2:, 2:) = options%logarithms(2)
         s%dln_n = 2*rho*[dn/n, slope/density]
         s%dln_t = 2*rho*[dte/te, t_slope/t]
         status = NEOCLASSICAL_OK

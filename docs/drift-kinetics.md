@@ -417,7 +417,8 @@ depend on it, only the number of iterations. If the iteration stalls, the elimin
 `bits = 64` keeps everything in double precision without this term.
 
 **Error.** The solver error is the residual of 1e-10. The error of the discretisation is larger. `neoclassical_surfaces` estimates it
-from coarser solutions, on the GPU as well. The derivatives of `neoclassical_gradient` have no estimate.
+from coarser solutions, on the GPU as well, and `neoclassical_gradient` does so for the values and all derivatives
+([rule](bootstrap-current.md#numerical-errors)).
 
 **Checks** (`dk_surface_gpu_*`, field without symmetry, with and without electric field): transport matrix, its derivative
 in the electric field and transposed solutions agree with the CPU within 6e-9 in single and 3e-9 in double precision, at a residual

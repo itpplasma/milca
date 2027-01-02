@@ -3236,6 +3236,13 @@ add_executable(dk_ambipolar_profile app/dk_ambipolar_profile.f90)
 target_link_libraries(dk_ambipolar_profile PRIVATE milca_ntv_geometry)
 add_executable(dk_energy_table app/dk_energy_table.f90)
 target_link_libraries(dk_energy_table PRIVATE milca_ntv_geometry)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/dk-programs)
+add_test(NAME dk_programs COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_dk_programs.sh
+    $<TARGET_FILE:dk_ambipolar_profile> $<TARGET_FILE:dk_energy_table>
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/dk-programs)
+set_tests_properties(dk_programs PROPERTIES TIMEOUT 300 PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(dk_programs fast CLASSES continuum TARGETS dk_ambipolar_profile dk_energy_table)
 add_executable(neoclassical_mc app/neoclassical_mc.f90)
 target_link_libraries(neoclassical_mc PRIVATE milca_ntv_geometry)
 add_executable(test_neoclassical_mc test/test_neoclassical_mc.f90)

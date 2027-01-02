@@ -9,10 +9,12 @@
 !!   minor_radius  a [m] of r = a sqrt(s); 0 takes a of the file header
 !!   n_theta, n_zeta (odd), n_leg (even), x_max, nelem, order: resolution
 !!   collisions    1 pitch-angle scattering (default), 3 full linearised operator
-!!   ion_mass [kg], ion_z, lnlambda (one Coulomb logarithm for all pairs)
+!!   ion_mass [kg], ion_z
+!!   lnlambda      one Coulomb logarithm for all pairs, 0 (default): each pair of the plasma
 !!   er_min, er_max [V/m], n_scan: uniform scan that brackets the roots, or
 !!   er_list       an increasing list of scan points [V/m] instead
 !!   tolerance     Newton step at which a root is accepted [V/m]
+!!   errors        numerical error of every stable root from three coarser solutions (default T)
 !! /
 !!
 !! Output, one record per line:
@@ -21,6 +23,7 @@
 !!   drive rho E_r, then per species (e, i) Gamma and Q driven by dn/dr, dT/dr
 !!     and E_r: Gamma_e(3) Q_e(3) Gamma_i(3) Q_i(3), at every scan and Newton point
 !!   root rho E_r dJ/dE_r kind potential selected
+!!   error rho E_r, then the numerical errors of E_r, Gamma_e, Gamma_i, Q_e, Q_i of this root
 !! in SI units (E_r in V/m, J in A/m^2, fluxes per m^2 s and W/m^2); kind 1
 !! ion, 2 unstable, 3 electron root; potential int J dE_r from the first root.
 !! The scan and drive lines with the E_r of a root hold its fluxes.
@@ -63,19 +66,22 @@ program dk_ambipolar_profile
         boozer_surface, BOOZER_OK
     use milca_dk_surface_device, only: dk_surface_geometry, DKS_OK
     use milca_dk_collop, only: collop_species_t, collop_make_grid, COLLOP_OK
-    use milca_dk_ambipolar, only: ambipolar_root_t, ambipolar_roots, ambipolar_select
+    use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_root_t, &
+        ambipolar_roots, ambipolar_select, ambipolar_refine, ambipolar_logarithms, &
+        coarser_resolution, COARSER, ROOT_UNSTABLE, AMBIPOLAR_OK
     use dk_ambipolar_profile_scan, only: printed_current_t
     implicit none
     real(dp), parameter :: qe = 1.602176634e-19_dp, me = 9.1093837015e-31_dp
     character(1024) :: boozer_file = '', profile_file = '', path
     real(dp) :: minor_radius = 0, x_max = 5, ion_mass = 1.67262192369e-27_dp, ion_z = 1, &
-        lnlambda = 17, er_min = -20e3_dp, er_max = 20e3_dp, tolerance = 0.1_dp, &
+        lnlambda = 0, er_min = -20e3_dp, er_max = 20e3_dp, tolerance = 0.1_dp, &
         er_list(500) = huge(1.0_dp)
     integer :: n_theta = 25, n_zeta = 25, n_leg = 60, nelem = 12, order = 5, &
         collisions = 1, n_scan = 21
+    logical :: errors = .true.
     namelist /ambipolar_profile/ boozer_file, profile_file, minor_radius, n_theta, n_zeta, &
         n_leg, x_max, nelem, order, collisions, ion_mass, ion_z, lnlambda, er_min, er_max, &
-        n_scan, tolerance, er_list
+        n_scan, tolerance, er_list, errors
     type(boozer_file_t) :: eq
     type(boozer_surface_t) :: surf
     type(printed_current_t), target :: scan
@@ -101,7 +107,6 @@ program dk_ambipolar_profile
     scan%s%n_leg = n_leg
     scan%s%model = collisions
     scan%s%nper = eq%d%nper
-    scan%s%lnlambda = reshape([lnlambda, lnlambda, lnlambda, lnlambda], [2, 2])
     call collop_make_grid(x_max, nelem, order, scan%s%grid, status)
     if (status /= COLLOP_OK) error stop 'bad speed grid'
     open (newunit=u, file=trim(profile_file), status='old', action='read')
@@ -121,6 +126,8 @@ program dk_ambipolar_profile
         scan%s%psi_r = surf%psi_prime*2*row(1)/a
         scan%s%species = [collop_species_t(me, -1.0_dp, row(2), row(6)*qe), &
             collop_species_t(ion_mass, ion_z, row(2)/ion_z, row(4)*qe)]
+        scan%s%lnlambda = ambipolar_logarithms(scan%s%species)
+        if (lnlambda > 0) scan%s%lnlambda = lnlambda
         scan%s%dln_n = [row(3)/row(2), row(3)/row(2)]
         scan%s%dln_t = [row(7)/row(6), row(5)/row(4)]
         scan%iterations = 0; scan%label = row(1)
@@ -132,8 +139,39 @@ program dk_ambipolar_profile
         do k = 1, size(roots)
             print '(a,f9.5,2es15.6,i3,es15.6,l3)', 'root ', row(1), roots(k)%er, &
                 roots(k)%slope, roots(k)%kind, potential(k), k == selected
+            if (errors .and. roots(k)%kind /= ROOT_UNSTABLE) call error_line(roots(k)%er)
         end do
         deallocate (potential)
     end do
     close (u)
+contains
+    subroutine error_line(root)
+        ! Twice the sum of the changes of the root and of the fluxes there with coarser_resolution
+        real(dp), intent(in) :: root
+        type(ambipolar_surface_t) :: fewer
+        type(ambipolar_point_t) :: fine, p
+        real(dp) :: x, x0, band(5)
+        integer :: direction, points(4), st
+        band = 0; x0 = root
+        call ambipolar_refine(scan%s, x0, tolerance, fine, st)
+        do direction = 1, COARSER
+            if (st /= AMBIPOLAR_OK) exit
+            fewer = scan%s
+            points = [n_theta, n_zeta, n_leg, nelem]
+            call coarser_resolution(direction, points(1), points(2), points(3), points(4), st)
+            fewer%n_leg = points(3)
+            if (st == AMBIPOLAR_OK) call dk_surface_geometry(surf, points(1), points(2), fewer%b, &
+                b0, fewer%q, fewer%i_over_g, fewer%kappa, st)
+            if (st == AMBIPOLAR_OK) call collop_make_grid(x_max, points(4), order, fewer%grid, st)
+            x = x0
+            if (st == AMBIPOLAR_OK) call ambipolar_refine(fewer, x, tolerance, p, st)
+            if (st == AMBIPOLAR_OK) band = band + 2*abs([x - x0, p%gamma_r - fine%gamma_r, &
+                p%q_r - fine%q_r])
+        end do
+        if (st /= AMBIPOLAR_OK) then
+            print '(a,f9.5,es15.6,a)', 'error ', row(1), root, ' unknown: no root next to it on coarser grids'
+        else
+            print '(a,f9.5,6es15.6)', 'error ', row(1), root, band
+        end if
+    end subroutine error_line
 end program dk_ambipolar_profile
