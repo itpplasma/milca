@@ -64,6 +64,7 @@ python compare.py write w7x 0 29 29 100 w7x29      # then options%ambipolar = T 
 | `step` | central differences of solved surfaces with this relative change, in addition | 0, none |
 | `collisions` | `'full'`, or `'momentum'` for the operator of the moment form | `'full'` |
 | `moment` | the moment form in place of `surface_transport` | `F` |
+| `errors` | numerical error of every value and derivative from three coarser solutions | `T` |
 
 Units: \(\langle j\cdot B\rangle\) T A/m², \(\Gamma=\langle\Gamma\cdot\nabla\rho\rangle\) m⁻³ s⁻¹,
 \(Q=\langle Q\cdot\nabla\rho\rangle\) W/m³, \(d\Phi/d\rho\) V, all at s = 0.5. The derivatives are per T of \(B_{m,n}\), per unit of

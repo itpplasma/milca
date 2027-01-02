@@ -46,3 +46,13 @@ awk '/difference/ {for (i = 1; i <= 5; i++) {d = $(i + 1); e = (row[i] - d)/d; i
     checked++; next}
   NF > 6 {for (i = 1; i <= 5; i++) row[i] = $(NF - 6 + i)}
   END {print "derivatives", checked, "largest deviation from differences", worst; exit !(checked == 9 && worst < 5e-4)}' gradient.txt
+# Its printed errors hold the distance to a finer solution
+sed 's/ntheta = 9/ntheta = 19/; s/legendre = 16/legendre = 40/; s/elements = 3/elements = 7/; s/step = 1e-3/errors = F/' \
+  gradient.nml > gradient-fine.nml
+"$3" gradient-fine.nml > gradient-fine.txt
+awk 'FNR == 1 {f++} /difference/ {next} /^# error/ {n++; for (i = 1; i <= 5; i++) band[n, i] = $(NF - 6 + i); next}
+  /^#/ || NF < 7 || /Gamma_e/ {next} {m[f]++; for (i = 1; i <= 5; i++) x[f, m[f], i] = $(NF - 6 + i)}
+  END {for (k = 1; k <= n; k++) for (i = 1; i <= 5; i++) {d = x[1, k, i] - x[2, k, i]; if (d < 0) d = -d
+      if (d > band[k, i]) {outside++; print "row", k, "column", i, x[2, k, i], "distance", d, "printed error", band[k, i]}}
+    print "rows with errors", n, "numbers outside of them", outside + 0
+    exit n != 10 || m[1] != 10 || m[2] != 10 || outside > 0}' gradient.txt gradient-fine.txt

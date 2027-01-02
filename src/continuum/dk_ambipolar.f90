@@ -23,6 +23,7 @@ module milca_dk_ambipolar
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan, ieee_value, &
         ieee_quiet_nan
+    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ions
     use milca_dk_surface, only: surface_transport, surface_fluxes, SURFACE_OK
     use milca_dk_surface_gpu, only: surface_device_t
     use milca_dk_collop, only: collop_species_t, collop_grid_t, COLLOP_LORENTZ
@@ -32,6 +33,9 @@ module milca_dk_ambipolar
     private
     public :: ambipolar_surface_t, ambipolar_point_t, ambipolar_root_t
     public :: ambipolar_current, ambipolar_roots, ambipolar_select, radial_current_t
+    public :: ambipolar_refine, ambipolar_logarithms, coarser_resolution
+    !> Coarser solutions of an estimate of the numerical error, see coarser_resolution
+    integer, parameter, public :: COARSER = 3
     integer, parameter, public :: AMBIPOLAR_OK = 0, AMBIPOLAR_BAD_INPUT = 1, &
         AMBIPOLAR_SOLVE = 2, AMBIPOLAR_NO_ROOT = 3
     integer, parameter, public :: ROOT_ION = 1, ROOT_UNSTABLE = 2, ROOT_ELECTRON = 3
@@ -90,6 +94,60 @@ module milca_dk_ambipolar
     end interface
 
 contains
+
+    !> Resolution number direction = 1 to COARSER of an estimate of the numerical error: two thirds
+    !> of the points on the surface, two thirds of the Legendre polynomials or one element less in
+    !> speed, one after the other, since together their changes may cancel. The error is twice the
+    !> sum of the changes (docs/bootstrap-current.md, "Numerical errors").
+    pure subroutine coarser_resolution(direction, ntheta, nzeta, legendre, elements, status)
+        integer, intent(in) :: direction
+        integer, intent(inout) :: ntheta, nzeta, legendre, elements
+        integer, intent(out) :: status
+        status = AMBIPOLAR_BAD_INPUT
+        if (ntheta < 5 .or. legendre < 6 .or. elements < 2) return
+        select case (direction)
+        case (1); ntheta = 2*(ntheta/3) + 1; nzeta = 2*(nzeta/3) + 1
+        case (2); legendre = 2*(legendre/3)
+        case (3); elements = elements - 1
+        end select
+        status = AMBIPOLAR_OK
+    end subroutine coarser_resolution
+
+    !> Coulomb logarithms of all pairs, the first species are the electrons
+    pure function ambipolar_logarithms(species) result(l)
+        type(collop_species_t), intent(in) :: species(:)
+        real(dp) :: l(size(species), size(species))
+        real(dp) :: light, screening
+        integer :: k, j
+        associate (t => species%t/elementary, n => species%n, z => species%z, m => species%m)
+            call coulomb_electron(n(1), t(1), light)
+            l = light
+            screening = sum(n(2:)*z(2:)**2/t(2:))
+            do k = 2, size(species)
+                do j = 2, size(species)
+                    l(j, k) = coulomb_ions(screening, z(j)*z(k), m(j), t(j), m(k), t(k))
+                end do
+            end do
+        end associate
+    end function ambipolar_logarithms
+
+    !> Newton steps from er to the root of J next to it until the step is below tolerance [V/m]. p
+    !> is J and the fluxes at the last er before its step.
+    subroutine ambipolar_refine(s, er, tolerance, p, status)
+        type(ambipolar_surface_t), intent(in) :: s
+        real(dp), intent(inout) :: er
+        real(dp), intent(in) :: tolerance
+        type(ambipolar_point_t), intent(out) :: p
+        integer, intent(out) :: status
+        integer :: k
+        do k = 1, 12
+            call ambipolar_current(s, er, p, status)
+            if (status /= AMBIPOLAR_OK) return
+            er = er - p%current/p%slope
+            if (abs(p%current/p%slope) < tolerance) return
+        end do
+        status = AMBIPOLAR_NO_ROOT
+    end subroutine ambipolar_refine
 
     subroutine ambipolar_current(s, er, p, status)
         type(ambipolar_surface_t), intent(in) :: s

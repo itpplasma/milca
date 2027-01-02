@@ -130,6 +130,12 @@ with L1_a, L2_a at the full E_r in the E x B rate. `ambipolar_point_t` holds the
 three terms for particles and kinetic energy, `dk_ambipolar_profile` prints them in
 its `drive` lines. `dk_energy_table` lists D_a(K) along the energy at given E_r and
 the same shares from a Gauss quadrature of (2), a second route to the fluxes.
+Both print numerical errors, of E_r and the fluxes at every stable root and of the
+shares ([rule](bootstrap-current.md#numerical-errors)). In a field without symmetry
+(`dk_programs`, E_r = -1.7 kV/m) the errors hold the distance to a solution with 17 x 15 points,
+34 polynomials and 8 elements also if the points or the polynomials alone are coarse, and
+both routes agree within 0.1 % for electrons and 2.5 % for ions, where the three shares
+cancel to 6 %. Without `lnlambda` the Coulomb logarithms are those of each pair of the plasma.
 The reference tables for other codes are in
 [plasma-edge](https://github.com/itpplasma/plasma-edge/tree/main/cases/electric-field).
 
