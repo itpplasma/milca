@@ -14,10 +14,10 @@ module milca_ic_section
 
     real(dp), parameter :: pi = acos(-1.0_dp)
 
-    !> Closed surface in the plane: points (R, Z) [m], field [T] along R, phi, Z, and volume per step
-    !> of the angle and per d rho [m^3]
+    !> Closed surface in the plane: points (R, Z) [m], field [T] along R, phi, Z, slope of |B| along
+    !> the field [T/m] and volume per step of the angle and per d rho [m^3]
     type :: ic_contour_t
-        real(dp), allocatable :: at(:, :), b(:, :), weight(:)
+        real(dp), allocatable :: at(:, :), b(:, :), slope(:), weight(:)
     end type ic_contour_t
 
     !> Label rho, 0 at the axis, 1 at the edge, larger outside, in the plane at one toroidal angle
@@ -97,9 +97,9 @@ contains
         real(dp), intent(in) :: rho
         integer, intent(in) :: n
         type(ic_contour_t), intent(out) :: c
-        real(dp) :: t, s, r, label
+        real(dp) :: t, s, r, label, gradient(2), h, step(3), plus, minus, b(3)
         integer :: i
-        allocate (c%at(2, n), c%b(3, n), c%weight(n))
+        allocate (c%at(2, n), c%b(3, n), c%slope(n), c%weight(n))
         associate (r0 => self%major, k => self%elongation)
             s = rho*((r0 + self%minor)**2 - r0**2)
             do i = 1, n
@@ -110,6 +110,16 @@ contains
                 call self%place(c%at(:, i), label, c%b(:, i))
                 ! d(R, Z)/d(rho, t): R dR dZ = s k/(4 R) ds dt
                 c%weight(i) = 2*pi*(2*pi/n)*s*k/(4*r)*(s/max(rho, 1.0e-12_dp))
+                h = 1.0e-5_dp*self%minor
+                gradient = 0
+                step = [h, 0.0_dp, 0.0_dp]
+                call self%place(c%at(:, i) + step(:2), label, b); plus = norm2(b)
+                call self%place(c%at(:, i) - step(:2), label, b); minus = norm2(b)
+                gradient(1) = (plus - minus)/(2*h)
+                call self%place(c%at(:, i) + step([2, 1]), label, b); plus = norm2(b)
+                call self%place(c%at(:, i) - step([2, 1]), label, b); minus = norm2(b)
+                gradient(2) = (plus - minus)/(2*h)
+                c%slope(i) = (c%b(1, i)*gradient(1) + c%b(3, i)*gradient(2))/norm2(c%b(:, i))
             end do
         end associate
     end subroutine solovev_contour
@@ -151,20 +161,41 @@ contains
         real(dp), intent(in) :: rho
         integer, intent(in) :: n
         type(ic_contour_t), intent(out) :: c
-        type(flux_point_t) :: p
-        real(dp) :: t, across(3)
+        type(flux_point_t) :: p, q(2)
+        real(dp) :: t, b(3), jacobian, h, across(3)
         integer :: i
-        allocate (c%at(2, n), c%b(3, n), c%weight(n))
+        allocate (c%at(2, n), c%b(3, n), c%slope(n), c%weight(n))
+        h = 1.0e-4_dp
         do i = 1, n
             t = 2*pi*(i - 0.5_dp)/n
             call self%space%label%eq%evaluate(rho, t, self%angle, p)
+            b = self%unit*flux_field(p)
             c%at(:, i) = [norm2(p%x(:2)), p%x(3)]
-            c%b(:, i) = cylindrical(self%unit*flux_field(p), atan2(p%x(2), p%x(1)))
+            c%b(:, i) = cylindrical(b, atan2(p%x(2), p%x(1)))
             across = [p%xu(2, 2)*p%xu(3, 3) - p%xu(3, 2)*p%xu(2, 3), &
                 p%xu(3, 2)*p%xu(1, 3) - p%xu(1, 2)*p%xu(3, 3), &
                 p%xu(1, 2)*p%xu(2, 3) - p%xu(2, 2)*p%xu(1, 3)]
-            c%weight(i) = abs(dot_product(p%xu(:, 1), across))*2*pi*2*pi/n
+            jacobian = dot_product(p%xu(:, 1), across)
+            c%weight(i) = abs(jacobian)*2*pi*2*pi/n
+            ! Along the field the angles change by B . grad u = B . (x_rho x ...)/J
+            call self%space%label%eq%evaluate(rho, t + h*angle_rate(p, b, 2), self%angle &
+                + h*angle_rate(p, b, 3), q(1))
+            call self%space%label%eq%evaluate(rho, t - h*angle_rate(p, b, 2), self%angle &
+                - h*angle_rate(p, b, 3), q(2))
+            c%slope(i) = self%unit*(norm2(flux_field(q(1))) - norm2(flux_field(q(2))))/(2*h)
         end do
+    contains
+        pure real(dp) function angle_rate(p, b, k)
+            ! b . grad u^k of the unit vector of the field
+            type(flux_point_t), intent(in) :: p
+            real(dp), intent(in) :: b(3)
+            integer, intent(in) :: k
+            integer :: i, j
+            i = mod(k, 3) + 1; j = mod(k + 1, 3) + 1
+            angle_rate = dot_product(b, [p%xu(2, i)*p%xu(3, j) - p%xu(3, i)*p%xu(2, j), &
+                p%xu(3, i)*p%xu(1, j) - p%xu(1, i)*p%xu(3, j), &
+                p%xu(1, i)*p%xu(2, j) - p%xu(2, i)*p%xu(1, j)])/(jacobian*norm2(b))
+        end function angle_rate
     end subroutine chart_contour
 
     pure subroutine profiles_at(self, rho, density, parallel, perpendicular)

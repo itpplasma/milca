@@ -1,14 +1,17 @@
 !> Heating by waves near the gyrofrequencies of the ions: full waves in the poloidal plane or on a
-!! line across it, and the absorption of every species (docs/ion-cyclotron-waves.md).
+!! line across it, absorption of every species, and the distribution of the ions that they heat
+!! (docs/ion-cyclotron-waves.md).
 !! Usage: ion_cyclotron INPUT, with INPUT a namelist &waves (doc/user/mhd/ion-cyclotron-heating.md,
 !! examples/ion-cyclotron).
 program ion_cyclotron
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
     use milca_chart_file, only: chart_file_read
+    use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_profiles, fast_ion_write
     use milca_flux_chart, only: flux_equilibrium_t
     use milca_ic_dielectric
     use milca_ic_full_wave
     use milca_ic_section
+    use milca_ic_tail
     use milca_power_ledger
     implicit none
     integer, parameter :: most = 8, nodes = 1000, spectrum = 50
@@ -18,11 +21,12 @@ program ion_cyclotron
     ! Solov'ev equilibrium without a file: R0 [m], half width [m], elongation, B at R0 [T], q
     real(dp) :: major = 0, minor = 0, elongation = 1, field = 0, safety = 1
     ! Species, the first one is the electrons: charge, mass number, values at equidistant rho from 0
-    ! to 1 of density [m^-3] and temperature [eV], highest harmonic
+    ! to 1 of density [m^-3] and temperature [eV], highest harmonic, solve for its distribution
     real(dp) :: charge(most) = 0, mass(most) = 0
     real(dp) :: density(nodes, most) = -1, temperature(nodes, most) = -1
     integer :: harmonics(most) = 4
     real(dp) :: collisions(most) = 0 !! Rate over omega that widens the resonances
+    logical :: tail(most) = .false.
     ! Frequency [Hz], power [MW], toroidal mode numbers and their shares of the power
     real(dp) :: frequency = 0, power = 1, share(spectrum) = 0
     integer :: toroidal(spectrum) = 0
@@ -40,12 +44,14 @@ program ion_cyclotron
     logical :: centred = .true.
     !> Numerical error of the shares from a second solution with three quarters of the waves
     logical :: errors = .true.
-    integer :: shells = 20
-    character(1024) :: fields_file = ''
+    ! Shells of the profiles, points of a surface for the tails, most repetitions of wave and tails
+    integer :: shells = 20, angles = 256, rounds = 10
+    character(1024) :: fields_file = '', profiles_file = ''
     namelist /waves/ equilibrium, major, minor, elongation, field, safety, name, charge, mass, &
-        density, temperature, harmonics, collisions, frequency, power, toroidal, share, antenna_rho, &
+        density, temperature, harmonics, collisions, tail, frequency, power, toroidal, share, antenna_rho, &
         antenna_r, antenna_height, antenna_z, antenna_width, wall, decay, vacuum, modes, line, &
-        angle, width, shells, centred, errors, fields_file
+        angle, width, shells, angles, rounds, centred, errors, fields_file, &
+        profiles_file
     class(flux_equilibrium_t), allocatable, target :: source
     class(ic_geometry_t), allocatable :: geometry
     type(ic_solovev_t) :: solovev
@@ -56,11 +62,12 @@ program ion_cyclotron
     type(ic_plane_t) :: coarse_plane
     type(ic_wave_t), allocatable :: wave(:)
     type(ic_wave_t) :: coarse
-    real(dp), allocatable :: edges(:), volume(:), deposit(:, :), part(:, :), rho(:, :)
+    type(tail_result_t), allocatable :: tails(:, :)
+    real(dp), allocatable :: edges(:), volume(:), deposit(:, :), part(:, :), rho(:, :), fine_rho(:, :)
     real(dp), allocatable :: parts(:, :), change(:, :)
-    real(dp) :: unit
+    real(dp) :: unit, hottest, before
     logical :: axisymmetric
-    integer :: io, status, i, k, s, n, ns, nt, nfp
+    integer :: io, status, i, k, s, n, ns, nt, nfp, round
     if (command_argument_count() /= 1) call fail('usage: ion_cyclotron INPUT')
     call get_command_argument(1, arg)
     open (newunit=io, file=trim(arg), status='old', action='read', iostat=status)
@@ -80,6 +87,9 @@ program ion_cyclotron
         call fail('the charges do not add up to zero')
     if (.not. (frequency > 0 .and. power > 0 .and. shells > 1)) &
         call fail('frequency, power and shells must be positive')
+    if (any(tail(:ns)) .and. modes(2) == 1) call fail('a tail needs the plane, modes(2) > 1')
+    if (len_trim(profiles_file) > 0 .and. len_trim(equilibrium) == 0) &
+        call fail('profiles_file has rho of the toroidal flux: give an equilibrium')
     nt = count(share > 0)
     if (nt == 0) then
         nt = 1; share(1) = 1
@@ -108,22 +118,37 @@ program ion_cyclotron
     profiles%decay = decay; profiles%lowest = vacuum; profiles%wall = wall
     allocate (edges(0:shells), source=[(k/real(shells, dp), k=0, shells)])
     allocate (volume(shells), deposit(ns + 1, shells), part(ns + 1, shells), parts(ns + 1, nt), change(ns + 1, nt))
-    allocate (plane(nt), wave(nt))
-    print '(a)', '#  mode  defect  unresolved  shares of the species'
-    deposit = 0
-    do i = 1, nt
-        ! The last one leaves its rho for write_fields
-        if (errors) call solve_wave(i, merge(2*nint(0.375_dp*modes), 1, modes > 1), coarse_plane, coarse)
-        call solve_wave(i, modes, plane(i), wave(i))
-        if (modes(2) > 1) then
-            call ic_shares(geometry, plane(i), edges, wave(i)%power, volume, part)
-            deposit = deposit + share(i)*part
-        end if
-        parts(:, i) = wave(i)%share
-        if (errors) change(:, i) = coarse%share - wave(i)%share
-        print '(i7, 2es10.2, *(f9.5))', toroidal(i), wave(i)%defect, wave(i)%unresolved, &
-            wave(i)%share(:ns)
+    allocate (plane(nt), wave(nt), tails(ns, shells))
+    print '(a)', '# round  mode  defect  unresolved  shares of the species'
+    hottest = 0
+    do round = 1, merge(rounds, 1, any(tail(:ns)))
+        deposit = 0
+        do i = 1, nt
+            call solve_wave(i, modes, plane(i), wave(i))
+            if (modes(2) > 1) then
+                call ic_shares(geometry, plane(i), edges, wave(i)%power, volume, part)
+                deposit = deposit + share(i)*part
+            end if
+            parts(:, i) = wave(i)%share
+            print '(i3, i7, 2es10.2, *(f9.5))', round, toroidal(i), wave(i)%defect, &
+                wave(i)%unresolved, wave(i)%share(:ns)
+        end do
+        if (.not. any(tail(:ns))) exit
+        before = hottest
+        call solve_tails()
+        hottest = maxval(profiles%perpendicular)
+        if (abs(hottest - before) < 1.0e-3_dp*hottest) exit
     end do
+    if (any(tail(:ns)) .and. round > rounds) &
+        call fail('wave and distribution do not settle: more rounds')
+    if (errors) then
+        fine_rho = rho ! for write_fields
+        do i = 1, nt
+            call solve_wave(i, merge(2*nint(0.375_dp*modes), 1, modes > 1), coarse_plane, coarse)
+            change(:, i) = coarse%share - wave(i)%share
+        end do
+        rho = fine_rho
+    end if
     if (len_trim(fields_file) > 0) call write_fields()
     parts(:, 1) = matmul(parts, share(:nt))
     print '(a)', '# species, share of the absorbed power'
@@ -196,20 +221,158 @@ contains
         low = low - step; high = high + step
     end subroutine outwards
 
+    subroutine solve_tails()
+        !! Distribution in every shell for the power of the wave, with the plasma at its centre
+        type(ic_contour_t) :: c
+        type(tail_surface_t) :: surface
+        type(tail_background_t) :: back(ns)
+        type(tail_wave_t) :: lines(nt)
+        type(tail_grid_t) :: grid
+        real(dp) :: mean(shells, 2), here(ns), par(ns), per(ns), step, rho
+        integer :: k, s, j, i, other
+        do s = 2, ns
+            if (.not. tail(s)) cycle
+            do k = 1, shells
+                rho = (edges(k - 1) + edges(k))/2
+                call geometry%contour(rho, angles, c)
+                call profiles%at(rho, here, par, per)
+                surface = tail_surface(reshape(norm2(c%b, 1), [angles, 1]), &
+                    reshape(c%weight, [angles, 1]), reshape(c%slope, [angles, 1]))
+                if (.not. deposit(s, k) > 0) call fail('no power to the tail of '//trim(label(s))// &
+                    ' in a shell: more modes or fewer shells')
+                other = 0
+                do j = 1, ns
+                    if (j == s) cycle
+                    other = other + 1
+                    back(other) = tail_background(species(j), here(j), given(j, rho), here(1), &
+                        par(1), species(s))
+                end do
+                do i = 1, nt
+                    lines(i) = surface_wave(i, s, c)
+                end do
+                grid = tail_grid_t()
+                ! The mesh from the heating can end before the tail does, mostly at higher harmonics
+                do i = 1, 5
+                    call tail_solve(species(s), here(s), back(:other), surface, lines, grid, tails(s, k), &
+                        power*1.0e6_dp*deposit(s, k)/volume(k))
+                    if (tails(s, k)%status /= 0 .or. tails(s, k)%largest < 1.0e-5_dp) exit
+                    grid%largest = 1.5_dp*species(s)%mass*maxval(tails(s, k)%edge_v)**2/2/IC_E
+                    grid%speeds = nint(1.25_dp*grid%speeds)
+                end do
+                if (i > 5) call fail('the distribution of '//trim(label(s))//' does not end on the mesh')
+                if (tails(s, k)%status /= 0) then
+                    print '(a, i3, a, a)', '# shell', k, ' without a steady distribution of ', label(s)
+                    call fail('no steady distribution')
+                end if
+                mean(k, :) = [tails(s, k)%parallel, tails(s, k)%perpendicular]/(here(s)*IC_E)
+            end do
+            ! Effective temperatures of the ions at the nodes of the profiles for the next wave
+            do j = 1, n
+                step = (j - 1)*shells/real(n - 1, dp) + 0.5_dp
+                k = max(1, min(int(step), shells - 1)); step = max(0.0_dp, min(1.0_dp, step - k))
+                profiles%parallel(j, s) = (1 - step)*mean(k, 1) + step*mean(k + 1, 1)
+                profiles%perpendicular(j, s) = (1 - step)*mean(k, 2) + step*mean(k + 1, 2)
+            end do
+        end do
+    end subroutine solve_tails
+
+    type(tail_wave_t) function surface_wave(i, s, c) result(w)
+        !! Amplitudes along the surface for the ions s, at their harmonic next to resonance there.
+        !! The wave number across the field is that of the gradient of the amplitude
+        integer, intent(in) :: i, s
+        type(ic_contour_t), intent(in) :: c
+        complex(dp) :: e(3), de(3, 2), plus, minus, slope(2), turn
+        real(dp) :: q(3, 3), low, high, best, r
+        integer :: j, k
+        low = minval(norm2(c%b, 1)); high = maxval(norm2(c%b, 1))
+        w%omega = 2*pi*frequency
+        w%harmonic = 1; best = huge(1.0_dp)
+        do k = 1, harmonics(s)
+            r = w%omega*species(s)%mass/(k*species(s)%charge*IC_E)
+            if (max(low - r, r - high) < best) then
+                best = max(low - r, r - high); w%harmonic = k
+            end if
+        end do
+        r = sum(c%at(1, :))/size(c%at, 2)
+        w%parallel = max(abs(toroidal(i)/r), plane(i)%width*w%omega &
+            /sqrt(2*maxval(profiles%parallel(:, s))*IC_E/species(s)%mass))
+        allocate (w%plus(angles), w%minus(angles), w%perpendicular(angles))
+        !$omp parallel do default(none) shared(c, plane, wave, i, w, angles, share) &
+        !$omp private(e, de, plus, minus, slope, turn, q)
+        do j = 1, angles
+            call ic_field(plane(i), wave(i), c%at(:, j), e, de)
+            q = ic_axes(c%b(:, j))
+            plus = (e(1) + (0, 1)*e(2))/sqrt(2.0_dp)
+            minus = (e(1) - (0, 1)*e(2))/sqrt(2.0_dp)
+            ! Derivatives of E+ along the axes across the field, within the plane
+            slope = matmul((de(1, :) + (0, 1)*de(2, :))/sqrt(2.0_dp), q([1, 3], 1:2))
+            w%plus(j) = abs(plus)*sqrt(share(i))
+            w%perpendicular(j) = min(sqrt(sum(abs(slope)**2))/max(abs(plus), tiny(1.0_dp)), &
+                plane(i)%modes(1)*pi/plane(i)%size(1))
+            ! E- in the phase exp(2 i phi) of the gyration for a wave at the angle phi
+            turn = (slope(1) + (0, 1)*slope(2))*conjg(slope(1) - (0, 1)*slope(2))
+            turn = turn/max(abs(turn), tiny(1.0_dp))
+            w%minus(j) = real(conjg(plus)*minus*turn)/max(abs(plus), tiny(1.0_dp))*sqrt(share(i))
+        end do
+        !$omp end parallel do
+    end function surface_wave
+
+    type(fast_ion_profiles_t) function tail_profiles() result(o)
+        !! Ions with a tail as the source of fast ions of the transport: what they give to electrons and
+        !! ions, and their pressures above those at the temperature of the input. The ions stay in the
+        !! density of the plasma
+        real(dp) :: here(ns), par(ns), per(ns), thermal
+        integer :: k, s
+        o = fast_ion_profiles(edges, volume)
+        do s = 2, ns
+            if (.not. tail(s)) cycle
+            o%power = o%power + power*1.0e6_dp*sum(deposit(s, :))
+            do k = 1, shells
+                call profiles%at((edges(k - 1) + edges(k))/2, here, par, per)
+                thermal = here(s)*IC_E*given(s, (edges(k - 1) + edges(k))/2)
+                ! The electrons are the first partner
+                o%electrons(k) = o%electrons(k) + tails(s, k)%collisional(1)
+                o%ions(k) = o%ions(k) + sum(tails(s, k)%collisional(2:))
+                o%parallel(k) = o%parallel(k) + tails(s, k)%parallel - thermal
+                o%perpendicular(k) = o%perpendicular(k) + tails(s, k)%perpendicular - thermal
+            end do
+        end do
+    end function tail_profiles
+
+    pure real(dp) function given(s, rho)
+        !! Temperature of the input [eV]
+        integer, intent(in) :: s
+        real(dp), intent(in) :: rho
+        real(dp) :: y
+        integer :: i
+        y = rho*(n - 1)
+        i = min(int(y), n - 2); y = y - i
+        given = (1 - y)*temperature(i + 1, s) + y*temperature(i + 2, s)
+    end function given
+
     subroutine report()
-        !! Profiles of the heating and the ledger
+        !! Profiles of the heating, power to electrons and ions, and the ledger
         type(power_ledger_t) :: ledger
-        real(dp) :: inside
+        type(fast_ion_profiles_t) :: fast
+        real(dp) :: density, inside, thermal(ns)
         integer :: k, s
         integer, parameter :: absent(*) = [P_ELECTRON_CYCLOTRON, P_OTHER, P_CHARGED, P_PROMPT, &
-            P_COLLISIONAL, P_EXCHANGE, P_THERMALISED, P_BEAM, P_SHINE, P_MISSED, P_FAST_BORN, &
-            P_TO_ELECTRONS, P_TO_IONS, W_FAST, DW_FAST]
+            P_COLLISIONAL, P_EXCHANGE, P_THERMALISED, P_BEAM, P_SHINE, P_MISSED]
+        fast = tail_profiles()
+        ! Absorbed by Maxwellians
+        thermal = merge(0.0_dp, 1.0_dp, tail(:ns))
         print '(a)', '# power density [W/m^3] absorbed by every species, power up to the edge of the '// &
-            'shell over that of the wave'
-        print '(a, *(a14))', '#   rho  ', [(label(s), s=1, ns)], [(label(s), s=1, ns)]
+            'shell over that of the wave, power densities to electrons and ions with the tails, '// &
+            'energy density of the tails [J/m^3], squared field for that power over that of the wave'
+        print '(a, *(a14))', '#   rho  ', [(label(s), s=1, ns)], [(label(s), s=1, ns)], &
+            'to electrons', 'to ions', 'energy', (adjustr('field '//label(s)), s=2, ns)
         do k = 1, shells
-            print '(f8.4, *(es14.5))', (edges(k - 1) + edges(k))/2, &
-                power*1.0e6_dp*deposit(:ns, k)/volume(k), sum(deposit(:ns, :k), 2)
+            density = power*1.0e6_dp/volume(k)
+            print '(f8.4, *(es14.5))', (edges(k - 1) + edges(k))/2, density*deposit(:ns, k), &
+                sum(deposit(:ns, :k), 2), density*deposit(1, k) + fast%electrons(k), &
+                density*sum(deposit(2:ns, k)*thermal(2:)) + fast%ions(k), &
+                fast%parallel(k)/2 + fast%perpendicular(k), merge(tails(2:ns, k)%factor &
+                /(1.0e6_dp*power), 0.0_dp, tail(2:ns))
         end do
         inside = sum(deposit(:ns, :))
         print '(a, f9.6)', '# share of the absorbed power outside of the edge', 1 - inside
@@ -217,10 +380,18 @@ contains
         do k = 1, size(absent)
             call ledger%set(absent(k), 0.0_dp, ORIGIN_NEGLECTED)
         end do
+        call ledger%set(DW_FAST, 0.0_dp, ORIGIN_GIVEN)
         call ledger%set(P_ION_CYCLOTRON, power, ORIGIN_GIVEN)
         call ledger%set(P_UNABSORBED, power*(1 - inside))
-        call ledger%set(P_DIRECT, power*inside)
-        call ledger%write(output_unit)
+        call ledger%set(P_DIRECT, power*sum(matmul(thermal, deposit(:ns, :))))
+        call ledger%set(P_FAST_BORN, fast%power/1.0e6_dp)
+        call ledger%set(P_TO_ELECTRONS, sum(fast%electrons*volume)/1.0e6_dp)
+        call ledger%set(P_TO_IONS, sum(fast%ions*volume)/1.0e6_dp)
+        call ledger%set(W_FAST, sum((fast%parallel/2 + fast%perpendicular)*volume)/1.0e6_dp)
+        call ledger%write(output_unit, tolerance=1.0e-9_dp) ! that of the tails
+        if (len_trim(profiles_file) == 0) return
+        call fast_ion_write(fast, trim(profiles_file), status)
+        if (status /= 0) call fail('cannot write '//trim(profiles_file))
     end subroutine report
 
     subroutine write_fields()

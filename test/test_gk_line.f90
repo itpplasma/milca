@@ -28,7 +28,8 @@
 !! (m) the same with the responses to A and dB_par, their field equations included;
 !! (n) collisions on a line with many wells, magnetic fluctuations and three parts: moments of a given
 !!     field against the matrix times this field, which share the orbits but not their sums, the
-!!     heat at a single energy E against E times the density, and M'(omega) against differences
+!!     heat at a single energy E against E times the density, M'(omega) against differences, and the current
+!!     that phi drives against the density that A drives
 !! (o) W7-X at r/a = 0.7 on three turns with Boltzmann electrons against a linear run of GX on the same
 !!     192 points. LINE_W7X holds the line that GX computed from the fixed-boundary standard
 !!     configuration of https://github.com/landreman/vmec_equilibria. GX: 32 x 12 moments, means over the
@@ -429,11 +430,12 @@ contains
 
     subroutine many_wells()
         type(gk_line_t) :: line
+        type(gk_species_t) :: still
         integer, parameter :: points = 120
         real(dp), parameter :: pi = acos(-1.0_dp), step = 1e-4_dp
         complex(dp) :: field(points, 2), cells(2*points, 2*points), total(2*points), &
             parts(3, 2*points), heat(3, 2*points), ahead(2*points, 2*points), behind(2*points, 2*points), &
-            change(2*points)
+            change(2*points), upper(points, points), lower(points, points)
         integer :: i
         line%dl = 0.1_dp; line%beta = 0.01_dp
         line%bmag = [(1 - 0.05_dp*cos(2*pi*i/40.0_dp) - 0.1_dp*cos(2*pi*i/13.0_dp), i=1, points)]
@@ -441,6 +443,15 @@ contains
         line%curvature = [(0.3_dp*cos(0.2_dp*i), i=1, points)]; line%gradb = line%curvature
         call gk_line_setup(line, 8, 4, 4, 3)
         line%energy = line%energy(2:2); line%weight = line%weight(2:2)
+        ! Every orbit runs both ways, and pitch scattering is symmetric. So the current at z per phi at z' is minus
+        ! the density at z' per A at z, both times the volume 1/B. The rule along the orbit departs from it by 0.106, 0.069,
+        ! 0.049, 0.033 on 60 to 480 points, without collisions by as much
+        still = one(1); still%sheared = 0; still%nu = 1
+        call response(line, still, 0.4_dp, w, cells)
+        do i = 1, points
+            lower(:, i) = cells(points + 1:, i)/line%bmag(i); upper(:, i) = cells(:points, points + i)/line%bmag(i)
+        end do
+        call check('current of phi, density of A', norm2(abs(upper + transpose(lower)))/norm2(abs(upper)), 0.1_dp)
         field = reshape([(cmplx(cos(0.3_dp*i), sin(0.7_dp*i), dp), i=1, 2*points)], [points, 2])
         call response(line, one(1), 0.4_dp, w, cells)
         call response(line, one(1), 0.4_dp, w, parts, heat=heat, phi=field)

@@ -394,6 +394,7 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 1.1, 0.8, 0.9 % (complex `omega`) |
 | maxima of `B` apart by rounding | equal maxima | 2e-8 |
 | collisions with 9 wells and `A`: moments of a given field | matrix times this field | 1e-15 |
+| the same: current at `z` per `phi` at `z'` | minus density at `z'` per `A` at `z`, both times the volume `1/B` | 0.069, with half and a quarter of the step 0.049 and 0.033 |
 
 - W7-X with kinetic electrons, 384 points, `k_y rho` = 0.4, 0.8, 1.2: 1.3, 1.1 and 1.3 % from GX at `beta` = 1e-4, with 42 trapped and 18 passing cells and 24 energies. The grid of the flux rule (14, 6, 10)
   adds up to 2 %. GX moves by 1 to 2 % from 32 to 64 Hermite moments, and MILCA by up to 1.7 % on a line twice as long.
