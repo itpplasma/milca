@@ -300,7 +300,8 @@ contains
         type(profile_state_t) :: state, at
         type(profile_step_t) :: step
         real(dp), parameter :: dt = 0.2_dp, part = 1 - sqrt(0.5_dp)
-        real(dp) :: flux(3, terms, 20), source(2, 0:20), dark, gain(3), come(3), error, weight
+        real(dp) :: flux(3, terms, 20), source(2, 0:20), dark, gain(3), come(3), error, weight, &
+            by_hand(3), per_electron
         integer :: i, k
         call reference(.false., g, model, from)
         call profile_solve(g, model, from, 1.5e4_dp, state)
@@ -311,6 +312,13 @@ contains
             if (state%status /= 0) error stop 'no step'
             gain = sum(profile_content(g, model, to, step%u(:, :, 2)) &
                 - profile_content(g, model, to, step%u(:, :, 0)), 2)
+            ! 3/2 n T and n by hand, ions of hydrogen and one impurity of charge z: n_z = (Z_eff - 1)/(z (z - 1)) n_e
+            associate (z => model%impurity_charge, v => g%volume(:19), u => step%u)
+                per_electron = (z - model%zeff)/(z - 1) + (model%zeff - 1)/(z*(z - 1))
+                by_hand = qe*[1.5_dp*sum(v*(exp(u(1, :19, 2) + u(3, :19, 2)) - exp(u(1, :19, 0) + u(3, :19, 0)))), &
+                    1.5_dp*per_electron*sum(v*(exp(u(2, :19, 2) + u(3, :19, 2)) - exp(u(2, :19, 0) + u(3, :19, 0)))), &
+                    sum(v*(exp(u(3, :19, 2)) - exp(u(3, :19, 0))))]
+            end associate
             come = 0
             do i = 1, 2
                 now = profile_blend(from, to, merge(part, 1.0_dp, i == 1))
@@ -320,7 +328,7 @@ contains
                 come(1:2) = come(1:2) + weight*(sum(source(:, :19), 2) - sum(flux(1:2, :, 20), 2))
                 come(3) = come(3) + weight*qe*(sum(g%volume(:19)*now%particles(:19)) - sum(flux(3, :, 20)))
             end do
-            error = max(error, maxval(abs(gain/come - 1)))
+            error = max(error, maxval(abs(gain/come - 1)), maxval(abs(gain/by_hand - 1)))
             from = to
         end do
         print '(a, 3es12.3, a, es9.1)', 'gain [J, J, C] ', gain, ', relative defect ', error
