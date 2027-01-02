@@ -4,6 +4,7 @@ program test_plasma_bundle
     !! damaged bundles, each of which has to be refused with a message that names the error.
     !! test_plasma_bundle example DIRECTORY writes the tokamak of examples/bundle.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_coils_3d, only: coil_set_from_polylines
     use milca_gfile
     use milca_bundle_run, only: bundle_run_all
     use milca_bundle_results, only: results_t
@@ -38,6 +39,8 @@ program test_plasma_bundle
     call damaged()
     call meshes()
     call vmec_files()
+    call imas_solid_parts()
+    call imas_surfaces()
     if (failed) error stop 1
 contains
     subroutine check(name, value, reference, limit)
@@ -451,6 +454,157 @@ contains
         end do
     end subroutine imas_round_trip
 
+    subroutine imas_solid_parts()
+        !! Coils with unlike numbers of points and two meshes of unlike size pass through IMAS and
+        !! through files of MAKEGRID and STL. In IMAS the points of the coils are cylindrical
+        type(bundle_t) :: a, b, c
+        character(:), allocatable :: message
+        real(dp) :: lines(3, 7)
+        integer :: k, status
+        call write_example('.')
+        call write_mesh('wall.stl', 1.0_dp, 1, .false., .true., 0)
+        call write_mesh('part.stl', 1.0_dp, 40, .false., .true., 0)
+        call read_text(good//new_line('a')//"&wall name = 'mesh' file = 'wall.stl' /"//new_line('a')// &
+            "&wall name = 'a part/2' file = 'part.stl' /"//new_line('a'), a, message)
+        call require('bundle with meshes: '//message, message == '')
+        if (message /= '') return
+        lines = reshape([7.0_dp, 0.0_dp, 5.0_dp, 0.0_dp, 7.0_dp, 5.0_dp, -7.0_dp, 0.0_dp, 5.0_dp, &
+            1.0_dp, 1.0_dp, 0.0_dp, 2.0_dp, 1.0_dp, 0.0_dp, 2.0_dp, 2.0_dp, 0.1_dp, 1.0_dp, 2.0_dp, 0.0_dp], [3, 7])
+        call coil_set_from_polylines(a%coil_set, [3, 4], lines, [character(8) :: 'top', 'saddle 1'], status)
+        a%ampere_turns = [1.0e3_dp/3, -2.5e5_dp]
+        call imas_write('solid.nc', a, message)
+        call require('write coils and meshes: '//message, message == '')
+        call bundle_start(b)
+        call imas_read('solid.nc', given=0, self=b, message=message)
+        call require('read coils and meshes: '//message, message == '')
+        if (message /= '') return
+        call same_parts('IMAS', b, a, 4*epsilon(1.0_dp))
+        call bundle_keep_parts(b, '.', message)
+        call require('write the files: '//message, message == '')
+        ! The corners of the first mesh are those of a single-precision file, the coils any number
+        b%walls(3)%mesh = b%walls(3)%mesh/3
+        b%walls(3)%box = reshape([minval(minval(b%walls(3)%mesh, 3), 2), maxval(maxval(b%walls(3)%mesh, 3), 2)], [3, 2])
+        b%walls(3)%file = ''
+        call bundle_keep_parts(b, '.', message)
+        b%device = 'tokamak'; b%cocos = 1; b%equilibrium = ''
+        deallocate (b%gfile)
+        call bundle_write('solid.nml', b, message)
+        call require('write the bundle: '//message, message == '')
+        call bundle_read('solid.nml', c, message)
+        call require('read the files: '//message, message == '')
+        if (message == '') call same_parts('files', c, b, 0.0_dp)
+        do k = 1, c%coil_set%ncoil
+            call require('name of coil', c%coil_set%name(k) == merge('top     ', 'saddle_1', k == 1))
+        end do
+    end subroutine imas_solid_parts
+
+    subroutine same_parts(name, a, b, limit)
+        character(*), intent(in) :: name
+        type(bundle_t), intent(in) :: a, b
+        real(dp), intent(in) :: limit
+        integer :: k
+        call require(name//': number of walls and coils', size(a%walls) == size(b%walls) .and. &
+            a%coil_set%ncoil == b%coil_set%ncoil)
+        if (failed) return
+        call require(name//': points of the coils', all(a%coil_set%first == b%coil_set%first))
+        if (failed) return
+        call check(name//': coils [m]', maxval(abs(a%coil_set%a - b%coil_set%a)), 0.0_dp, 7.0_dp*limit)
+        call check(name//': currents [A]', maxval(abs(a%ampere_turns - b%ampere_turns)), 0.0_dp, 0.0_dp)
+        do k = 1, size(a%walls)
+            call require(name//': name of a wall', a%walls(k)%name == b%walls(k)%name)
+            call require(name//': kind of a wall', allocated(a%walls(k)%mesh) .eqv. allocated(b%walls(k)%mesh))
+            if (.not. allocated(b%walls(k)%mesh) .or. failed) cycle
+            call require(name//': triangles', size(a%walls(k)%mesh) == size(b%walls(k)%mesh))
+            if (failed) return
+            call check(name//': mesh [m]', maxval(abs(a%walls(k)%mesh - b%walls(k)%mesh)), 0.0_dp, 0.0_dp)
+            call check(name//': box [m]', maxval(abs(a%walls(k)%box - b%walls(k)%box)), 0.0_dp, 0.0_dp)
+        end do
+    end subroutine same_parts
+
+    subroutine imas_surfaces()
+        !! The field at the points of a wout file, integrated over a cross section and over the outer
+        !! midplane, gives the fluxes of the profiles, with the signs of the dictionary: psi changes
+        !! by the integral of 2 pi R B_Z dR, q is positive for a current in the direction of the
+        !! field. The cells fill the torus up to the axis, 2 pi^2 R a^2 (1 - 1/24^2)
+        use fortio_h5read, only: h5_reader_t
+        use fortio, only: fortio_status_t
+        integer, parameter :: surfaces = 24, angles = 48, planes = 24
+        type(bundle_t) :: b
+        character(:), allocatable :: message
+        character(*), parameter :: g = '/equilibrium/0/', &
+            o = g//'grids_ggd.grid.space.objects_per_dimension.object.'
+        type(h5_reader_t) :: file
+        type(fortio_status_t) :: status
+        real(dp), allocatable :: x(:, :), list(:), values(:), psi(:), phi(:), q(:)
+        integer, allocatable :: nodes(:, :)
+        real(dp) :: flux, turn, corner(3, 8), volume, r, width, old
+        integer :: k, j, i, n, sense
+        do sense = -1, 1, 2
+            call write_wout('wout_circle.nc', b0*r0, 0.0_dp, sense)
+            call read_text("&bundle version = 1 device = 'tokamak' /"//new_line('a')// &
+                "&equilibrium file = 'wout_circle.nc' /"//new_line('a'), b, message)
+            call require('wout file: '//message, message == '')
+            call imas_write('surfaces.nc', b, message)
+            call require('write the surfaces: '//message, message == '')
+            if (message /= '') return
+            n = surfaces*angles*planes
+            call file%open('surfaces.nc', status)
+            ! Points are the first and cells the last of the four kinds of objects
+            call file%read(o//'geometry', list, status); x = reshape(list(:3*n), [3, n])
+            call file%read(o//'nodes', list, status); nodes = reshape(nint(list(3*8*n + 1:)), [8, n])
+            call file%read(g//'time_slice.profiles_1d.psi', psi, status)
+            call file%read(g//'time_slice.profiles_1d.phi', phi, status)
+            call file%read(g//'time_slice.profiles_1d.q', q, status)
+            call file%read(g//'time_slice.ggd.b_field_phi.values', values, status)
+            call require('read the surfaces: '//trim(status%message), status%ok())
+            if (.not. status%ok()) return
+            ! Polar sum over the cross section phi = 0 with the trapezoid rule in the radius
+            flux = 0
+            do j = 1, angles
+                do i = 1, surfaces
+                    k = i + surfaces*(j - 1)
+                    r = 1.8_dp*i/surfaces
+                    flux = flux + values(k)*r*merge(0.5_dp, 1.0_dp, i == surfaces)
+                end do
+            end do
+            flux = flux*(1.8_dp/surfaces)*2*pi/angles
+            call check('toroidal flux of the field [Wb]', flux, phi(11), 2.0e-3_dp*abs(phi(11)))
+            call file%read(g//'time_slice.ggd.b_field_z.values', values, status)
+            call file%close(status)
+            turn = 0; old = 0
+            do i = 1, surfaces
+                r = 2*pi*x(1, i)*values(i)
+                turn = turn + (old + r)/2*1.8_dp/surfaces; old = r
+            end do
+            call check('poloidal flux of the field [Wb]', turn, psi(11) - psi(1), 5.0e-3_dp*abs(psi(11) - psi(1)))
+            ! Current to larger phi lowers B_Z on the outside
+            call check('safety factor', q(5), -2*sign(1.0_dp, values(surfaces)*flux), 1.0e-14_dp)
+            volume = 0
+            do k = 1, (surfaces - 1)*angles*planes
+                do j = 1, 8
+                    corner(:, j) = x(:, nodes(j, k))
+                end do
+                width = modulo(corner(2, 5) - corner(2, 1), 2*pi)
+                call require('corners of a cell', all(abs(corner([1, 3], 5:8) - corner([1, 3], 1:4)) < 1.0e-12_dp))
+                if (failed) return
+                do j = 1, 4
+                    i = modulo(j, 4) + 1
+                    ! Of a polygon, the integral of R dR dZ by Green's theorem
+                    volume = volume + sense_of(corner)*width*(corner(1, j)**2 + corner(1, j)*corner(1, i) + &
+                        corner(1, i)**2)*(corner(3, i) - corner(3, j))/6
+                end do
+            end do
+            call check('volume of the cells [m^3]', volume, 2*pi**2*r0*1.8_dp**2*(1 - 1.0_dp/surfaces**2), &
+                0.004_dp*2*pi**2*r0*1.8_dp**2)
+        end do
+    end subroutine imas_surfaces
+
+    pure real(dp) function sense_of(corner) result(s)
+        real(dp), intent(in) :: corner(3, 8)
+        s = sign(1.0_dp, (corner(1, 2) - corner(1, 1))*(corner(3, 4) - corner(3, 1)) - &
+            (corner(3, 2) - corner(3, 1))*(corner(1, 4) - corner(1, 1)))
+    end function sense_of
+
     subroutine damaged()
         !! One change each of the good example. The message has to name the place
         integer :: io, bytes
@@ -711,16 +865,21 @@ contains
         end do
     end subroutine kinds_of_ions
 
-    subroutine write_wout(path, field, toroidal)
-        !! R = r0 + 1.8 rho cos(theta - toroidal phi), Z = 1.8 rho sin
+    subroutine write_wout(path, field, toroidal, turn)
+        !! R = r0 + 1.8 rho cos(theta - toroidal phi), Z = 1.8 rho sin, or -sin with turn = -1
         use netcdf
         character(*), intent(in) :: path
         real(dp), intent(in) :: field, toroidal
+        integer, intent(in), optional :: turn
         integer, parameter :: ns = 11
         real(dp) :: s(ns), r(2, ns), z(2, ns)
-        integer :: file, modes, radii, id(12), k, sign_id, bvco_id
+        integer :: file, modes, radii, id(12), k, sign_id, bvco_id, jacobian
         s = [((k - 1)/(ns - 1.0_dp), k=1, ns)]
         r(1, :) = r0; r(2, :) = 1.8_dp*sqrt(s); z(1, :) = 0; z(2, :) = r(2, :)
+        jacobian = -1
+        if (present(turn)) then
+            z(2, :) = turn*z(2, :); jacobian = -turn
+        end if
         call done(nf90_create(path, nf90_clobber, file))
         call done(nf90_def_dim(file, 'mn_mode', 2, modes)); call done(nf90_def_dim(file, 'radius', ns, radii))
         call done(nf90_def_var(file, 'ns', nf90_int, id(1))); call done(nf90_def_var(file, 'nfp', nf90_int, id(2)))
@@ -738,7 +897,7 @@ contains
         call done(nf90_def_var(file, 'signgs', nf90_int, sign_id))
         call done(nf90_def_var(file, 'bvco', nf90_double, [radii], bvco_id))
         call done(nf90_enddef(file))
-        call done(nf90_put_var(file, sign_id, -1)); call done(nf90_put_var(file, bvco_id, field + 0*s))
+        call done(nf90_put_var(file, sign_id, jacobian)); call done(nf90_put_var(file, bvco_id, field + 0*s))
         call done(nf90_put_var(file, id(1), ns)); call done(nf90_put_var(file, id(2), merge(5, 1, toroidal > 0)))
         call done(nf90_put_var(file, id(3), 2)); call done(nf90_put_var(file, id(4), 0))
         call done(nf90_put_var(file, id(5), [0.0_dp, 1.0_dp]))

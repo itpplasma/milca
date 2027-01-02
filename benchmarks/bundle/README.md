@@ -4,7 +4,7 @@ Results and their discussion: [docs/plasma-bundle.md](../../docs/plasma-bundle.m
 
 | File | Content |
 |---|---|
-| `exchange.py` | the import and export of `milca_bundle` against imas-python 2.3.1 (LGPL-3.0), OMAS 0.95.2 (MIT) and public files of CHEASE and JETTO, 1 minute |
+| `exchange.py` | the import and export of `milca_bundle` against imas-python 2.3.1 (LGPL-3.0), OMAS 0.95.2 (MIT) and public files of CHEASE, JETTO and VMEC, 1 minute |
 | `torax_results.py` | TORAX 2.0.0 (Apache-2.0) on the input of a run, as results for `milca_bundle compare`, 20 s |
 | `contour_volume.py` | volume inside of a contour of \(\psi\) without the charts of either code |
 | `jetto_results.py` | results of JETTO in an IMAS file in the same form |

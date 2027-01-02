@@ -10,7 +10,10 @@ module milca_bundle_imas
     use fortnum_cubic_spline, only: cubic_spline_t, cubic_spline_init, cubic_spline_eval
     use milca_bundle, only: bundle_t, ion_t, source_t, beam_t, launcher_t, antenna_t, wall_t, &
         bundle_note, integer_text, shared_grid
+    use milca_coils_3d, only: coil_set_from_polylines, coil_name_len
     use milca_gfile, only: gfile_t, gfile_convert
+    use milca_chart_file, only: chart_file_read
+    use milca_flux_chart, only: flux_equilibrium_t, flux_point_t, flux_field, flux_jacobian
     implicit none
     private
     public :: imas_read, imas_write
@@ -42,8 +45,8 @@ module milca_bundle_imas
         type(h5_writer_t) :: file
         type(fortio_status_t) :: status
         character(:), allocatable :: group
-        character(64) :: names(8) = '' !! dimensions of the group and their lengths
-        integer :: lengths(8) = 0, used = 0
+        character(90) :: names(32) = '' !! dimensions of the group and their lengths
+        integer :: lengths(32) = 0, used = 0
     end type output_t
 contains
     subroutine imas_read(path, time, given, self, message)
@@ -101,11 +104,16 @@ contains
         if (message == '' .and. file%exists('/ic_antennas/0/antenna')) then
             call read_antennas(file, time, self, message); some = .true.
         end if
-        if (message == '' .and. file%exists('/wall/0/description_2d')) then
+        if (message == '' .and. (file%exists('/wall/0/description_2d') .or. &
+            file%exists('/wall/0/description_ggd'))) then
             call read_wall(file, self, message); some = .true.
+            if (message == '') call read_meshes(file, self, message)
+        end if
+        if (message == '' .and. file%exists('/coils_non_axisymmetric/0/coil')) then
+            call read_coils(file, time, self, message); some = .true.
         end if
         if (message == '' .and. .not. some) message = 'none of equilibrium, core_profiles, '// &
-            'core_sources, nbi, ec_launchers, ic_antennas and wall is filled'
+            'core_sources, nbi, ec_launchers, ic_antennas, wall and coils_non_axisymmetric is filled'
         if (message /= '') message = path//': '//message
         call file%close(status)
     end subroutine imas_read
@@ -241,6 +249,11 @@ contains
         logical :: total
         call slice(file, g, time, t, self%time, message)
         if (message /= '') return
+        if (file%exists(g//'grids_ggd') .and. .not. file%exists(s//'profiles_2d.psi')) then
+            call bundle_note(self, 'the equilibrium on a three-dimensional grid is not read, because its '// &
+                'points do not say which surfaces they lie on. Import the wout file together with this one')
+            return
+        end if
         call vector(file, s//'boundary.outline.r', [t], edge)
         call vector(file, s//'boundary.outline.z', [t], height)
         call vector(file, s//'profiles_1d.psi', [t], psi)
@@ -669,6 +682,134 @@ contains
         end do
     end subroutine read_wall
 
+    subroutine read_meshes(file, self, message)
+        !! Triangles of the surfaces in description_ggd, with Cartesian or cylindrical corners
+        type(h5_reader_t), intent(inout) :: file
+        type(bundle_t), intent(inout) :: self
+        character(:), allocatable, intent(out) :: message
+        character(*), parameter :: g = '/wall/0/description_ggd.grid_ggd.', o = g//'space.objects_per_dimension.object'
+        type(fortio_status_t) :: status
+        type(wall_t) :: new
+        integer(int64), allocatable :: dims(:), corner(:)
+        real(dp), allocatable :: geometry(:), nodes(:), shapes(:)
+        real(dp) :: x(3)
+        integer :: k, i, j, c, node, points, faces, kinds(3)
+        message = ''
+        if (.not. (file%exists(o//'.geometry') .and. file%exists(o//'.nodes'))) return
+        call file%shape(o//'.geometry', dims, status)
+        call file%read(o//'.geometry', geometry, status)
+        call file%shape(o//'.nodes', corner, status)
+        call file%read(o//'.nodes', nodes, status)
+        ! description, time, space, dimension of the objects, object, number
+        if (.not. status%ok() .or. size(dims) /= 6 .or. size(corner) /= 6) then
+            message = 'wall: the grid of description_ggd cannot be read'
+            return
+        end if
+        if (file%exists(o//':shape')) call file%read(o//':shape', shapes, status)
+        do k = 1, int(dims(1))
+            points = int(dims(5)); faces = int(dims(5))
+            if (allocated(shapes)) then
+                points = nint(shapes(int((k - 1)*product(dims(2:4))) + 1))
+                faces = nint(shapes(int((k - 1)*product(dims(2:4))) + 3))
+            end if
+            new = wall_t(format='stl')
+            new%name = words(file, g//'identifier.name', [k, 1])
+            if (new%name == '') new%name = 'mesh_'//integer_text(k)
+            kinds = [(nint(scalar(file, g//'space.coordinates_type.index', [k, 1, 1, c], real(c, dp))), c=1, 3)]
+            if (dims(4) < 3 .or. dims(6) < 3 .or. faces == 0) then
+                call bundle_note(self, 'wall '//trim(new%name)//' has no faces and is left out')
+                cycle
+            else if (.not. (all(kinds == [1, 2, 3]) .or. all(kinds == [4, 5, 3]))) then
+                message = 'wall '//trim(new%name)//': coordinates are neither x, y, z nor R, phi, Z'
+                return
+            end if
+            allocate (new%mesh(3, 3, faces))
+            do i = 1, faces
+                associate (at => (((k - 1)*dims(2)*dims(3) + 0)*dims(4) + 2)*corner(5) + i - 1)
+                    if (corner(6) > 3) then
+                        if (nodes(at*corner(6) + 4) > 0) then
+                            message = 'wall '//trim(new%name)//' has faces that are no triangles'
+                            return
+                        end if
+                    end if
+                    do j = 1, 3
+                        node = nint(nodes(at*corner(6) + j))
+                        if (node < 1 .or. node > points) then
+                            message = 'wall '//trim(new%name)//': a triangle names a point that does not exist'
+                            return
+                        end if
+                        associate (from => ((k - 1)*dims(2)*dims(3)*dims(4)*dims(5) + node - 1)*dims(6))
+                            x = geometry(from + 1:from + 3)
+                        end associate
+                        if (kinds(1) == 4) x(:2) = x(1)*[cos(x(2)), sin(x(2))]
+                        new%mesh(:, j, i) = x
+                    end do
+                end associate
+            end do
+            new%triangles = faces
+            do c = 1, 3
+                new%box(c, :) = [minval(new%mesh(c, :, :)), maxval(new%mesh(c, :, :))]
+            end do
+            self%walls = [self%walls, new]
+        end do
+    end subroutine read_meshes
+
+    subroutine read_coils(file, time, self, message)
+        !! Filaments of straight lines. Each conductor is a coil with the current times the turns
+        type(h5_reader_t), intent(inout) :: file
+        real(dp), intent(in), optional :: time
+        type(bundle_t), intent(inout) :: self
+        character(:), allocatable, intent(out) :: message
+        character(*), parameter :: g = '/coils_non_axisymmetric/0/', c = g//'coil.', e = c//'conductor.elements.'
+        real(dp), allocatable :: kinds(:), r(:), phi(:), z(:), points(:, :), current(:)
+        character(coil_name_len), allocatable :: names(:)
+        character(coil_name_len) :: name
+        integer, allocatable :: numbers_(:)
+        real(dp) :: unused
+        integer :: t, k, j, n, status
+        call slice(file, g, time, t, unused, message)
+        if (message /= '') return
+        allocate (points(3, 0), current(0), numbers_(0), names(0))
+        do k = 1, extent(file, e//'start_points.r', 1)
+            do j = 1, extent(file, e//'start_points.r', 2)
+                call vector(file, e//'types', [k, j], kinds)
+                call vector(file, e//'start_points.r', [k, j], r)
+                call vector(file, e//'start_points.phi', [k, j], phi)
+                call vector(file, e//'start_points.z', [k, j], z)
+                if (.not. (allocated(r) .and. allocated(phi) .and. allocated(z))) cycle
+                n = size(r)
+                if (allocated(kinds)) then
+                    if (any(nint(kinds(:min(n, size(kinds)))) /= 1)) then
+                        message = 'coil '//integer_text(k)//' of coils_non_axisymmetric has elements that are no '// &
+                            'straight lines'
+                        return
+                    end if
+                end if
+                if (size(phi) /= n .or. size(z) /= n .or. n < 3) then
+                    message = 'coil '//integer_text(k)//' of coils_non_axisymmetric has no closed line of points'
+                    return
+                end if
+                points = reshape([points, transpose(reshape([r*cos(phi), r*sin(phi), z], [n, 3]))], &
+                    [3, size(points, 2) + n])
+                numbers_ = [numbers_, n]
+                name = words(file, c//'name', [k])
+                if (name == '') name = 'coil_'//integer_text(k)
+                names = [names, name]
+                current = [current, scalar(file, c//'current.data', [k, t], 0.0_dp)*scalar(file, c//'turns', [k], 1.0_dp)]
+            end do
+        end do
+        if (size(numbers_) == 0) then
+            call bundle_note(self, 'coils_non_axisymmetric holds no lines and is left out')
+            return
+        end if
+        call coil_set_from_polylines(self%coil_set, numbers_, points, names, status)
+        if (status /= 0) then
+            message = 'the lines of coils_non_axisymmetric are no coils'
+            return
+        end if
+        self%ampere_turns = current
+    end subroutine read_coils
+
     ! ------------------------------------------------------------------ writing
 
     subroutine imas_write(path, self, message)
@@ -677,7 +818,6 @@ contains
         type(bundle_t), intent(inout) :: self
         character(:), allocatable, intent(out) :: message
         type(output_t) :: out
-        integer :: k, mesh
         message = ''
         call out%file%create(path, out%status)
         if (.not. out%status%ok()) then
@@ -687,25 +827,21 @@ contains
         call out%file%attribute('/', 'Conventions', 'IMAS', out%status)
         call out%file%attribute('/', 'data_dictionary_version', dictionary, out%status)
         if (allocated(self%gfile)) call write_equilibrium(out, self)
+        if (allocated(self%wout)) then
+            call write_surfaces(out, self, message)
+            if (self%rho_boundary < 1) call bundle_note(self, 'the radii of the exported surfaces end with 1 '// &
+                'at the boundary of the wout file, those of the profiles at the edge of the plasma')
+        end if
         if (allocated(self%rho)) call write_profiles(out, self)
         if (size(self%sources) > 0) call write_sources(out, self)
         if (size(self%beams) > 0) call write_beams(out, self)
         if (size(self%launchers) > 0) call write_launchers(out, self)
         if (size(self%antennas) > 0) call write_antennas(out, self)
-        mesh = 0
-        do k = 1, size(self%walls)
-            if (.not. allocated(self%walls(k)%outline)) mesh = mesh + 1
-        end do
-        if (size(self%walls) > mesh) call write_wall(out, self)
+        if (size(self%walls) > 0) call write_wall(out, self)
+        if (allocated(self%ampere_turns)) call write_coils(out, self)
         if (out%status%ok()) call out%file%close(out%status)
-        if (.not. out%status%ok()) then
-            message = path//': '//trim(out%status%message)
-            return
-        end if
-        if (mesh > 0) call bundle_note(self, 'the meshes of walls are not part of the IMAS file')
-        if (self%coils /= '') call bundle_note(self, 'the coils are not part of the IMAS file')
-        if (self%format == 'wout') call bundle_note(self, 'the equilibrium of the wout file is not '// &
-            'part of the IMAS file, whose equilibrium is axisymmetric')
+        if (message /= '') return
+        if (.not. out%status%ok()) message = path//': '//trim(out%status%message)
     end subroutine imas_write
 
     subroutine begin(out, name, self)
@@ -767,17 +903,25 @@ contains
         end do
     end function lengths
 
-    subroutine numbers(out, name, unit, values, dims, there)
-        !! there: for which leading indices values are given. The rest becomes missing.
+    subroutine numbers(out, name, unit, values, dims, there, used)
+        !! there: for which leading indices values are given, used: how many of them along the last
+        !! dimension. The rest becomes missing.
         type(output_t), intent(inout) :: out
         character(*), intent(in) :: name, unit
         real(dp), intent(in) :: values(:)
         character(*), intent(in) :: dims(:)
         logical, intent(in), optional :: there(:)
+        integer, intent(in), optional :: used(:)
         real(dp), allocatable :: filled(:)
         integer, allocatable :: length(:)
         integer :: k, n
         filled = values
+        if (present(used)) then
+            n = size(values)/size(used)
+            do k = 1, size(used)
+                filled((k - 1)*n + used(k) + 1:k*n) = fill
+            end do
+        end if
         if (present(there)) then
             if (.not. any(there)) return
             n = size(values)/size(there)
@@ -790,16 +934,18 @@ contains
         call out%file%attribute(out%group//name, '_FillValue', [fill], out%status)
         if (unit /= '') call out%file%attribute(out%group//name, 'units', unit, out%status)
         call scales(out, name, dims)
+        if (present(used)) then
+            if (any(used < n)) call sparse(out, name, used, dims(:size(dims) - 1))
+        end if
         if (.not. present(there)) return
         if (all(there)) return
-        call out%file%attribute(out%group//name, 'sparse', 'Sparse data, missing data is filled '// &
-            'with _FillValue', out%status)
-        if (size(there) == size(values)) return
+        if (size(there) == size(values)) then
+            call out%file%attribute(out%group//name, 'sparse', 'Sparse data, missing data is filled '// &
+                'with _FillValue', out%status)
+            return
+        end if
         length = merge(n, 0, there)
-        call out%file%write(out%group//name//':shape', length, out%status, &
-            dims=[lengths(out, dims(:size(dims) - 1)), 1_int64])
-        call out%file%attach_scales(out%group//name//':shape', [(string(out%group//trim(dims(k))), &
-            k=1, size(dims) - 1), string(out%group//'1D')], out%status)
+        call sparse(out, name, length, dims(:size(dims) - 1))
     contains
         function shape_of(total) result(n)
             integer, intent(in) :: total
@@ -809,6 +955,19 @@ contains
         end function shape_of
     end subroutine numbers
 
+    subroutine sparse(out, name, used, dims)
+        !! Number of values, or of structures, for each index of the dimensions before the last one
+        type(output_t), intent(inout) :: out
+        character(*), intent(in) :: name, dims(:)
+        integer, intent(in) :: used(:)
+        integer :: k
+        call out%file%attribute(out%group//name, 'sparse', 'Sparse data, data shapes are stored in '// &
+            name//':shape', out%status)
+        call out%file%write(out%group//name//':shape', used, out%status, dims=[lengths(out, dims), 1_int64])
+        call out%file%attach_scales(out%group//name//':shape', [(string(out%group//trim(dims(k))), &
+            k=1, size(dims)), string(out%group//'1D')], out%status)
+    end subroutine sparse
+
     pure subroutine lay(y, values, there)
         real(dp), allocatable, intent(in) :: y(:)
         real(dp), intent(inout) :: values(:)
@@ -817,15 +976,19 @@ contains
         if (there) values = y
     end subroutine lay
 
-    subroutine integers(out, name, unit, values, dims)
+    subroutine integers(out, name, unit, values, dims, used)
         type(output_t), intent(inout) :: out
         character(*), intent(in) :: name, unit
         integer, intent(in) :: values(:)
         character(*), intent(in) :: dims(:)
+        integer, intent(in), optional :: used(:)
         call out%file%write(out%group//name, values, out%status, dims=lengths(out, dims))
         call out%file%attribute(out%group//name, '_FillValue', [fill_integer], out%status)
         if (unit /= '') call out%file%attribute(out%group//name, 'units', unit, out%status)
         call scales(out, name, dims)
+        if (present(used)) then
+            if (any(used < size(values)/size(used))) call sparse(out, name, used, dims(:size(dims) - 1))
+        end if
     end subroutine integers
 
     subroutine texts(out, name, values, dims)
@@ -1100,46 +1263,277 @@ contains
     end subroutine write_antennas
 
     subroutine write_wall(out, self)
-        !! Limiters are static. All of them in one array of the largest length
         type(output_t), intent(inout) :: out
         type(bundle_t), intent(in) :: self
+        integer, allocatable :: flat(:), solid(:)
+        integer :: k
+        flat = pack([(k, k=1, size(self%walls))], [(allocated(self%walls(k)%outline), k=1, size(self%walls))])
+        solid = pack([(k, k=1, size(self%walls))], [(allocated(self%walls(k)%mesh), k=1, size(self%walls))])
+        call begin(out, 'wall', self)
+        call dimension(out, '1D', 1)
+        if (size(flat) > 0) call write_limiters(out, self%walls(flat))
+        if (size(solid) > 0) call write_meshes(out, self%walls(solid), self%time)
+    end subroutine write_wall
+
+    subroutine write_limiters(out, walls)
+        !! Limiters are static. All of them in one array of the largest length
+        type(output_t), intent(inout) :: out
+        type(wall_t), intent(in) :: walls(:)
         character(*), parameter :: d = 'description_2d', u = d//'.limiter.unit'
         character(50) :: dims(3)
         real(dp), allocatable :: r(:, :), z(:, :)
         character(32), allocatable :: names(:)
-        integer, allocatable :: n(:), used(:)
+        integer, allocatable :: n(:)
         integer :: k
-        used = pack([(k, k=1, size(self%walls))], [(allocated(self%walls(k)%outline), &
-            k=1, size(self%walls))])
-        n = [(size(self%walls(used(k))%outline, 2), k=1, size(used))]
-        allocate (r(maxval(n), size(used)), z(maxval(n), size(used)), source=fill)
-        names = self%walls(used)%name
-        do k = 1, size(used)
-            r(:n(k), k) = self%walls(used(k))%outline(1, :)
-            z(:n(k), k) = self%walls(used(k))%outline(2, :)
+        n = [(size(walls(k)%outline, 2), k=1, size(walls))]
+        allocate (r(maxval(n), size(n)), z(maxval(n), size(n)), source=fill)
+        names = walls%name
+        do k = 1, size(n)
+            r(:n(k), k) = walls(k)%outline(1, :)
+            z(:n(k), k) = walls(k)%outline(2, :)
         end do
-        call begin(out, 'wall', self)
-        call dimension(out, d//':i', 1); call dimension(out, u//':i', size(used))
-        call dimension(out, u//'.outline.r:i', maxval(n)); call dimension(out, '1D', 1)
+        call dimension(out, d//':i', 1); call dimension(out, u//':i', size(n))
+        call dimension(out, u//'.outline.r:i', maxval(n))
         dims = [character(50) :: d//':i', u//':i', u//'.outline.r:i']
         call structure(out, d); call structure(out, u)
         call integers(out, d//'.limiter.type.index', '', [0], dims(:1))
         call texts(out, u//'.name', names, dims(:2))
-        call line('r', r); call line('z', z)
+        call numbers(out, u//'.outline.r', 'm', reshape(r, [size(r)]), dims, used=n)
+        call numbers(out, u//'.outline.z', 'm', reshape(z, [size(z)]), dims, used=n)
+    end subroutine write_limiters
+
+    subroutine write_meshes(out, walls, time)
+        !! Each mesh is a grid of its own with points (dimension 1 of the dictionary) and triangles
+        !! (dimension 3). A point belongs to one triangle, as in the STL format, which does not say
+        !! which triangles are neighbours
+        type(output_t), intent(inout) :: out
+        type(wall_t), intent(in) :: walls(:)
+        real(dp), intent(in) :: time
+        character(*), parameter :: d = 'description_ggd', g = d//'.grid_ggd', s = g//'.space', &
+            p = s//'.objects_per_dimension', o = p//'.object'
+        character(90) :: dims(6)
+        real(dp), allocatable :: corners(:, :, :, :)
+        integer, allocatable :: nodes(:, :, :, :), objects(:, :), coordinates(:, :), three(:, :, :)
+        character(32), allocatable :: names(:)
+        integer :: k, j, i, n, most
+        n = size(walls); most = 3*maxval(walls%triangles)
+        names = walls%name
+        allocate (corners(3, most, 3, n), source=fill)
+        allocate (nodes(3, most, 3, n), source=fill_integer)
+        allocate (objects(3, n), three(most, 3, n), source=0)
+        coordinates = spread([1, 2, 3], 2, n)
+        do k = 1, n
+            associate (m => walls(k)%triangles)
+                objects([1, 3], k) = [3*m, m]
+                corners(:, :3*m, 1, k) = reshape(walls(k)%mesh, [3, 3*m])
+                nodes(:, :m, 3, k) = reshape([(i, i=1, 3*m)], [3, m])
+                three(:3*m, 1, k) = 3
+            end associate
+        end do
+        dims = [character(90) :: d//':i', 'time', s//':i', p//':i', o//':i', s//'.coordinates_type:i']
+        call dimension(out, d//':i', n); call dimension(out, s//':i', 1); call dimension(out, p//':i', 3)
+        call dimension(out, o//':i', most); call dimension(out, o//'.geometry:i', 3)
+        call dimension(out, o//'.nodes:i', 3); call dimension(out, s//'.coordinates_type:i', 3)
+        call dimension(out, g//'.grid_subset:i', 1)
+        call structure(out, d); call structure(out, g); call structure(out, s)
+        call structure(out, s//'.coordinates_type'); call structure(out, p); call structure(out, o)
+        call structure(out, g//'.grid_subset')
+        call sparse(out, o, [objects], dims(:4))
+        call numbers(out, g//'.time', 's', spread(time, 1, n), dims(:2))
+        call texts(out, g//'.identifier.name', names, dims(:2))
+        call integers(out, g//'.identifier.index', '', spread(0, 1, n), dims(:2))
+        call integers(out, s//'.geometry_type.index', '', spread(0, 1, n), dims(:3))
+        call integers(out, s//'.coordinates_type.index', '', [coordinates], dims([1, 2, 3, 6]))
+        dims(6) = o//'.geometry:i'
+        call numbers(out, o//'.geometry', 'mixed', [corners], dims, used=[three])
+        three = 0
+        do j = 1, n
+            three(:walls(j)%triangles, 3, j) = 3
+        end do
+        dims(6) = o//'.nodes:i'
+        call integers(out, o//'.nodes', '', [nodes], dims, used=[three])
+        dims(3) = g//'.grid_subset:i'
+        ! All faces, number 5 of the identifiers of subsets
+        call texts(out, g//'.grid_subset.identifier.name', spread('faces', 1, n), dims(:3))
+        call integers(out, g//'.grid_subset.identifier.index', '', spread(5, 1, n), dims(:3))
+        call integers(out, g//'.grid_subset.dimension', '', spread(3, 1, n), dims(:3))
+    end subroutine write_meshes
+
+    subroutine write_coils(out, self)
+        !! Every closed line is a coil of one turn with one conductor of straight lines
+        type(output_t), intent(inout) :: out
+        type(bundle_t), intent(in) :: self
+        character(*), parameter :: e = 'coil.conductor.elements.'
+        character(40) :: dims(3), t(2)
+        real(dp), allocatable :: from(:, :, :), to(:, :, :)
+        integer, allocatable :: kinds(:, :), n(:)
+        character(32), allocatable :: names(:)
+        integer :: k, j, c
+        associate (s => self%coil_set)
+            n = s%first(2:s%ncoil + 1) - s%first(:s%ncoil)
+            c = s%ncoil
+            allocate (from(maxval(n), c, 3), to(maxval(n), c, 3), source=fill)
+            allocate (kinds(maxval(n), c), source=fill_integer)
+            do k = 1, c
+                kinds(:n(k), k) = 1
+                do j = 1, n(k)
+                    from(j, k, :) = cylindrical(s%a(:, s%first(k) + j - 1))
+                end do
+                to(:n(k), k, :) = cshift(from(:n(k), k, :), 1, 1)
+            end do
+            names = s%name
+            do k = 1, c
+                if (names(k) == '') names(k) = 'coil_'//integer_text(k)
+            end do
+        end associate
+        call begin(out, 'coils_non_axisymmetric', self)
+        call dimension(out, 'coil:i', c); call dimension(out, 'coil.conductor:i', 1)
+        call dimension(out, e//'types:i', maxval(n)); call dimension(out, '1D', 1)
+        dims = [character(40) :: 'coil:i', 'coil.conductor:i', e//'types:i']
+        t = [character(40) :: 'coil:i', 'time']
+        call structure(out, 'coil'); call structure(out, 'coil.conductor')
+        call texts(out, 'coil.name', names, t(:1))
+        call numbers(out, 'coil.turns', '1', spread(1.0_dp, 1, c), t(:1))
+        call numbers(out, 'coil.current.data', 'A', self%ampere_turns, t)
+        call integers(out, e//'types', '', [kinds], dims, used=n)
+        call points('start_points.', from); call points('end_points.', to)
     contains
-        subroutine line(name, values)
+        pure function cylindrical(x) result(y)
+            real(dp), intent(in) :: x(3)
+            real(dp) :: y(3)
+            y = [hypot(x(1), x(2)), atan2(x(2), x(1)), x(3)]
+        end function cylindrical
+
+        subroutine points(name, x)
             character(*), intent(in) :: name
-            real(dp), intent(in) :: values(:, :)
-            character(:), allocatable :: full
-            full = u//'.outline.'//name
-            call numbers(out, full, 'm', reshape(values, [size(values)]), dims)
-            if (all(n == maxval(n))) return
-            call out%file%attribute(out%group//full, 'sparse', 'Sparse data, missing data is '// &
-                'filled with _FillValue', out%status)
-            call out%file%write(out%group//full//':shape', n, out%status, &
-                dims=[1_int64, int(size(used), int64), 1_int64])
-            call out%file%attach_scales(out%group//full//':shape', [string(out%group//trim(dims(1))), &
-                string(out%group//trim(dims(2))), string(out%group//'1D')], out%status)
-        end subroutine line
-    end subroutine write_wall
+            real(dp), intent(in) :: x(:, :, :)
+            call numbers(out, e//name//'r', 'm', [x(:, :, 1)], dims, used=n)
+            call numbers(out, e//name//'phi', 'rad', [x(:, :, 2)], dims, used=n)
+            call numbers(out, e//name//'z', 'm', [x(:, :, 3)], dims, used=n)
+        end subroutine points
+    end subroutine write_coils
+
+    subroutine write_surfaces(out, self, message)
+        !! Equilibrium of a wout file: position and field at the points of nested surfaces around the
+        !! whole torus, hexahedra between them, and the profiles. The dictionary has no place for
+        !! Fourier coefficients
+        type(output_t), intent(inout) :: out
+        type(bundle_t), intent(in) :: self
+        character(:), allocatable, intent(out) :: message
+        character(*), parameter :: g = 'grids_ggd.grid', s = g//'.space', p = s//'.objects_per_dimension', &
+            o = p//'.object', a = 'time_slice.ggd.', f = 'time_slice.profiles_1d.'
+        integer, parameter :: surfaces = 24, angles = 48, steps = 24 !! in each period
+        real(dp), parameter :: pi = acos(-1.0_dp)
+        class(flux_equilibrium_t), allocatable :: eq
+        type(flux_point_t) :: point
+        character(90) :: dims(6), line(2), d(4)
+        real(dp), allocatable :: corners(:, :, :), field(:, :), psi(:), q(:), pressure(:), rho(:)
+        integer, allocatable :: nodes(:, :, :), used(:, :)
+        character(1024) :: reason
+        real(dp) :: unit, b(3), theta, phi, sense, major
+        integer :: nfp, status, i, j, k, n, points, cells, at, planes
+        logical :: axisymmetric
+        message = ''
+        if (self%equilibrium(1:1) == '/') then
+            call chart_file_read(trim(self%equilibrium), eq, nfp, unit, axisymmetric, status, reason)
+        else
+            call chart_file_read(trim(self%path)//trim(self%equilibrium), eq, nfp, unit, axisymmetric, status, reason)
+        end if
+        if (status /= 0) then
+            message = '&equilibrium: '//trim(reason)
+            return
+        end if
+        planes = nfp*steps
+        points = surfaces*angles*planes; cells = (surfaces - 1)*angles*planes
+        allocate (corners(3, points, 4), source=fill)
+        allocate (nodes(8, points, 4), source=fill_integer)
+        allocate (used(points, 4), source=0)
+        allocate (field(points, 3))
+        do k = 1, planes
+            phi = 2*pi*(k - 1)/planes
+            do j = 1, angles
+                theta = 2*pi*(j - 1)/angles
+                do i = 1, surfaces
+                    call eq%evaluate(real(i, dp)/surfaces, theta, phi, point)
+                    at = number_of(i, j, k)
+                    b = unit*flux_field(point)
+                    corners(:, at, 1) = [hypot(point%x(1), point%x(2)), phi, point%x(3)]
+                    field(at, :) = [b(1)*cos(phi) + b(2)*sin(phi), b(2)*cos(phi) - b(1)*sin(phi), b(3)]
+                    if (i == surfaces) cycle
+                    nodes(:, number_of(i, j, k), 4) = [number_of(i, j, k), number_of(i + 1, j, k), &
+                        number_of(i + 1, j + 1, k), number_of(i, j + 1, k), number_of(i, j, k + 1), &
+                        number_of(i + 1, j, k + 1), number_of(i + 1, j + 1, k + 1), number_of(i, j + 1, k + 1)]
+                end do
+            end do
+        end do
+        nodes(:, :cells, 4) = reshape(pack(nodes(:, :, 4), nodes(:, :, 4) /= fill_integer), [8, cells])
+        nodes(:, cells + 1:, 4) = fill_integer
+        call begin(out, 'equilibrium', self)
+        call structure(out, 'grids_ggd'); call structure(out, g); call structure(out, s)
+        call structure(out, s//'.coordinates_type'); call structure(out, p); call structure(out, o)
+        call structure(out, g//'.grid_subset')
+        call dimension(out, '1D', 1); call dimension(out, g//':i', 1); call dimension(out, s//':i', 1)
+        call dimension(out, p//':i', 4); call dimension(out, o//':i', points)
+        call dimension(out, o//'.geometry:i', 3); call dimension(out, o//'.nodes:i', 8)
+        call dimension(out, s//'.coordinates_type:i', 3); call dimension(out, g//'.grid_subset:i', 1)
+        dims = [character(90) :: 'time', g//':i', s//':i', p//':i', o//':i', s//'.coordinates_type:i']
+        call sparse(out, o, [points, 0, 0, cells], dims(:4))
+        call numbers(out, 'grids_ggd.time', 's', [self%time], dims(:1))
+        call integers(out, g//'.identifier.index', '', [0], dims(:2))
+        call texts(out, g//'.identifier.name', ['flux surfaces'], dims(:2))
+        call texts(out, g//'.identifier.description', ['surfaces run first, at equal steps of rho_tor_norm '// &
+            'from 1/24 to 1, then the poloidal and the toroidal angle'], dims(:2))
+        call integers(out, s//'.geometry_type.index', '', [0], dims(:3))
+        call integers(out, s//'.coordinates_type.index', '', [4, 5, 3], dims([1, 2, 3, 6]))
+        used(:, 1) = 3; dims(6) = o//'.geometry:i'
+        call numbers(out, o//'.geometry', 'mixed', [corners], dims, used=[used])
+        used(:, 1) = 0; used(:cells, 4) = 8; dims(6) = o//'.nodes:i'
+        call integers(out, o//'.nodes', '', [nodes], dims, used=[used])
+        dims(3) = g//'.grid_subset:i'
+        call texts(out, g//'.grid_subset.identifier.name', ['nodes'], dims(:3))
+        call integers(out, g//'.grid_subset.identifier.index', '', [1], dims(:3))
+        call integers(out, g//'.grid_subset.dimension', '', [1], dims(:3))
+        call structure(out, 'time_slice'); call structure(out, 'time_slice.ggd')
+        call numbers(out, 'time_slice.time', 's', [self%time], dims(:1))
+        call component('b_field_r', field(:, 1)); call component('b_field_phi', field(:, 2))
+        call component('b_field_z', field(:, 3))
+        ! q is positive if current and field have the same direction and psi falls with the distance
+        ! from the axis of a positive current. The angle of VMEC turns as the sign of its Jacobian says
+        call eq%evaluate(0.5_dp, 0.0_dp, 0.0_dp, point)
+        sense = sign(1.0_dp, flux_jacobian(point))
+        n = self%wout%ns
+        rho = [(sqrt((k - 1.0_dp)/(n - 1)), k=1, n)]
+        q = sense/self%wout%iotaf; pressure = self%wout%presf
+        allocate (psi(n)); psi(1) = 0
+        do k = 2, n
+            psi(k) = psi(k - 1) - sense*self%wout%phiedge*(self%wout%iotaf(k) + self%wout%iotaf(k - 1))/(2*(n - 1))
+        end do
+        call dimension(out, f//'psi:i', n)
+        line = [character(90) :: 'time', f//'psi:i']
+        call numbers(out, f//'psi', 'Wb', psi, line)
+        call numbers(out, f//'phi', 'Wb', self%wout%phiedge*rho**2, line)
+        call numbers(out, f//'rho_tor_norm', '1', rho, line)
+        call numbers(out, f//'q', '1', q, line)
+        call numbers(out, f//'pressure', 'Pa', pressure, line)
+        major = sum(corners(1, number_of(surfaces, 1, 1):points:surfaces, 1))/(angles*planes)
+        call numbers(out, 'vacuum_toroidal_field.r0', 'm', [major], [character(1) ::])
+        call numbers(out, 'vacuum_toroidal_field.b0', 'T', [self%wout_f/major], line(:1))
+    contains
+        pure integer function number_of(i, j, k) result(at)
+            integer, intent(in) :: i, j, k
+            at = i + surfaces*(modulo(j - 1, angles) + angles*modulo(k - 1, planes))
+        end function number_of
+
+        subroutine component(name, values)
+            character(*), intent(in) :: name
+            real(dp), intent(in) :: values(:)
+            call structure(out, a//name)
+            call out%file%attribute(out%group//a//name, 'units', 'T', out%status)
+            call dimension(out, a//name//':i', 1); call dimension(out, a//name//'.values:i', size(values))
+            d = [character(90) :: 'time', g//':i', a//name//':i', a//name//'.values:i']
+            call integers(out, a//name//'.grid_index', '', [0], d(:3))
+            call integers(out, a//name//'.grid_subset_index', '', [1], d(:3))
+            call numbers(out, a//name//'.values', 'T', values, d)
+        end subroutine component
+    end subroutine write_surfaces
 end module milca_bundle_imas

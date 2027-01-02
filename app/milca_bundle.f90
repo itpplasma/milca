@@ -91,8 +91,14 @@ contains
 
     subroutine freeze_input(directory)
         character(*), intent(in) :: directory
+        logical, allocatable :: from_file(:)
+        logical :: coils_from_file
         integer :: k
         call make_directory(directory)
+        ! Files that are written here are not copied
+        from_file = bundle%walls%file /= ''; coils_from_file = bundle%coils /= ''
+        call bundle_keep_parts(bundle, directory, message)
+        call stop_on(message)
         if (bundle%equilibrium == '' .and. allocated(bundle%gfile)) then
             bundle%equilibrium = 'equilibrium.eqdsk'
             call gfile_write(directory//'/equilibrium.eqdsk', bundle%gfile, message)
@@ -100,9 +106,9 @@ contains
         else if (bundle%equilibrium /= '') then
             call keep(bundle%equilibrium, directory)
         end if
-        if (bundle%coils /= '') call keep(bundle%coils, directory)
+        if (coils_from_file) call keep(bundle%coils, directory)
         do k = 1, size(bundle%walls)
-            if (bundle%walls(k)%file /= '') call keep(bundle%walls(k)%file, directory)
+            if (from_file(k)) call keep(bundle%walls(k)%file, directory)
         end do
         call bundle_write(directory//'/bundle.nml', bundle, message)
         call stop_on(message)
@@ -287,6 +293,8 @@ contains
             call gfile_write(target//'/equilibrium.eqdsk', bundle%gfile, message)
             call stop_on(message)
         end if
+        call bundle_keep_parts(bundle, target, message)
+        call stop_on(message)
         call bundle_write(target//'/bundle.nml', bundle, message)
         call stop_on(message)
         if (bundle%cocos /= 0) call bundle_note(bundle, 'cocos = '//integer_text(bundle%cocos)// &
