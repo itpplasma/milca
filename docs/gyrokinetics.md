@@ -986,19 +986,22 @@ time step on the CPU ([gk_tube_gradient.f90](../src/continuum/gk_tube_gradient.f
 | tangent against central differences, adjoint against the pairing, right-hand side and time step (CTest `gk_tube_gradient`) | 3e-10, 8e-15 |
 | complex frequency of the ion mode against the [line](#field-line-integral), `k_y rho` = 0.2, 0.3, 0.4, 0.5 (CTest `gk_tube_growth`) | 0.4, 0.2, 0.2, 0.3 % with 32 x 24 velocities, 0.6, 0.3, 0.5, 0.8 % with 32 x 16 |
 | its derivatives in both gradients at `k_y rho = 0.3`, from the left and right eigenvectors of the time step, against the adjoint of the line | 1.6 %, and the tube changes by 3.3 % from 32 x 16 to 32 x 24 velocities |
-| zonal residual against the orbit average in quadratures, `k_x rho` = 0.05, 0.2 (CTest `gk_tube_residual`) | 0.6, 0.3 % in the limit of the velocity grid |
+| zonal residual against the orbit average in quadratures, `k_x rho` = 0.05, 0.2 (CTest `gk_tube_residual`) | -0.2 +- 1.9 %, 0.0 +- 1.1 % in the limit of the velocity grid |
 
-The residual converges only with the distance of the velocity nodes, `n_v^(-1/2)`, since `h` jumps at the boundary between trapped and passing particles:
+`h` jumps at the boundary between trapped and passing particles. The error of the velocity grid therefore falls only between `n_v^(-1/2)`, the distance of the nodes, and
+`n_v^(-1)`. The two limits below assume either power for 32 and 64 velocities and enclose the orbit average. Runs without filter to `t = 800`, 12 perpendicular velocities:
 
 | `n_v` | `k_x rho = 0.05` | `k_x rho = 0.2` |
 |---|---|---|
-| 24 | 0.1196 | 0.1236 |
-| 32 | 0.1184 | 0.1231 |
-| 48 | 0.1169 | 0.1216 |
-| limit from 24 and 48 | 0.1105 | 0.1167 |
+| 16 | 0.1236 | 0.1253 |
+| 24 | 0.1198 | 0.1232 |
+| 32 | 0.1178 | 0.1214 |
+| 48 | 0.1157 | 0.1200 |
+| 64 | 0.1148 | 0.1196 |
+| limits | 0.1075, 0.1117 | 0.1152, 0.1177 |
 | orbit average | 0.1098 | 0.1164 |
 
-Turbulence runs with 8 parallel velocities therefore carry a zonal residual that is too high without the filter and damped by it.
+With 16 parallel velocities and no filter the residual is 13 % too high at `k_x rho = 0.05`.
 
 Cyclone case to `t = 1000`, 192 x 64 x 24 points, 8 parallel and 4 perpendicular velocities, one Tesla T4, single precision, setup, transfers and
 diagnostics included:

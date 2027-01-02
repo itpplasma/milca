@@ -7,11 +7,12 @@
 !! Hermite and Laguerre functions and of the transforms along z in the flux tube.
 !! The limit k_x -> 0 at small inverse aspect ratio is 1/(1 + q^2 Theta/eps^2),
 !! Theta = 1.6 eps^(3/2) + eps^2/2 + 0.36 eps^(5/2)
-!! [Xiao and Catto, Phys. Plasmas 13, 102311 (2006), doi:10.1063/1.2536161 for the form of Theta].
+!! [Xiao and Catto, Phys. Plasmas 13, 102311 (2006), doi:10.1063/1.2358497 for the form of Theta].
 !! h jumps at the boundary between trapped and passing particles. N smooth functions of v_par resolve a
-!! width of N^(-1/2), the distance of their nodes, and the residual of the flux tube converges with its
-!! first power. The test takes the limit of N from two runs without the filter, whose states all keep
-!! their free energy, so that the average over time is the projection onto the steady ones.
+!! width of N^(-1/2), the distance of their nodes, and the error of the flux tube is a sum of a term N^(-1/2)
+!! from the jump and a term N^(-1). Both are positive here, so that the limits taken from two N with either
+!! power alone enclose the exact one. The runs have no filter: their states all keep their free energy, and
+!! the average over time is the projection onto the steady ones.
 !! usage: test_gk_tube_residual CBC32_EIK [NV NMU T_END NV_FINE]
 program test_gk_tube_residual
     use, intrinsic :: iso_fortran_env, only: dp => real64
@@ -25,7 +26,7 @@ program test_gk_tube_residual
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     character(512) :: path
-    real(dp) :: exact, coarse, run(2), swing(2), limit, t_end = 200, theta, wide, a
+    real(dp) :: exact, coarse, run(2), swing(2), low, high, t_end = 400, theta, wide, a
     logical :: bad = .false.
     integer :: n, st, nv = 24, nmu = 12, nv_fine = 48
     call get_command_argument(1, path)
@@ -49,13 +50,15 @@ program test_gk_tube_residual
         exact = residual(kx(n), 48, 24, 256, 10)
         call evolve(kx(n), nv, run(1), swing(1))
         call evolve(kx(n), nv_fine, run(2), swing(2))
-        a = sqrt(real(nv, dp)/nv_fine)
-        limit = (run(2) - a*run(1))/(1 - a)
-        print '(a, f5.2, a, f9.6, a, es8.1, 2(a, i3, a, f9.6, a, es8.1), a, f9.6, a, es9.2)', 'k_x', kx(n), '  orbits', exact, &
+        a = real(nv, dp)/nv_fine
+        low = (run(2) - sqrt(a)*run(1))/(1 - sqrt(a)); high = (run(2) - a*run(1))/(1 - a)
+        print '(a, f5.2, a, f9.6, a, es8.1, 2(a, i3, a, f9.6, a, es8.1), a, f9.6, a, 2es10.2)', 'k_x', kx(n), '  orbits', exact, &
             ' +-', abs(exact - coarse), '  flux tube', nv, ':', run(1), ' +-', swing(1), ' ', nv_fine, ':', run(2), ' +-', swing(2), &
-            '  limit', limit, '  relative', limit/exact - 1
+            '  limits', low, '  relative', low/exact - 1, high/exact - 1
         if (abs(exact - coarse) > 2e-3_dp*exact) error stop 'FAIL: orbit quadrature'
-        if (abs(limit/exact - 1) > 0.01_dp) bad = .true.
+        ! the change of the averages with the time window, as it enters the two limits
+        low = low - (swing(2) + sqrt(a)*swing(1))/(1 - sqrt(a)); high = high + (swing(2) + a*swing(1))/(1 - a)
+        if (exact < low .or. exact > high) bad = .true.
         ! the runs themselves come from above and closer with more functions
         if (run(1) < run(2) .or. run(2) < exact) bad = .true.
     end do
@@ -78,7 +81,7 @@ contains
         bmax = value(g%bmag, pi)
         a = 0; b = 0
         ! weak form of tau (phi - <phi>) + phi - int J0 h, the last two by the same orbits, so that their
-        ! difference of order k^2 stays accurate,, tau = 1, and phi(0) from D phi = n + tau <phi>
+        ! difference of order k^2 stays accurate, tau = 1, and phi(0) from D phi = n + tau <phi>
         z = [(pi*(2*l - 1)/nz, l=1, nz)]
         do l = 1, nz
             bm(l) = value(g%bmag, z(l))
