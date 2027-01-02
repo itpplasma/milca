@@ -77,8 +77,10 @@
 &evidence rung = 'bernstein_rays', step = 'measurements', against = 'TJ-II, W7-AS, MAST', blocked = 'published heating and emission without equilibrium, profiles and antenna pattern of the discharge' /
 &evidence rung = 'ion_cyclotron_waves', step = 'codes', against = 'AORSA', quantity = 'share of the power of every species in a tokamak, hydrogen minority and second harmonic', deviation = 0.0026, error = 0.0007, 0.0017,
     shared = 'linear response of a Maxwellian', test = 'ion_cyclotron_program', link = 'docs/ion-cyclotron-waves.md#comparison-with-another-code' /
-&evidence rung = 'ion_cyclotron_waves', step = 'codes', against = 'AORSA', quantity = 'share of the power of every species in a tokamak, helium 3 minority and three ions', deviation = 0.0142,
+&evidence rung = 'ion_cyclotron_waves', step = 'codes', against = 'AORSA', quantity = 'share of the power of every species in a tokamak, helium 3 minority', deviation = 0.0076,
     cause = 'not converged in the modes', shared = 'linear response of a Maxwellian', link = 'docs/ion-cyclotron-waves.md#comparison-with-another-code' /
+&evidence rung = 'ion_cyclotron_waves', step = 'codes', against = 'AORSA', quantity = 'share of the power of every species in a tokamak, three ions, antenna away from the wall', deviation = 0.0060, error = 0.0015, 0.0146,
+    shared = 'linear response of a Maxwellian', link = 'docs/ion-cyclotron-waves.md#comparison-with-another-code' /
 &evidence rung = 'ion_cyclotron_waves', step = 'measurements', against = 'minority and three-ion heating', needed = 'published power split or deposition with equilibrium, profiles and minority share of the discharge' /
 &evidence rung = 'hot_dielectric', step = 'limits', against = 'cold plasma and weakly relativistic Maxwellian', needed = 'test of the tensor in both limits with the order in the temperature' /
 &evidence rung = 'hot_dielectric', step = 'codes', against = 'open solver of the hot dispersion relation', needed = 'roots for electron cyclotron waves at 1 to 20 keV from a second code' /

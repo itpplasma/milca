@@ -96,7 +96,9 @@ that the heated species takes ([settings, all species, programs](../benchmarks/i
 | three ions, 0.5 % ³He in H and D | ³He | 0.3200 | 0.3297 | 0.3268 | 0.012 |
 
 With the same response the codes agree within 0.3 % of the power where both are converged. The choice of the wave number moves up to 1.3 % of the power. This is larger than the numerical
-errors and a property of every local response. In the case with three ions neither code is converged at 96 modes.
+errors and a property of every local response. In the case with three ions neither code is converged at 96 modes: with the
+antenna next to the wall the result of AORSA depends on where the metal falls between its points. With the antenna at $\rho$ = 0.75 the three-ion shares agree within 0.6 % of the power at
+64 modes, where MILCA still moves by 0.15 % and AORSA by 1.5 %.
 
 In the first two cases the power inside of every surface from $\rho$ = 0.2 outwards agrees within 0.9 % of the power, and within 1.9 % further in, where AORSA has few surfaces.
 
