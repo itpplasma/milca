@@ -1219,6 +1219,8 @@ The means are 0.8 % apart, with a statistical error of the difference of 1.7 %.
 - At 16 x 8 velocities the codes are 0.7 % apart, with a statistical error of 1.2 %. MILCA takes an eighth of the time of GX on the same card.
 - 16 x 8 velocities do not resolve the case without collisions. Either direction alone lowers the heat flux by 4 and 7 %, both by 11 %,
   and 32 x 24 change it by less than 1 % from there, with a statistical error of 2 %.
+- All rows damp the ends of the chains at the rate `0.1/0.0203`. GX damps at 0.1 over its own step, which is 0.0137 at 24 x 16 velocities, so a comparison on that grid
+  takes `ENDS=0.0137` for MILCA.
 
 - On a Tesla T4 the 8 x 4 case takes 15.5 min, with GX 52.0 min. MILCA uses 249 MB of the card.
 - On the processor a step of the 8 x 4 case takes 0.033 s with 32 threads of an EPYC 9455 (sCluster) and one of the 16 x 8 case 0.11 s, which makes 22 min and 2.0 h for the runs.
