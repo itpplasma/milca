@@ -73,11 +73,16 @@ Six settings bring these closures to the form of published runs of edge codes. N
 | Option | Instead | Form | Use |
 |---|---|---|---|
 | `limit_form = 'harmonic'` | `'smooth'`, \(1/\sqrt{1+x^2}\) | \(1/(1+\lvert x\rvert)\) for both heat fluxes and the stress at \(x\) times the limit | [Schneider et al. 2006](https://doi.org/10.1002/ctpp.200610001), Sec. 2.1.4, and [Rozhansky et al. 2009](https://doi.org/10.1088/0029-5515/49/2/025007), Eq. (43). Near the limit it lets 30 % less heat pass. Both forms join the collisional and the free flux by hand and neither is derived, so the choice is a convention and a comparison takes that of the reference |
-| `thermal_force_limited` | 0.71 | 0.71 falls as the conduction of the electrons does, with the same \(x\) | SOLPS-ITER |
+| `thermal_force_limited` | 0.71 | 0.71 in (4) falls as the conduction of the electrons does, with the same \(x\). The heat \(0.71\,T_ej_\parallel/e\) that the current brings keeps 0.71 | SOLPS-ITER, see below |
 | `low_collisionality` | factor 1 | (5a) | SOLPS-ITER on closed surfaces, see below |
 | `stress_limit = 0.6667` | 0.5 | SOLPS-ITER limits \(\eta_0\nabla_\parallel u\) to the share 0.5 of \(p_i\) and multiplies by \(\frac43\) afterwards | SOLPS-ITER |
 | `drift_stress = F` | \(W\) of (2a) | \(W=0\), the stress of the flow along the field alone. A rigid rotation then has a stress, which is wrong, but small in front of walls | SOLPS-ITER. Its manual of the equations (B2-SOLPS5.2, 31 August 2022, page 47) multiplies the strain of both drifts by zero, and the published state of TCV-X21 keeps the momentum without them, on closed surfaces as well |
 | `coulomb_log_cold` | \(24-\ln(\sqrt n/T_e)\) above \(e^2\) eV | \(23-\ln(\sqrt n/T_e^{3/2})\) everywhere | SOLPS-ITER. The formulary limits it to cold electrons, and at 75 eV it is 9 % too large |
+
+**Thermal force with a limit.** The manual of SOLPS-ITER (B2-SOLPS5.2, 31 August 2022) limits the thermal force in Ohm's law and leaves the 0.71 in the electron heat flux without a limit. The seven published states of TCV-X21 ([Zenodo](https://doi.org/10.5281/zenodo.23217588)) show both.
+The limit in Ohm's law is that of the conduction on every face. In the convective heat, the coefficient of the current is 0.71 where the limit is weak, and 0.74 to 1.5 where it takes more than half of the conduction and a limited one would be below 0.36.
+With a limit on both, as MILCA had it, a piece of a field line with the current \(I\) carries \((Fx-G)/(1+\lvert x\rvert)\), where \(F\) is the heat of free streaming and \(G=0.71\,T_eI/e\). For \(G>F\) this is nowhere below \(-G\), its value at equal temperatures, and a plasma that asks for less has no steady state.
+\(Fx/(1+\lvert x\rvert)-G\) rises with \(x\) everywhere. A limit in Ohm's law alone breaks the Onsager symmetry of the two effects, so the option serves comparisons and is no better model.
 
 `low_collisionality = T, T` weakens the conduction (first) and the stress (second) of the ions along the field on the closed surfaces of an axisymmetric field, by
 [Rozhansky et al. 2009](https://doi.org/10.1088/0029-5515/49/2/025007), Eqs. (36) to (41). Both are off by default. With the collisionality
