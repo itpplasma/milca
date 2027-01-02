@@ -32,6 +32,9 @@ module milca_edge_targets
             strip_phi(:)
         integer, allocatable :: strip_tag(:)
         real(dp) :: lo(3) = 0, h(3) = 1
+        !> Longest piece of a segment searched at once: the narrowest cell, without the width
+        !> across a flat mesh, which has one cell there.
+        real(dp) :: piece = 1
         integer :: nc(3) = 0
         integer, allocatable :: first(:), items(:)
     end type
@@ -133,6 +136,7 @@ contains
         hi = hi + 1e-6_dp*(hi - mesh%lo) + 1e-9_dp
         mesh%nc = max(1, nint(n*(hi - mesh%lo)/maxval(hi - mesh%lo)))
         mesh%h = (hi - mesh%lo)/mesh%nc
+        mesh%piece = minval(mesh%h, mask=mesh%nc > 1 .or. mesh%h >= maxval(mesh%h))
         allocate (mesh%first(product(mesh%nc) + 1), fill(product(mesh%nc)))
         do pass = 1, 2
             fill = 0
@@ -178,9 +182,7 @@ contains
         logical, intent(in), optional :: closed_only
         real(dp) :: a(3), b(3)
         integer :: n, k
-        ! pieces of at most one cell width keep the cell ranges small. A flat mesh has one cell
-        ! without thickness across it
-        n = max(1, ceiling(norm2(p1 - p0)/minval(mesh%h, mask=mesh%nc > 1 .or. mesh%h >= maxval(mesh%h))))
+        n = max(1, ceiling(norm2(p1 - p0)/mesh%piece))
         do k = 1, n
             a = p0 + (p1 - p0)*(k - 1)/n
             b = p0 + (p1 - p0)*k/n

@@ -7,7 +7,7 @@ module milca_edge_grid_field
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use fortnum_tensor_bspline, only: tensor_bspline_t, tensor_bspline_init, &
-        tensor_bspline_eval_grad
+        tensor_bspline_eval, tensor_bspline_eval_grad
     use milca_edge_field, only: edge_field_t, edge_field_cyl, FIELD_OK, FIELD_OUTSIDE
     use milca_edge_divertor_leaves, only: cyl_to_cart
     implicit none
@@ -110,8 +110,13 @@ contains
             x(3) > self%hi(2)) return
         if (self%spline%ndim == 2) then
             p(:2, 1) = [r, x(3)]
-            call tensor_bspline_eval_grad(self%spline, p(:2, :), f, d2, fs)
-            d(1, :, 1) = d2(1, :, 1); d(2, :, 1) = 0; d(3, :, 1) = d2(2, :, 1)
+            d = 0
+            if (present(jac)) then
+                call tensor_bspline_eval_grad(self%spline, p(:2, :), f, d2, fs)
+                d(1, :, 1) = d2(1, :, 1); d(3, :, 1) = d2(2, :, 1)
+            else
+                call tensor_bspline_eval(self%spline, p(:2, :), f, fs)
+            end if
         else
             p(:, 1) = [r, modulo(atan2(x(2), x(1)), self%period), x(3)]
             call tensor_bspline_eval_grad(self%spline, p, f, d, fs)
