@@ -736,6 +736,7 @@ flowchart TB
         thin_orbits["trapped orbits of vanishing width"]
         thin_orbits_tokamak["thin orbits of the equivalent tokamak"]
         slowing_down["beam deposition and slowing down"]
+        beam_reactions["beam-target reactions over the slowing down"]
     end
     subgraph empirical["empirical laws"]
         alpha_heating["alpha heating with a critical energy"]
@@ -748,18 +749,20 @@ flowchart TB
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
     beam_fokker_planck ---|"0.2 %"| slowing_down
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    slowing_down ---|"0.9 %"| beam_reactions
+    linkStyle 4 stroke:#b5452c,stroke-width:3px
     beam_fokker_planck ---|"0.1 %"| fast_orbits
-    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
-    guiding_centre ---|"9e-6"| fast_orbits
     linkStyle 5 stroke:#2e7d4f,stroke-width:3px
+    guiding_centre ---|"9e-6"| fast_orbits
+    linkStyle 6 stroke:#2e7d4f,stroke-width:3px
     fast_orbits ---|"5.5 %"| slowing_down
-    linkStyle 6 stroke:#c99a00,stroke-width:3px
-    alpha_friction ---|"1.9 %"| alpha_heating
     linkStyle 7 stroke:#c99a00,stroke-width:3px
+    alpha_friction ---|"1.9 %"| alpha_heating
+    linkStyle 8 stroke:#c99a00,stroke-width:3px
     ion_cyclotron_tail_exact ---|"5e-5"| ion_cyclotron_tail
-    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 9 stroke:#2e7d4f,stroke-width:3px
     ion_cyclotron_tail_exact ---|"2.5 %"| ion_cyclotron_tail
-    linkStyle 9 stroke:#c99a00,stroke-width:3px
+    linkStyle 10 stroke:#c99a00,stroke-width:3px
 ```
 
 ### Stellarator
@@ -784,6 +787,7 @@ flowchart TB
         thin_orbits["trapped orbits of vanishing width"]
         thin_orbits_tokamak["thin orbits of the equivalent tokamak"]
         slowing_down["beam deposition and slowing down"]
+        beam_reactions["beam-target reactions over the slowing down"]
     end
     subgraph empirical["empirical laws"]
         alpha_heating["alpha heating with a critical energy"]
@@ -796,16 +800,18 @@ flowchart TB
     linkStyle 2 stroke:#2e7d4f,stroke-width:3px
     beam_fokker_planck ---|"0.2 %"| slowing_down
     linkStyle 3 stroke:#2e7d4f,stroke-width:3px
+    slowing_down ---|"0.9 %"| beam_reactions
+    linkStyle 4 stroke:#b5452c,stroke-width:3px
     beam_fokker_planck ---|"0.1 %"| fast_orbits
-    linkStyle 4 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 5 stroke:#2e7d4f,stroke-width:3px
     fast_orbits ---|"5.5 %"| slowing_down
-    linkStyle 5 stroke:#c99a00,stroke-width:3px
-    alpha_friction ---|"1.9 %"| alpha_heating
     linkStyle 6 stroke:#c99a00,stroke-width:3px
+    alpha_friction ---|"1.9 %"| alpha_heating
+    linkStyle 7 stroke:#c99a00,stroke-width:3px
     ion_cyclotron_tail_exact ---|"5e-5"| ion_cyclotron_tail
-    linkStyle 7 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 8 stroke:#2e7d4f,stroke-width:3px
     ion_cyclotron_tail_exact ---|"2.5 %"| ion_cyclotron_tail
-    linkStyle 8 stroke:#c99a00,stroke-width:3px
+    linkStyle 9 stroke:#c99a00,stroke-width:3px
 ```
 
 | Models | Common quantity | Range | Found | Explained | Neglected term, cause | Shared, not checked | Tests |
@@ -814,6 +820,7 @@ flowchart TB
 | orbits of guiding centres and trapped orbits of vanishing width | bounce frequency | \(\rho_\theta/a\) \(1.00\cdot10^{-6}\) | 1e-11, verified | 3e-10 | square of the orbit width | none | `boozer_orbit_thin_bounce` `fow_drive_thin_limit` |
 | trapped orbits of vanishing width and thin orbits of the equivalent tokamak | bounce time and action | \(\epsilon\) \(0.08\) | 4e-11, verified | 2e-9 | none, equal equations | same quadrature | `model_pairs_orbits` |
 | Fokker-Planck equation of fast ions and beam deposition and slowing down | current, pressure and heating of fast ions | \(v/v_c\) \(1\) to \(3\) | 0.2 %, verified | 0.2 % | none, equal equations | Coulomb logarithm, no finite orbits | `neutral_beam` |
+| beam deposition and slowing down and beam-target reactions over the slowing down | heat of electrons and ions and D-T reactions of a beam with the same births, from the table of nested_equilibrium and in profile_transport | \(Z_eff\) \(1\) to \(1.8\) | 0.9 %, open | 2e-5 | none, equal equations. Cause: one Coulomb logarithm of the ions in place of one for carbon, 5e-5 without carbon | cross sections, law of slowing down | `neutral_beam` `steady_plasma_beam` |
 | Fokker-Planck equation of fast ions and orbits of fast ions with collisions, losses and charge exchange | number, energy and heating of fast ions on thin orbits | \(E/T\) \(200\) to \(300\) | 0.1 %, verified | 0.2 % | none, equal equations. Cause: statistical error of the markers | Coulomb logarithm, Maxwellian plasma | `fast_orbits_slowing` |
 | orbits of guiding centres and orbits of fast ions with collisions, losses and charge exchange | canonical momentum on the wall of ions that leave the plasma | \(\rho_\theta/a\) \(0.05\) | 9e-6, verified | 2e-5 | none, equal equations. Cause: field of the chart | motion outside of the plasma | `fast_orbits_outside` |
 | orbits of fast ions with collisions, losses and charge exchange and beam deposition and slowing down | heating and density of beam ions on thin orbits | \(E/T\) \(120\) | 5.5 %, accepted | 6.5 % | diffusion in energy, Coulomb logarithm at the energy of birth. Cause: Coulomb logarithm of slower ions and their longer life by diffusion | deposition of the beam | `fast_orbits_surface` |

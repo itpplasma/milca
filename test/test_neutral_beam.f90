@@ -8,8 +8,15 @@ program test_neutral_beam
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_add, fast_ion_write, &
         fast_ion_read, LOSS_SHINE
+    use milca_fusion_reactivity, only: beam_target_reactivity
+    use milca_fusion_reactivity_leaves, only: bosch_hale_s
+    use fortnum_quadrature, only: gauss_legendre
     use milca_flux_chart, only: flux_equilibrium_t
+    use milca_beam_fusion, only: fast_rule
+    use milca_fusion_channels, only: channels, DEUTERIUM, TRITIUM
     use milca_neutral_beam
+    use milca_profile_geometry, only: profile_geometry_t
+    use milca_profile_transport, only: inputs, node_power, profile_beam_t, profile_input_t, profile_model_t
     use milca_neutral_beam_leaves, only: beam_shield
     use milca_bootstrap_leaves, only: bootstrap_l31
     use milca_rosenbluth_reference, only: homma_pair_t, homma_coeff_t, homma_point
@@ -26,6 +33,8 @@ program test_neutral_beam
     call test_shielding
     call test_conservation
     call test_profiles
+    call test_reactions
+    call test_transport
     call test_thermal
     call test_symmetry
     call test_stellarator
@@ -362,6 +371,112 @@ contains
             1.0e6_dp*sum(o%shell(BEAM_PARALLEL, :)/2 + o%shell(BEAM_PERPENDICULAR, :)), &
             1.0e-12_dp, 'energy of the fast ions')
     end subroutine test_profiles
+
+    subroutine test_reactions
+        ! Deuterons at two energies that slow down in tritium, against the integral over the energy of the
+        ! reactivity of a beam from the S factor in the centre of mass
+        type(beam_t) :: beam
+        type(beam_plasma_t) :: p
+        type(beam_result_t) :: o
+        type(beam_space_t) :: space
+        type(fast_ion_profiles_t) :: f
+        type(beam_slowing_t) :: slow
+        real(dp), parameter :: unit = 931494.1_dp, md = 2.0141_dp*unit, mt = 3.0160_dp*unit, t = 2.0_dp
+        real(dp) :: x(40), w(40), e, one, born, energy, sought, fast
+        integer :: i, j
+        call gauss_legendre(40, x, w)
+        p = plasma_of([0.5_dp, 0.5_dp], [t, t], 1.5_dp, 6)
+        p%ion = 3.016_dp
+        beam = radial_beam(100.0_dp, 2.0141_dp, 3.0_dp); beam%share = [0.7_dp, 0.3_dp, 0.0_dp]
+        call inject(torus, 1, beam, p, 60, o, space, .true.)
+        f = beam_profiles(space, beam, p, o)
+        call check(all(f%reactions(2:, :) == 0.0_dp) .and. all(f%reactions(1, :) > 0), 'channels')
+        ! Each energy alone gives the births of its part
+        sought = 0
+        do j = 1, 2
+            energy = beam%energy/j
+            beam%share = [merge(0.7_dp, 0.0_dp, j == 1), merge(0.3_dp, 0.0_dp, j == 2), 0.0_dp]
+            call inject(torus, 1, beam, p, 60, o, space, .true.)
+            born = o%shell(BEAM_BIRTH, 1)*1.0e20_dp
+            call beam_slow(p, energy, beam%mass, 0.5_dp, t, slow)
+            one = 0
+            do i = 1, 40
+                e = 1.5_dp*t + (energy - 1.5_dp*t)*(1 + x(i))/2
+                one = one + w(i)/2*(energy - 1.5_dp*t)*beam_target_reactivity(e, md, mt, t, 34.3827_dp, &
+                    dt_s, 200)*1.0e-6_dp*slow%tau/(2*e*(1 + (energy/(slow%x**2*e))**1.5_dp))
+            end do
+            sought = sought + born*one
+        end do
+        fast = f%density(1)
+        sought = sought/f%volume(1)*(0.5e20_dp*(6 - 1.5_dp)/5 - fast)
+        call close(f%reactions(1, 1), sought, 1.0e-3_dp, 'reactions while slowing down')
+        p%ion = 2.5_dp
+        call inject(torus, 1, beam, p, 60, o, space, .true.)
+        call check(all(o%yield == 0.0_dp), 'a mixture without its shares')
+    end subroutine test_reactions
+
+    subroutine test_transport
+        ! The table of neutral_beam, which heats the plasma of nested_equilibrium, against the beams of
+        ! profile_transport with the same births in each shell of a plasma of tritium. The latter takes one
+        ! Coulomb logarithm for all ions, neutral_beam one for the 5 % of the friction on carbon, where the
+        ! larger charge makes it smaller by a sixth. The amounts of profile_transport hold
+        ! the fast ions, here left out, so its tritium is the whole density.
+        type(beam_t) :: beam
+        type(beam_plasma_t) :: p
+        type(beam_result_t) :: o
+        type(beam_space_t) :: space
+        type(fast_ion_profiles_t) :: f
+        type(profile_geometry_t) :: g
+        type(profile_model_t) :: model
+        type(profile_input_t) :: input, empty
+        real(dp), parameter :: none(inputs) = 0, zeff(2) = [1.0_dp, 1.8_dp], bound(2) = [1.0e-4_dp, 1.3e-2_dp]
+        real(dp) :: n, t, s(3), d(2), unused(4), with(2), without(2), rate(channels), worst(3), part(3), left
+        integer :: i, j, k
+        model%alpha_confined = 0; model%amount(TRITIUM) = 1
+        g%n = shells - 1
+        allocate (empty%heat_e(0:g%n), empty%heat_i(0:g%n), empty%loss(0:g%n), source=0.0_dp)
+        empty%rule = fast_rule()
+        do i = 1, 2
+            p = peaked(zeff(i)); p%ion = 3.016_dp; model%zeff = zeff(i)
+            beam = tangential(); part = beam%share
+            input = empty
+            allocate (input%beam(3))
+            do j = 1, 3
+                beam%share = 0; beam%share(j) = part(j)
+                call inject(torus, 1, beam, p, 40, o, space, .true.)
+                input%beam(j)%isotope = DEUTERIUM; input%beam(j)%energy = beam%energy/j
+                allocate (input%beam(j)%births(0:g%n))
+                input%beam(j)%births(:) = o%shell(BEAM_BIRTH, :)*1.0e20_dp/space%volume
+            end do
+            beam%share = part
+            call inject(torus, 1, beam, p, 40, o, space, .true.)
+            f = beam_profiles(space, beam, p, o)
+            worst = 0
+            do k = 1, shells
+                call p%at((k - 0.5_dp)/shells, n, t)
+                s = [t*1.0e3_dp, t*1.0e3_dp, n*1.0e20_dp]
+                call node_power(g, model, empty, k - 1, s, 0*s, none, without, d, unused(1), unused(2), &
+                    unused(3), unused(4))
+                call node_power(g, model, input, k - 1, s, 0*s, none, with, d, unused(1), unused(2), &
+                    unused(3), unused(4), beamed=rate)
+                with = with - without
+                left = 1 - f%density(k)/(s(3)*(6 - zeff(i))/5)
+                worst = max(worst, abs([with(1)/f%electrons(k), with(2)/(f%ions(k) + f%thermal(k)), &
+                    left*rate(1)/f%reactions(1, k)] - 1))
+            end do
+            print '(a, f4.1, 3es9.1)', 'table against profile_transport, Z_eff, electrons, ions, reactions', &
+                zeff(i), worst
+            call check(all(worst < bound(i)), 'beam of profile_transport')
+        end do
+    end subroutine test_transport
+
+    real(dp) function dt_s(e)
+        !! S factor [b keV] of H.-S. Bosch and G. M. Hale, Nucl. Fusion 32, 611 (1992), table IV
+        real(dp), intent(in) :: e
+        call bosch_hale_s(e, 6.927e4_dp, 7.454e8_dp, 2.050e6_dp, 5.2002e4_dp, 0.0_dp, 63.8_dp, &
+            -0.995_dp, 6.981e-5_dp, 1.728e-4_dp, dt_s)
+        dt_s = dt_s*1.0e-3_dp
+    end function dt_s
 
     subroutine test_thermal
         ! Heat of electrons and ions in a uniform plasma at an energy of 12 to 150 T, against one ion

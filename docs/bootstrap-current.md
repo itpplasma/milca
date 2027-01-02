@@ -29,7 +29,8 @@ $$
 $$
 
 \(n_e\), \(T\), \(p\): density, temperature, pressure of electrons \(e\) and of one ion
-species \(i\) with charge \(Z\) and \(n_i=n_e/Z\). \(\langle\cdot\rangle\): flux-surface
+species \(i\) with charge \(Z\) and \(n_i=n_e/Z\). Where [fast ions](steady-plasma.md#beams) or impurities make \(x=n_i/n_e\) depend on the radius,
+\((p_e+p_i)\,d\ln n_e/d\psi\) becomes \((dp_e/d\psi+dp_i/d\psi)\) at fixed temperatures, which adds \(n_eT_i\,dx/d\psi\), and \(n_e/Z\) in (5) becomes \(n_i\). \(\langle\cdot\rangle\): flux-surface
 average. \(L_{31},L_{32},L_{34},\alpha\) are the fits (A2) to (A11) of [2]. Their
 arguments are \(Z\), the trapped fraction \(f_t\) and the collisionalities
 \(\nu_{*e},\nu_{*i}\):

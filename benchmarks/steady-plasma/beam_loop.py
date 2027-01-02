@@ -77,7 +77,7 @@ for step in range(12):
 
 # dI/ds + mu0 p'/<B^2> I = 2 pi psi' <j.B>/<B^2>: with the current across the field that closes j.B, the
 # enclosed current is larger than that of neutral_beam by exp(mu0 (p - p_edge)/<B^2>), here with one <B^2>
-table = np.loadtxt(work/'beam-fast.csv', delimiter=',', skiprows=8)
+table = np.loadtxt(work/'beam-fast.csv', delimiter=',', skiprows=9)
 with Dataset(work/'wout_beam.nc') as f:
     pressure = np.asarray(f['presf'][:])
 with Dataset(work/'output/nested_equilibrium.nc') as f:  # energy = int (B^2/2 - mu0 p) dV

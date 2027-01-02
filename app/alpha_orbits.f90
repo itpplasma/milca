@@ -440,6 +440,7 @@ contains
             o%energy_defect()/max(o%power, abs(o%stored), tiny(1.0_dp)), &
             o%particle_defect()/max(o%source, abs(o%growth), tiny(1.0_dp))
         call print_ledger(o, born, suffix)
+        o%mass = particle%mass/dalton; o%charge = charge; o%charges = charge*o%density
         call fast_ion_write(o, named(profiles_file, suffix), status)
         if (status /= 0) call fail('cannot write '//trim(profiles_file))
         if (errors_file /= '') call fast_ion_write(e, named(errors_file, suffix), status)

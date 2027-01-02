@@ -33,6 +33,8 @@ module milca_fast_ions
         !> <j.B>/<B^2>^(1/2) [A/m^2], positive along B: of the fast ions, and with the electrons
         !> that they drag
         real(dp), allocatable :: unshielded(:), current(:)
+        !> Charge of the fast ions [e/m^3], which as many thermal ions leave room for
+        real(dp), allocatable :: charges(:)
         !> Reactions with the thermal ions [1/(m^3 s)], (channel, shell)
         real(dp), allocatable :: reactions(:, :)
         !> Power [W] and particles [1/s] of the source and of every loss. The energies of reacting
@@ -40,6 +42,8 @@ module milca_fast_ions
         real(dp) :: power = 0, source = 0, lost(LOSS_CAUSES) = 0, escaped(LOSS_CAUSES) = 0
         !> Growth of the energy [W] and of the number [1/s] of the fast ions, 0 in a steady state
         real(dp) :: stored = 0, growth = 0
+        !> Mass [u] and charge [e] of the ions, of several kinds the means over all of them
+        real(dp) :: mass = 0, charge = 0
     contains
         procedure :: energy_defect, particle_defect, slope, inside
     end type fast_ion_profiles_t
@@ -52,7 +56,7 @@ contains
         allocate (o%rho(0:n), source=rho)
         o%volume = volume
         allocate (o%electrons(n), o%ions(n), o%thermal(n), o%particles(n), o%density(n), &
-            o%parallel(n), o%perpendicular(n), o%unshielded(n), o%current(n), source=0.0_dp)
+            o%parallel(n), o%perpendicular(n), o%unshielded(n), o%current(n), o%charges(n), source=0.0_dp)
         allocate (o%reactions(REACTION_CHANNELS, n), source=0.0_dp)
     end function fast_ion_profiles
 
@@ -95,10 +99,17 @@ contains
         type(fast_ion_profiles_t), intent(inout) :: a
         type(fast_ion_profiles_t), intent(in) :: b
         integer, intent(out) :: status
+        real(dp) :: number(2)
         status = 1
         if (size(a%volume) /= size(b%volume)) return
         if (any(abs(a%rho - b%rho) > 1.0e-12_dp) .or. &
             any(abs(a%volume - b%volume) > 1.0e-9_dp*a%volume)) return
+        number = [sum(a%density*a%volume), sum(b%density*b%volume)]
+        if (sum(number) > 0) then
+            a%mass = dot_product(number, [a%mass, b%mass])/sum(number)
+            a%charge = dot_product(number, [a%charge, b%charge])/sum(number)
+        end if
+        a%charges = a%charges + b%charges
         a%electrons = a%electrons + b%electrons; a%ions = a%ions + b%ions
         a%thermal = a%thermal + b%thermal; a%particles = a%particles + b%particles
         a%density = a%density + b%density; a%parallel = a%parallel + b%parallel
@@ -125,6 +136,7 @@ contains
                 o%lost(k), ',per_s,', o%escaped(k)
         end do
         write (io, '(a, es23.15, a, es23.15)') '# stored_W,', o%stored, ',per_s,', o%growth
+        write (io, '(a, es23.15, a, es23.15)') '# mass_u,', o%mass, ',charge,', o%charge
         write (io, '(a, *(a, :, ","))') 'rho_in,rho_out,volume_m3,electrons_W_m3,ions_W_m3,'// &
             'thermal_W_m3,particles_m3_s,density_m3,p_par_Pa,p_perp_Pa,j_fast_A_m2,j_A_m2,', &
             (trim(channel_name(k))//'_m3_s', k=1, REACTION_CHANNELS)
@@ -144,19 +156,21 @@ contains
         integer, parameter :: columns = 12 + REACTION_CHANNELS, most = 10000
         character(1024) :: line
         character(32) :: name, unit
-        real(dp) :: head(2, LOSS_CAUSES + 2), row(columns)
+        real(dp) :: head(2, LOSS_CAUSES + 3), row(columns)
         real(dp), allocatable :: table(:, :)
         integer :: io, k, n, comma
         open (newunit=io, file=path, status='old', action='read', iostat=status)
         if (status /= 0) return
-        do k = 1, LOSS_CAUSES + 2
+        do k = 1, LOSS_CAUSES + 3
             read (io, '(a)', iostat=status) line
             if (status /= 0) exit
             name = 'source'
-            if (k > 1) name = 'stored'
             if (k > 1 .and. k < LOSS_CAUSES + 2) name = 'lost_'//cause_name(k - 1)
+            if (k == LOSS_CAUSES + 2) name = 'stored'
+            name = trim(name)//'_W'
+            if (k == LOSS_CAUSES + 3) name = 'mass_u'
             comma = index(line, ',')
-            if (line(:max(comma, 1)) /= '# '//trim(name)//'_W,') status = 1
+            if (line(:max(comma, 1)) /= '# '//trim(name)//',') status = 1
             if (status == 0) read (line(comma + 1:), *, iostat=status) head(1, k), unit, head(2, k)
             if (status /= 0) exit
         end do
@@ -184,5 +198,7 @@ contains
         o%power = head(1, 1); o%source = head(2, 1)
         o%lost = head(1, 2:LOSS_CAUSES + 1); o%escaped = head(2, 2:LOSS_CAUSES + 1)
         o%stored = head(1, LOSS_CAUSES + 2); o%growth = head(2, LOSS_CAUSES + 2)
+        o%mass = head(1, LOSS_CAUSES + 3); o%charge = head(2, LOSS_CAUSES + 3)
+        o%charges = o%charge*o%density
     end subroutine fast_ion_read
 end module milca_fast_ions
