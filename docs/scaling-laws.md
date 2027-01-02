@@ -229,7 +229,7 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 
 ### Checks
 
-`test/test_scaling_posterior.f90` and `test/test_law_average.f90`.
+`test/test_scaling_posterior.f90`, `test/test_law_average.f90` and `test/test_smooth_discrepancy.f90`.
 
 | Check | Agreement |
 |---|---|
@@ -237,6 +237,7 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 | gradients against differences | 1e-9 |
 | density of all parameters = marginal times conditional density | 7e-13 |
 | limit of wide priors against the restricted likelihood (2), exponents | 2e-9 |
+| Gaussian process against [scikit-learn](https://scikit-learn.org) on twelve rows: marginal likelihood, mean, variance | 4e-10, 1e-10, 5e-12 |
 | marginal likelihood against quadrature in two dimensions | 0.004, 1.2 of its error |
 | new device by update: weights against the full covariance matrix of its rows | 2e-12 |
 | the same, exponents against a fit of all data | within the error of the draws |
@@ -384,7 +385,9 @@ $$
 - Without the fit of \(c\), measured times are 0.83 of the calculated ones in the mean, rms 0.37 in \(\ln\tau\) over all rows. The devices lie between 0.3 (TFTR, 2 rows) and 1.4 (PBX-M, indented plasma).
   ITER gets 3.0 s, the power law with its data 4.1 s.
 - The marginal likelihood prefers the Gaussian process to the power law by 648. It rates rows of known devices, of which it describes the trends, and says nothing about a new device.
-  Its best amplitude and length, 0.3 and 1, lie at the edge of the grid that was fixed before, so a larger amplitude or shorter length may raise it further.
+  Its best amplitude and length, 0.3 and 1, lie at the edge of the grid that was fixed before. With amplitude 1 it is lower by at least 239. With length 0.5 the 500 features leave 56 % of the variance of the process, and the value
+  for amplitude 0.1 equals that of 0.3 and 1. So short a process returns to the calculation half a standard deviation from the rows and does not change the prediction of a new device.
+- Numerical error: 60 cells change \(\ln\tau\) against 240 by 2.0e-5 in the rms of the 6228 rows and by 2.9e-4 at most. 30 and 120 cells show second order. Differences between laws are 1000 times larger.
 - Most of the loss of score comes from TFTR and PBX-M (without them it is 0.17 instead of 0.54), with the linear \(\delta\) from DIII-D instead. The power law fails for TCV, the calculation does not.
 - The rows push some of the eleven inputs far out of their assumed errors: the density peaking by 3.7 ± 0.7 errors and the width of the heating by 3.0 ± 0.9 without \(\delta\). There \(\theta\) stands in for physics that
   the calculation lacks. It is not a measurement of these inputs.
@@ -392,6 +395,29 @@ $$
 - On synthetic devices with a known bias of the calculation the process recovers it inside the data, with a stated error of at most 0.042 of \(\ln\tau\) and true deviations of half the stated error, and returns to the calculation outside (`test/test_smooth_discrepancy.f90`).
 - Cost: the calculation of all rows with derivatives takes 6 s on 16 threads, the Gaussian process with all left-out devices 2.3 h on 48, the other laws minutes.
 - EP5 had a Gaussian process about the power law and found no gain either.
+
+### Other transport for the same plasmas
+
+Two more models of the turbulence and another program agree largely with the closed laws on which devices are too low and too high (correlation 0.87 to 0.996). So most of the deviation belongs to what all of them share, the
+given edge, the profiles of heat and density and the effects left out. The law of the turbulence changes single devices by up to 0.7 in \(\ln\tau\) (NSTX). Three rows of each of 16 tokamaks (TFTR has two), all inputs equal:
+
+| Transport | rows | mean \(\ln\) measured/calculated | rms | scatter of the devices | correlation with the closed laws | score of devices left out minus IPB98(y,2) |
+|---|---|---|---|---|---|---|
+| closed laws | 47 | -0.22 | 0.49 | 0.39 | | -0.79 ± 0.37 |
+| [linear gyrokinetic modes](profile-transport.md#modes) | 47 | -0.34 | 0.54 | 0.38 | 0.97 | -0.59 ± 0.32 |
+| TORAX, Bohm and gyro-Bohm | 47 | -0.02 | 0.54 | 0.52 | 0.87 | -0.68 ± 0.31 |
+| closed laws, 13 conventional tokamaks | 38 | -0.31 | 0.52 | 0.36 | | -0.79 ± 0.41 |
+| linear gyrokinetic modes, the same | 38 | -0.45 | 0.58 | 0.31 | 0.98 | -0.60 ± 0.36 |
+| TORAX, Bohm and gyro-Bohm, the same | 38 | -0.22 | 0.43 | 0.33 | 0.88 | -0.68 ± 0.35 |
+| TORAX, QLKNN, the same | 38 | -0.28 | 0.54 | 0.39 | 0.996 | -0.85 ± 0.40 |
+
+- On the 38 plasmas TORAX with QLKNN and the closed laws differ by 8 % in the rms, the modes and the closed laws by 16 %. Measurement and calculation differ by 50 %.
+- Scatter and correlation are those of the means of the devices. IPB98(y,2), fitted to confinement, has rms 0.21 on the 47 rows.
+- [TORAX](https://github.com/google-deepmind/torax) has its own equations, grid, collisional transport and exchange between electrons and ions. QLKNN is a fit to quasilinear gyrokinetic fluxes of conventional tokamaks. In MAST,
+  NSTX and START its plasma still heats up after 30 confinement times, so it gives no steady state there.
+- Error of TORAX: 50 against 100 cells 0.8 % in the rms, 1.4 % at most. Steps of a quarter of the length change QLKNN by 0.3 % and 1 %.
+- The modes predict a device left out better than the closed laws, by 0.20 ± 0.08 in the score. They still lose against the fitted law, like every transport model here.
+- TFTR (-1.2), JT-60U (-0.6) and ASDEX (-0.5) have lower measured times in all models, PBX-M and NSTX higher ones.
 
 ## Trends inside and between devices
 

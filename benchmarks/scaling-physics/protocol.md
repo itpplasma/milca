@@ -84,3 +84,5 @@ Candidates: effective ripple (known to fail), and measures of the turbulence thr
 - The fit in variables that contain \(\tau\) was added as a demonstration. No prior, law or criterion depends on it.
 - Features of the Gaussian process stop when they leave 5 % of its variance, which enters the error, or at 500 of them.
 - Rows calculated with gyrokinetic modes keep the changes \(S_j\) of the closed laws.
+- TORAX on the same rows was added to separate the law of the turbulence from the settings. It enters no criterion. QLKNN is not evaluated in MAST, NSTX and START, where its plasma is not steady after 30 confinement times.
+- The grid of the Gaussian process was extended to amplitude 1 and length 0.5 as a test. The results are those of the grid above.
