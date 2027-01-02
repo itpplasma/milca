@@ -16,7 +16,8 @@ build)
         echo 'Since the last check:'
         git log --oneline "$(cat build/ci-commit)..HEAD" 2> /dev/null || echo '  not in the history of this checkout'
     fi
-    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release > build/configure.log 2>&1 ||
+    # The next run may get a runner with another processor and takes these programs.
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILCA_ARCH=x86-64-v3 > build/configure.log 2>&1 ||
         { tail -40 build/configure.log; exit 1; }
     cmake --build build > build/build.log 2>&1 ||
         { grep -iE -A12 -m5 'error|FAILED' build/build.log; exit 1; }

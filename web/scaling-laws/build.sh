@@ -33,7 +33,9 @@ if [ -f "$std5" ] || curl -fsSL --retry 2 -o "$std5" https://osf.io/download/38h
     node "$here/data.mjs" "$std5" "$out"
 else
     # The page that is online holds the same measurements, made from the same file.
-    curl -fsSL -o "$out/measurements.mjs" https://itpplasma.github.io/milca/page/apps/scaling-laws/measurements.mjs
+    echo '::warning::osf.io gives no STD5.csv, the measurements come from the published page'
+    curl -fsSL --retry 2 -o "$out/obj/published.mjs" https://itpplasma.github.io/milca/page/apps/scaling-laws/measurements.mjs
+    node "$here/data.mjs" "$out/obj/published.mjs" "$out"
 fi
 cp "$here/model.mjs" "$here"/page/* "$top/web/tokamak-limits/page/plot.mjs" "$out/"
 cp "$top/web/tokamak-limits/page/style.css" "$out/base.css"

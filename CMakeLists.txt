@@ -23,13 +23,14 @@ endif()
 # arithmetic is kept only where results rest on it: exact predicates, level
 # geometry, certified bounds and the test oracles (see below).
 option(MILCA_FAST "native vector units and fast math in Release builds" ON)
+set(MILCA_ARCH native CACHE STRING "-march of Release builds, a common one where a build moves between hosts")
 if(MILCA_FAST)
-    set(milca_fast_flags "-march=native -fno-math-errno -fno-trapping-math -fno-signed-zeros -fassociative-math -freciprocal-math -ffp-contract=fast")
+    set(milca_fast_flags "-march=${MILCA_ARCH} -fno-math-errno -fno-trapping-math -fno-signed-zeros -fassociative-math -freciprocal-math -ffp-contract=fast")
     if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
         string(APPEND CMAKE_Fortran_FLAGS_RELEASE " ${milca_fast_flags} -fno-protect-parens")
     else()
         # LLVM Flang rejects the individual fast-math switches of gfortran.
-        string(APPEND CMAKE_Fortran_FLAGS_RELEASE " -march=native -ffp-contract=fast")
+        string(APPEND CMAKE_Fortran_FLAGS_RELEASE " -march=${MILCA_ARCH} -ffp-contract=fast")
     endif()
     string(APPEND CMAKE_C_FLAGS_RELEASE " ${milca_fast_flags}")
 endif()
