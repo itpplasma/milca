@@ -403,7 +403,8 @@ contains
             z = z + d
             if (maxval(abs(d)) < 1e-12_dp) exit
         end do
-        ok = maxval(abs(d)) < 1e-9_dp
+        ! Without heat that arrives there is no balance, and r, a and b have no value.
+        ok = ok .and. s > 2 .and. maxval(abs(d)) < 1e-9_dp
         t(:, 7) = t(:, 7) - t(:, 15)
         ! The ions gain the energy of the flow and that of the current in the sheath.
         t(:, 2) = t(:, 2) + t(:, 11)
@@ -567,7 +568,9 @@ contains
             if (f(1) > 0) span(1) = x
             if (.not. f(1) > 0) span(2) = x
             step = -f(1)/f(9)
-            if (.not. (x + step >= span(1) .and. x + step <= span(2))) step = sum(span)/2 - x
+            ! The rounded corner of the barrier can send Newton back and forth within the bounds.
+            if (it > 50 .or. .not. (x + step >= span(1) .and. x + step <= span(2))) &
+                step = sum(span)/2 - x
             x = x + step
             if (abs(step) < 1e-13_dp*(1 + abs(x))) exit
         end do

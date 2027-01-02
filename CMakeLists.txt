@@ -615,7 +615,7 @@ target_link_libraries(edge_cells_grid PRIVATE milca_core)
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE edge_cells_grid milca_continuum milca_mhd)
 foreach(check conservation exchange_place derivative two_point line order aligned aligned_drift cells_file pollution island walk radius boxes loads
-        coupled refactor between_grids flute sonic potential sheath conductivity spreading diamagnetic closed_surface rotation response drift drift_wall surface_steps drift_sheath viscosity wall_viscosity charge_states charge_drifts limits density_choices low_collisionality mixture impurity_radius closure
+        coupled refactor between_grids flute sonic potential sheath conductivity spreading diamagnetic closed_surface rotation response drift drift_wall surface_steps drift_sheath viscosity wall_viscosity charge_states charge_drifts limits density_choices fast_ions low_collisionality mixture impurity_radius closure
         ripple atoms atom_line atoms_kinetic detachment cold_node inner_surface inner_drift)
     add_test(NAME heat_3d_${check} COMMAND test_heat_3d ${check})
     set_tests_properties(heat_3d_${check} PROPERTIES PROCESSORS 4

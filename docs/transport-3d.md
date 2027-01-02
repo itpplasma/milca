@@ -235,7 +235,8 @@ with the speed \(V_n\) of E x B through the wall. The density \(n_t\) at the wal
 rest of the heat of the sheath. The electrons that the sheath returns for those of E x B have the temperature at the wall.
 
 Plasma that is faster than sound at the node, \(Wc_sb_n=ub_n+V_n\) with \(W>1\), arrives with this speed, and \(1+s\) in (17a) becomes \(1+(s+W-1)W\). With \(c_s\) the wall would take \(n_tc_s=n(c_s^2+u^2)/2c_s\) ions but the momentum of \(n u\) ions only,
-and the rest would speed up without limit. \(W\) goes over into 1 within a tenth around it, which changes the flux of ions by 0.1 % at most because (17a) has its maximum at \(W=1\).
+and the rest would speed up without limit. The speed is exactly \(c_s\) up to \(W=1\) and goes over into \(W\) above it, \(1+w^3/(w^2+\frac1{400})\) with \(w=W-1\). A corner that is rounded on both sides lets ions at \(W=1\) arrive 5 % too fast, which costs the electrons of an isothermal flow between two plates 0.9 % of their temperature.
+Without a potential no current flows, so the plate takes as many electrons as ions at any \(W\).
 
 Ions do not come back from the wall along the field, so \(s\) stays above zero. It stays below 2.5, since (17a) has no density \(n_t>0\) for all \(u\) where E x B leaves the wall with more than \(2c_sb_n\). Both limits are rounded over 0.1. The cross section of the legs that end next to each other is scaled to that of the field through the faces of the wall. It would otherwise be that
 of whole rows of nodes, and the density between two plates would be wrong by the same ratio, 18 % with 1.4 rows per step. Where the field runs along a wall of steps both corrections are off.
@@ -600,6 +601,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | given \(\phi\), \(T\), \(n\) and \(u\): heat, kinetic energy and power of the current together | \(<10^{-11}\) |
 | force of the stress (2a) of a given \(u\) and \(T_i\) in a torus, two meshes | 6.6 and 1.4 % |
 | stress of \(u\propto B^{-1/2}\), power of the stress and of its heat together | \(3\cdot10^{-12}\), \(10^{-14}\) |
+| ions that arrive at 0.5 to 7 times the speed of sound without a potential, current and heat \(\gamma_eT_e\) of the electrons; with one, a balance for \(T_e/T_i\) from 1/243 to 729 and \(\phi=\pm4T_e/e\) (`fast_ions`) | \(10^{-14}\) |
 | flow with \(u\propto s\) up to the speed at which it reaches two plates, force of its constant stress on any node, heat and power at the plates (`wall_viscosity`) | \(3\cdot10^{-10}\) of the stress, \(<10^{-6}\) |
 | stress of a rigid rotation \(\phi=-\omega\psi\) over that without \(W\), two meshes | 0.4 and 0.7 % |
 | Coulomb logarithm of the NRL formulary at two states, by hand | 12.03 and 9.68 |
