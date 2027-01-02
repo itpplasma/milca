@@ -1252,8 +1252,8 @@ contains
         !! values (Beyn), which gk_line_root refines. More columns than roots are needed, since
         !! resonances outside but near the contour take part. status 0 on success.
         !! wanted: the search ends once this many modes grow faster than every start value left.
-        !! coarse: the same line with fewer pitch cells and energies for the contour, whose start values
-        !! need no more accuracy. known: modes that count among the wanted ones and are not returned
+        !! coarse: the same line with fewer pitch cells and energies and with every first, second or
+        !! further point for the contour, whose start values need no more accuracy. known: modes that count among the wanted ones and are not returned
         !! again
         type(gk_line_t), intent(in) :: t
         type(gk_species_t), intent(in) :: species(:)
@@ -1268,12 +1268,13 @@ contains
         real(dp), parameter :: pi = acos(-1.0_dp), margin = 1.3_dp !! error of a start value
         complex(dp), allocatable :: v(:, :), zero(:, :), one(:, :), a(:, :)
         complex(dp), allocatable :: b(:, :), alpha(:), beta(:), vr(:, :), work(:), try(:)
-        complex(dp) :: w, none(1, 1)
-        integer :: j, k, i, info, failed, st, n, most
+        complex(dp) :: w, none(1, 1), near(size(omega)) !! roots of the coarse line
+        integer :: j, k, i, info, failed, st, n, most, met
         logical, allocatable :: left(:)
         logical :: inside
         complex(dp), allocatable :: before(:)
         n = t%nz*t%fields
+        if (present(coarse)) n = coarse%nz*coarse%fields
         k = min(size(omega), n)
         allocate (v(n, k), zero(n, k), one(n, k))
         ! Columns without symmetry along the line
@@ -1291,12 +1292,12 @@ contains
             !$omp end single
             !$omp end parallel
         end if
-        omega = 0; phi = 0; count = 0
+        omega = 0; phi = 0; count = 0; met = 0
         status = merge(0, 1, failed == 0)
         if (failed > 0) return
         a = matmul(transpose(v), one)
         b = matmul(transpose(v), zero)
-        allocate (alpha(k), beta(k), vr(k, k), work(max(64, 8*k)), try(n))
+        allocate (alpha(k), beta(k), vr(k, k), work(max(64, 8*k)))
         block
             real(dp) :: rwork(8*k)
             call fortnum_zggev('N', 'V', k, a, k, b, k, alpha, beta, none, 1, vr, k, work, &
@@ -1315,6 +1316,17 @@ contains
             if (count_faster(margin*aimag(w)) >= most) exit
             if (outside(1.2_dp)) cycle
             try = matmul(zero, vr(:, j))
+            if (present(coarse)) then
+                ! Most start values fail or meet a root that is known, at a fraction of the cost here
+                call gk_line_root(coarse, species, ky, 1e-3_dp, w, try, st, &
+                    floor=aimag(centre) - 1.1_dp*axes(2), known=near(:met))
+                if (st /= 0) cycle
+                if (outside(1.1_dp)) cycle
+                if (any(abs(near(:met) - w) < 0.01_dp*abs(w))) cycle
+                met = met + 1
+                near(met) = w
+                try = on_line(try)
+            end if
             call gk_line_root(t, species, ky, tolerance, w, try, st, &
                 floor=aimag(centre) - axes(2), known=[omega(:count), before])
             if (st /= 0) cycle
@@ -1339,6 +1351,23 @@ contains
             end do
             !$omp end taskloop
         end subroutine integrate
+
+        pure function on_line(x) result(y)
+            !! Fields between the points of the contour integrals
+            complex(dp), intent(in) :: x(:)
+            complex(dp) :: y(t%nz*t%fields)
+            real(dp) :: weight
+            integer :: every, points, f, z, c
+            points = n/t%fields
+            every = (t%nz + points - 1)/points
+            do f = 0, t%fields - 1
+                do z = 1, t%nz
+                    c = (z - 1)/every + 1
+                    weight = real(z - 1, dp)/every - (c - 1)
+                    y(f*t%nz + z) = (1 - weight)*x(f*points + c) + weight*x(f*points + min(c + 1, points))
+                end do
+            end do
+        end function on_line
 
         subroutine nodes_of(part, parts)
             integer, intent(in) :: part, parts
