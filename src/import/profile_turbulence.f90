@@ -50,7 +50,8 @@ module milca_profile_turbulence
 contains
     subroutine turbulent_lines(eq, nfp, unit, g, face, self, status)
         !! Lines through the outboard side at zeta = 0 on the given faces of g: three poloidal turns
-        !! of a tokamak, two of a stellarator with at least 16 points per field period. eq has
+        !! of a tokamak, two of a stellarator with at least 8 points per field period, 16 where this
+        !! gives less than 100 per turn (docs/profile-transport.md). eq has
         !! lengths in m and B in units of unit [T]. x = a rho with the toroidal flux pi x^2 B_r
         class(flux_equilibrium_t), intent(in) :: eq
         integer, intent(in) :: nfp, face(:)
@@ -73,7 +74,9 @@ contains
             self(k)%stellarator = nfp > 1
             self(k)%minor = minor
             per_turn = 25
-            if (nfp > 1) per_turn = max(per_turn, ceiling(16*nfp/abs(e%iota)))
+            ! A heliotron has many equal wells per turn, which take fewer points
+            if (nfp > 1) per_turn = max(per_turn, &
+                ceiling(min(16*nfp/abs(e%iota), max(8*nfp/abs(e%iota), 100.0_dp))))
             allocate (self(k)%line(8, nint(self(k)%turns)*per_turn))
             self(k)%dl = length/per_turn
             call field_line(eq, rho, 0.0_dp, 0.0_dp, minor, reference, self(k)%dl, self(k)%line, &

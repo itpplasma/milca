@@ -118,7 +118,7 @@ contains
         allocate (form, shape_before, source=mode)
         ! Modes of k_x and -k_x are alike on a symmetric line unless the plasma flows
         first = merge(1, (radial + 1)/2, any(species%sheared /= 0))
-        ! Stellarators have 16 points per field period, and half of them give good start values
+        ! Stellarators have 8 or 16 points per field period, and half of them give good start values
         every = 1
         if (size(line, 2) > 60*turns) every = 2
         ! The drift resonance of fast ions takes more energies, those of gk_species_t fast

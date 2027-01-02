@@ -97,7 +97,23 @@ $$\mathbf y(\mathbf g_k)=\mathbf N_k(\mathbf g_1,\dots,\mathbf g_K),\qquad
 - Following modes from the last gradients costs a small part of a new search, so the gradient of a stable surface rises until modes appear.
 - Where a mode appears, $\mathbf y$ can jump across the demand. The state then stays at this gradient, enclosed by the last refused step.
 - A search for further modes checks the last state.
-- Faces, finite steps, wave numbers and nodes of the contour are tasks that share all threads. A profile with four faces takes about three minutes in W7-X and two in HSX on 32 cores.
+- Faces, finite steps, wave numbers and nodes of the contour are tasks that share all threads. A profile with four faces takes about three minutes in W7-X and two in HSX on 32 cores, 9 to 13 in LHD on 64.
+- A line of a stellarator has 16 points per field period, or 8 where these are more than 100 per turn, as in heliotrons with ten and more equal wells per turn.
+  Heat of the fastest mode at six $k_y$ and $k_x=0$, summed over $\ln k_y$, against 32 points per period:
+
+  | Line | $\rho$ | 8 points, ions / electrons | 16 points |
+  |---|---|---|---|
+  | LHD, axis at 3.60 m | 0.34 | 0.1 / 0.3 % | 0.1 / 0.2 % |
+  | | 0.56 | 0.5 / 2.7 % | 0.2 / 0.9 % |
+  | | 0.79 | -0.1 / 5.0 % | 0.3 / 0.3 % |
+  | LHD, axis at 3.90 m | 0.56 | -1.0 / -2.7 % | 0.4 / 0.1 % |
+  | | 0.79 | 2.7 / 2.1 % | 0.8 / 0.0 % |
+  | ATF | 0.34 | -4.5 / -2.5 % | 3.4 / 3.5 % |
+  | | 0.79 | 1.8 / 1.9 % | 0.6 / 0.5 % |
+  | W7-X, which keeps 16 | 0.56 | -3.2 / -2.5 % | 0.6 / 1.9 % |
+  | | 0.79 | -6.8 / -4.5 % | -0.8 / -1.1 % |
+
+  The flux of all modes in LHD at 3.60 m and $\rho=0.56$ changes from 16 to 8 points by 0.7 % (ions) and 0.9 % (electrons), at a third of the processor time.
 - With given density the modes carry the total heat flux, $\mathbf y_k$ without $-\frac52T\Gamma$, because the particle flux that holds this density is unknown.
 - The same modes carry [tungsten](impurity-transport.md#density-and-radiation).
 - Magnetic fluctuations take part with $\beta$ of the state. The line of an ellipse has the pressure gradient of the state and the shift that it causes,

@@ -7,6 +7,9 @@ module circular_torus
     type, extends(flux_equilibrium_t) :: torus_t
         real(dp) :: a = 0.5_dp, r0 = 100, b0 = 2, iota0 = 0.7_dp, shear = 0
         real(dp) :: up = 1 !! direction of theta
+        !> B is multiplied by 1 + 2 helical rho^2 cos(2 theta - periods zeta) for r0 >> a
+        real(dp) :: helical = 0
+        integer :: periods = 0
     contains
         procedure :: evaluate
     end type torus_t
@@ -15,7 +18,7 @@ contains
         class(torus_t), intent(in) :: self
         real(dp), intent(in) :: rho, theta, zeta
         type(flux_point_t), intent(out) :: point
-        real(dp) :: r, ct, st, cz, sz, h(3), v(3)
+        real(dp) :: r, ct, st, cz, sz, h(3), v(3), wave(2)
         ct = cos(theta); st = sin(theta); cz = cos(zeta); sz = sin(zeta)
         r = self%r0 + self%a*rho*ct
         h = [cz, sz, 0.0_dp]; v = [0.0_dp, 0.0_dp, self%up]
@@ -39,6 +42,13 @@ contains
             point%lam0(:2) = -e*st*[rho, 1.0_dp]
             point%lam([1, 3, 4]) = e*[-rho*ct, -ct, rho*st]
         end associate
+        ! lambda = helical rho^2 sin(2 theta - periods zeta) more
+        wave = self%helical*[cos(2*theta - self%periods*zeta), sin(2*theta - self%periods*zeta)]
+        associate (n => self%periods)
+            point%lam0 = point%lam0 + wave(2)*[rho**2, 2*rho, 2.0_dp]
+            point%lam = point%lam + [2*rho**2*wave(1), -n*rho**2*wave(1), 4*rho*wave(1), &
+                -4*rho**2*wave(2), 2*n*rho**2*wave(2), -2*n*rho*wave(1), -n**2*rho**2*wave(2)]
+        end associate
     end subroutine evaluate
 end module circular_torus
 
@@ -46,7 +56,9 @@ program test_itg_lines
     !! Turbulence laws of field lines (docs/profile-transport.md, "Stellarator turbulence")
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use circular_torus, only: torus_t
+    use milca_gk_line, only: gk_line_t, gk_species_t, gk_line_setup, gk_line_root
     use milca_itg_lines, only: field_line, itg_line, itg_faces
+    use milca_profile_turbulence, only: turbulent_line_t, turbulent_lines
     use milca_profile_geometry, only: profile_geometry_t, geometry_ellipse, geometry_chart
     use milca_profile_transport, only: profile_model_t, profile_input_t, profile_state_t, &
         profile_solve, profile_observables, inputs, observables
@@ -59,6 +71,7 @@ program test_itg_lines
     case ('faces'); call faces()
     case ('fluxes'); call fluxes()
     case ('tangent'); call tangent()
+    case ('wells'); call wells()
     case default; error stop 'unknown case'
     end select
 contains
@@ -107,6 +120,44 @@ contains
         ! Points n of the line, 14 changes of sign, and the inverse aspect ratio rho a/r0
         if (worst > 5.0e-3_dp) error stop 'averages'
     end subroutine circular
+
+    subroutine wells()
+        !! The points that turbulent_lines gives the line of a heliotron, 20 helical wells per turn,
+        !! resolve an ion mode: omega differs by 2.5 % from that on a line four times finer, with half
+        !! of the points by 13 %
+        type(torus_t) :: eq
+        type(profile_geometry_t) :: g
+        type(turbulent_line_t) :: self(1)
+        complex(dp) :: omega(2)
+        real(dp), allocatable :: fine(:, :)
+        integer :: status
+        eq = torus_t(r0=3.3_dp, iota0=0.5_dp, helical=0.2_dp, periods=10)
+        call geometry_chart(eq, eq%periods, 1.0_dp, eq%r0, 40, 0.9_dp, g, status)
+        if (status == 0) call turbulent_lines(eq, eq%periods, 1.0_dp, g, [23], self, status)
+        if (status /= 0) error stop 'line with helical wells'
+        allocate (fine(8, 4*size(self(1)%line, 2)))
+        call field_line(eq, 0.50625_dp, 0.0_dp, 0.0_dp, self(1)%minor, self(1)%field, &
+            self(1)%dl/4, fine, status)
+        if (status /= 0) error stop 'finer line with helical wells'
+        omega = [mode(self(1)%line, self(1)%dl), mode(fine, self(1)%dl/4)]
+        print '(a, i5, 4f9.5, es9.1)', 'points, modes, difference:  ', size(self(1)%line, 2), omega, &
+            abs(omega(1)/omega(2) - 1)
+        if (abs(omega(1)/omega(2) - 1) > 0.05_dp) error stop 'points along the line'
+    end subroutine wells
+
+    complex(dp) function mode(line, dl) result(omega)
+        real(dp), intent(in) :: line(:, :), dl
+        type(gk_line_t) :: t
+        complex(dp) :: phi(size(line, 2))
+        integer :: status
+        t%dl = dl; t%bmag = line(1, :); t%wave2 = line(3, :)/line(1, :)**2
+        t%curvature = line(5, :); t%gradb = line(6, :)
+        call gk_line_setup(t, 14, 6, 10, 2)
+        omega = (0.09_dp, 0.13_dp); phi = 0
+        call gk_line_root(t, [gk_species_t(fprim=1.0_dp, tprim=3.0_dp), gk_species_t(charge=-1.0_dp, &
+            mass=1/1836.0_dp, fprim=1.0_dp, tprim=3.0_dp, nu=0.1_dp)], 0.35_dp, 1.0e-7_dp, omega, phi, status)
+        if (status /= 0 .or. aimag(omega) <= 0) error stop 'mode of the line'
+    end function mode
 
     pure real(dp) function sign_of(i, bit)
         integer, intent(in) :: i, bit
