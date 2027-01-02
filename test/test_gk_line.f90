@@ -12,7 +12,8 @@
 !!     benchmarks/linear/ITG_cyclone/itg_miller_kinetic_electrons_correct.out.nc of
 !!     https://bitbucket.org/gyrokinetics/gx (MIT licence), growth of |phi|^2 from t = 34 to 40,
 !!     and equal particle fluxes of ions and electrons;
-!! (f) all roots in a region: the leading one and those that further columns and nodes give.
+!! (f) all roots in a region: the leading one and those that further columns and nodes give,
+!!     the leading two with start values of a coarse velocity grid.
 !! (g) kinetic ballooning mode with magnetic fluctuations at beta = 0.015 against GX,
 !!     benchmarks/linear/KBM/kbm_miller_correct.out.nc, mean over the second half of the run;
 !! (h) leading mode of a sheared flow with magnetic fluctuations on two pitch grids;
@@ -38,7 +39,7 @@ program test_gk_line
     real(dp), parameter :: ky(3) = [0.3_dp, 0.4_dp, 0.5_dp], gamma(3) = [0.231_dp, 0.264_dp, 0.254_dp]
     complex(dp), parameter :: ballooning(3) = [(1.0759_dp, 0.3137_dp), (1.3378_dp, 0.2433_dp), (1.5989_dp, 0.1693_dp)]
     type(gk_eik_t) :: e, x
-    type(gk_line_t) :: t
+    type(gk_line_t) :: t, short
     type(gk_species_t) :: s(2), one(1)
     character(512) :: path
     complex(dp) :: w, om(1), few(8), many(14)
@@ -133,6 +134,18 @@ program test_gk_line
     call check('leading root of the region', abs(few(1) - w)/abs(w), 1e-7_dp)
     call check('the same by more nodes', abs(many(1) - w)/abs(w), 1e-7_dp)
     if (count < 2) error stop 'only one root'
+    ! Start values of a coarse velocity grid, and the second root when the first is known
+    short = t
+    call gk_line_setup(short, 7, 3, 6)
+    call gk_line_modes(t, s, ky(3), (0.0_dp, 0.3_dp), [0.8_dp, 0.25_dp], 40, 1e-8_dp, many, &
+        psi, all, st, wanted=1, coarse=short)
+    if (st /= 0 .or. all < 1) error stop 'search that stops'
+    call check('leading root from a coarse grid', abs(many(1) - w)/abs(w), 1e-7_dp)
+    if (all >= count) error stop 'the search did not stop'
+    call gk_line_modes(t, s, ky(3), (0.0_dp, 0.3_dp), [0.8_dp, 0.25_dp], 40, 1e-8_dp, many, &
+        psi, all, st, wanted=2, coarse=short, known=few(:1))
+    if (st /= 0 .or. all < 1) error stop 'search with a known root'
+    call check('root after the known one', abs(many(1) - few(2))/abs(few(2)), 1e-7_dp)
 
     ! (g)
     t%beta = 0.015_dp

@@ -370,7 +370,7 @@ contains
                 a(i) = im*((drift(i - 1) + drift(i))/2 - omega)*time(i)
             end do
         end associate
-        call leg(a, decay, start, finish, d_decay, d_start, d_finish)
+        call leg(size(a), a, decay, start, finish, d_decay, d_start, d_finish)
         source = -im*(omega*s%charge/s%temperature*p%source(1) &
             - ky*(s%fprim*p%source(2) + s%tprim*p%source(3)))
         most = 2*n
