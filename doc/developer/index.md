@@ -32,8 +32,12 @@ Tests carry a tier label (`fast` or `slow`) and model-class labels (`core`,
 `fem2d`, `pairs`, `equilibrium`, `mhd`, `classical`, `quantum`, `continuum`,
 `apps`). Tests declare the processors they use, and `-j N` runs as many as fit
 in N processors. [fo](https://github.com/lazy-fortran/fo) `test`
-runs the tests that have not passed with the same program and data before. It
-runs after each merge, and at night with the slow tests.
+runs the tests that have not passed with the same program and data before.
+
+After a merge, `.github/ci/check` compiles what changed since the last check and
+`.github/ci/affected` runs the tests whose program, files or data changed, which
+takes minutes. Merges during a check are checked together by the next one, whose
+log lists them. At night the whole suite runs with the slow tests.
 
 ## Code layout
 

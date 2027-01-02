@@ -7,6 +7,7 @@ the test reads. -n only lists the tests to run. What counts as read:
 - files and folders of the repository whose path is in the command, in the
   environment or in the program itself. Without a path below the top folder,
   all files that are no sources or notes,
+- shared libraries of the build that a program or script names,
 - the same of the tests it depends on.
 The commit that milca_build_info writes into programs does not count. A test
 that looks at the whole build folder always runs.
@@ -91,7 +92,6 @@ def keys(tests):
             return None
         read = [name, *command, str(t['set'].get('ENVIRONMENT')), str(t['set'].get('WILL_FAIL')),
                 str(t['set'].get('PASS_REGULAR_EXPRESSION')), str(t['set'].get('FAIL_REGULAR_EXPRESSION'))]
-        read += libraries
         text = '\n'.join([*command, *t['set'].get('ENVIRONMENT', [])])
         folder = t['set'].get('WORKING_DIRECTORY', build)
         if not folder.startswith(build):
@@ -102,6 +102,7 @@ def keys(tests):
                 continue
             data = content(path)
             program = data[:4] in (b'\x7fELF', b'\xcf\xfa\xed\xfe')
+            read += [digest(lib) for lib in libraries if os.path.basename(lib).encode() in data]
             read += inputs(data, program)
             if not program and re.search(rb'CMAKE_CURRENT_LIST|CMAKE_SOURCE_DIR|dirname|__file__', data):
                 read += tree(root)
@@ -124,7 +125,7 @@ def main():
     only_list = arguments[0] == '-n'
     store, *options = arguments[only_list:]
     global libraries
-    libraries = [digest(os.path.join(folder, f)) for folder, _, files in sorted(os.walk(build))
+    libraries = [os.path.join(folder, f) for folder, _, files in sorted(os.walk(build))
                  for f in sorted(files) if f.endswith(('.so', '.dylib'))]
     listing = ['ctest', '--test-dir', build, '--show-only=json-v1']
     every = json.loads(subprocess.run(listing, capture_output=True, check=True).stdout)['tests']
