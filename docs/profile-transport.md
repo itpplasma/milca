@@ -265,8 +265,22 @@ flow of the measured toroidal rotation.
 The last two lines take the modes without rotation where the rotation was not measured.
 
 - The modes describe the ions better than the closed laws and the electrons worse. They have no prescribed threshold.
-- JET with hot ions stays a factor of 2 to 3 too cold in all models. Its shear of the electric drift changes the temperatures by less than 12 %. Fast ions are not contained.
+- JET with hot ions stays a factor of 2 to 3 too cold in all models. Its shear of the electric drift changes the temperatures by less than 12 %, fast ions by 18 % (next table).
 - JT-60U gets the ions right within 12 % and the electrons up to a factor of 2 too hot.
+
+**Fast ions of the beams** in the four discharges whose density and pressure of fast ions are in the database (`fast=1` of [profile_database.py](../benchmarks/profile-transport/profile_database.py)). Model over
+measurement at $\rho=0.4$, magnetic fluctuations included, no rotation:
+
+| Discharge | $T_e$ without, with fast ions | $T_i$ without, with fast ions |
+|---|---|---|
+| TFTR 74897, H-mode | 1.05, 1.10 | 1.22, 1.54 |
+| TFTR 102257, supershot | 1.19, 1.24 | 1.32, 1.75 |
+| DIII-D 118446, hybrid | 1.01, 1.00 | 0.83, 0.88 |
+| JET 40542, hot ions | 0.49, 0.54 | 0.34, 0.40 |
+| rms of the logarithm | 0.37, 0.33 | 0.57, 0.58 |
+
+Fast ions heat the thermal ions in all four. This helps JET and DIII-D and makes TFTR worse, so that the error stays the same. They are not the reason why JET comes out cold: of its factor 2.9 they
+take 1.2. Without magnetic fluctuations TFTR 74897 has 1.04 and 1.38 with fast ions. The [rule](gyrokinetics.md#field-line-integral) understates their effect at finite $\beta$.
 
 **Cause of the error of the electrons.** Fluxes at the measured gradients against the power balance, at $r/a$ = 0.3 to 0.8 of these seven discharges and of two of DIII-D
 ([channel_fluxes.py](../benchmarks/turbulent-flux/channel_fluxes.py)), with rotation and magnetic fluctuations. TGLF with its saturation rule SAT2, another linear solver and another rule
