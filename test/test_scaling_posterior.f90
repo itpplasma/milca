@@ -37,6 +37,7 @@ program test_scaling_posterior
     call identities(.false.)
     call identities(.true.)
     call quadrature()
+    call far_tail()
     call restricted()
     call attenuation()
     call new_device()
@@ -220,6 +221,36 @@ contains
         call spread_of(mean, predicted, deviation)
         call check('quadrature: sampler, mean', abs(predicted - mean_m), 4*deviation/sqrt(fit%bulk(2)))
     end subroutine quadrature
+
+    subroutine far_tail()
+        ! Six rows of two devices leave level and slope between the devices to their priors. Of many draws some have
+        ! standard deviations for which the matrix has no factor in double precision. Reference: trapezoidal rule
+        integer, parameter :: rows = 6, points = 48
+        type(scaling_posterior_t) :: fit
+        type(scaling_prior_t) :: prior
+        type(hierarchy_level_t) :: device(1)
+        real(dp) :: inputs(rows, 1), values(rows), t(3), f, g(3), sum_f, low, high
+        integer :: i, j, k
+        logical :: good
+        inputs(:, 1) = [0.0_dp, 0.3_dp, 0.7_dp, 1.0_dp, 1.4_dp, 1.9_dp]
+        values = [0.1_dp, 0.35_dp, 0.6_dp, 1.3_dp, 1.5_dp, 2.1_dp]
+        device(1)%at = [1, 1, 1, 2, 2, 2]; device(1)%slopes = .true.; device(1)%only = [1]
+        call fit%setup(inputs, values, device, [integer ::], inputs(:0, :), values(:0), prior, .false.)
+        low = -12; high = 6; sum_f = 0
+        do i = 0, points
+            do j = 0, points
+                do k = 0, points
+                    t = low + (high - low)*[i, j, k]/points
+                    call fit%marginal(t, f, g, good)
+                    if (good) sum_f = sum_f + exp(f)
+                end do
+            end do
+        end do
+        sum_f = log(sum_f*((high - low)/points)**3)
+        call fit%approximate(200000, 1_int64)
+        call check('far tail: status', real(fit%status, dp), 0.5_dp)
+        call check('far tail: ln evidence over its error', abs(fit%log_evidence - sum_f)/fit%log_evidence_error, 4.0_dp)
+    end subroutine far_tail
 
     subroutine spread_of(v, mean, deviation)
         real(dp), intent(in) :: v(:)
