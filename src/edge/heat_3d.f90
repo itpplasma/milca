@@ -36,6 +36,9 @@ module milca_heat_3d
         !> The density at the wall follows from the momentum on the way there. Otherwise it is that
         !> of the node, and the ions leave with the speed of sound even if they were faster.
         logical :: wall_momentum = .true.
+        !> Momentum leaves through a plate with the mean speed of the last cell and the plate and not
+        !> with that of the plate.
+        logical :: mean_speed = .false.
         !> The flow along the field carries the density upstream and not the mean flux of both ends.
         logical :: upstream_density = .false.
         !> Share of the first-order part of (12) between similar ends, 1 as written there.

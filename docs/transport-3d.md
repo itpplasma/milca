@@ -79,6 +79,7 @@ Nine settings bring these closures to the form of published runs of edge codes. 
 | `drift_stress = F` | \(W\) of (2a) | \(W=0\), the stress of the flow along the field alone. A rigid rotation then has a stress, which is wrong, but small in front of walls | SOLPS-ITER. Its manual of the equations (B2-SOLPS5.2, 31 August 2022, page 47) multiplies the strain of both drifts by zero, and the published state of TCV-X21 keeps the momentum without them, on closed surfaces as well |
 | `coulomb_log_cold` | \(24-\ln(\sqrt n/T_e)\) above \(e^2\) eV | \(23-\ln(\sqrt n/T_e^{3/2})\) everywhere | SOLPS-ITER. The formulary limits it to cold electrons, and at 75 eV it is 9 % too large |
 | `wall_density = 'cell'` | \(n_t\) from the momentum, (17a) | \(n_t=n\) of the cell in front of the plate, of which \(nc_s\) ions leave even if the flow there is faster. They keep the momentum and the energy of their own speed, see below | SOLPS-ITER. In the published states of TCV-X21 ([Zenodo](https://doi.org/10.5281/zenodo.23217588)) the ion flux to the plates is \(nc_s\) of the last cell. (17a) gives half of it for plasma at rest in the cell and the same at \(u=c_s\), and keeps the momentum between cell and plate |
+| `wall_speed = 'mean'` | momentum leaves through the plate with the speed \(u_w\) there | with \((u_w+u)/2\) from the last cell, \(u\) its speed, for what comes along the field and with E x B. Needs `wall_density = 'cell'` | The published momentum flux of deuterium through the plates of TCV-X21 fits this speed better than \(u_w\). Inferred from the output alone, see below |
 | `flow_density = 'upstream'` | mean flux of both ends in (12) | the density of the end that the mean flow leaves times the mean of \(u\). Momentum and heat belong to the end that the whole flux (12) leaves | SOLPS-ITER, the same states. Of first order in the step, where the mean is of second |
 | `centrifugal_drift = F` | \(G_n,G_u,G_E\) [below](#potential-and-drifts) | \(G_n=nT_i\), \(G_u=2nuT_i\), \(G_E=n(\frac52T_i^2+3kT_i)\), which leaves \(\frac52nT_i^2\) as the heat | SOLPS-ITER, whose published magnetic drift is that of \(p_i\) alone. At \(u=0.5\sqrt{T_i/m_i}\) the centrifugal force adds 13 % to the drift of the ions |
 
@@ -280,6 +281,10 @@ Far from the steady state the viscosity of (2a) is held in the slopes, between c
 
 With `wall_density = 'cell'` the plates of SOLPS-ITER set \(u=c_s\) (boundary condition 13 of its manual), and its plasma is hardly ever faster. Where \(u>c_s\) in the last cell, momentum and energy leave with \(c_s+(u-c_s)^2/(u-0.9c_s)\), which is \(c_s\) at \(u=c_s\) and \(u\) less a tenth of \(c_s\) at most.
 With \(c_s\) for both, the plasma keeps the rest of its momentum and speeds up further, and the heat of the ions pays for the lost energy until none is left: no steady state exists.
+
+**Speed of the momentum through a plate.** Both speeds lead to the same flow on fine grids. In the isothermal flow of a uniform source between two plates, \(n(c_s^2+u^2)\) is constant and \(1-u/c_s\approx\sqrt{2h}\) at the distance \(h\) from the plate in units of the half length.
+With \(u_w\) the pressure in the middle is exact on every grid, \(2\Gamma m_ic_s\) for the flux \(\Gamma\) to the plate, but the last cell is much too slow. With the mean speed it is \(\frac12(3+u/c_s)\,\Gamma m_ic_s\), too low by an error that falls only with \(\sqrt h\), and the last cell is closer to the exact speed.
+The default keeps the momentum. The mean speed serves comparisons on the same grid.
 TCV-X21 with atoms and conduction without the
 kinetic reduction (`free_length_m` below zero) converges from there in 21 steps, from the start at rest it stalls.
 
@@ -589,6 +594,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | the same, power on the wall | \(<10^{-8}\) |
 | uniform plasma at rest in a varying field, change of \(n\) and \(u\) | \(2\cdot10^{-14}\) |
 | ions pushed to 1.3 times the speed of sound between two plates, `wall_density = 'cell'`: momentum at the plate over the push (`density_choices`) | 0.97 |
+| isothermal flow of a uniform source between two plates, momentum at the plate with \(u_w\) and with the mean speed: pressure in the middle against \(2\) and \(\frac12(3+u/c_s)\) (`density_choices`) | \(2\cdot10^{-5}\) |
 | two flows that meet where the pressure falls, `flow_density = 'upstream'`: largest change of the momentum per step of \(u\), step halved (`density_choices`) | 0.50 of it |
 | potential \(2T_e/e\) too high in thin cells at the plates, plasma found again (`potential`) | \(3\cdot10^{-14}\) |
 | Jacobian with flow | \(6\cdot10^{-9}\) |

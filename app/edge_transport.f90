@@ -77,7 +77,8 @@ program edge_transport_main
     character(len=8) :: limit_form = 'smooth'
     ! Density at the wall from the 'momentum' on the way there or that of the 'cell', and density
     ! that flows along the field, the 'mean' flux of both ends or that 'upstream'.
-    character(len=8) :: wall_density = 'momentum', flow_density = 'mean'
+    ! Momentum leaves through a plate with the speed at the 'plate' or the 'mean' of it and the last cell.
+    character(len=8) :: wall_density = 'momentum', flow_density = 'mean', wall_speed = 'plate'
     ! Share of the first-order part of the flow along the field between similar cells.
     real(dp) :: flow_damping = 1
     ! centrifugal_drift = F leaves the centrifugal force of the flow out of the magnetic drifts.
@@ -229,7 +230,7 @@ program edge_transport_main
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, stress_limit, flute_limit, &
-        limit_form, wall_density, flow_density, flow_damping, centrifugal_drift, thermal_force_limited, coulomb_log_cold, drift_stress, low_collisionality, &
+        limit_form, wall_density, flow_density, wall_speed, flow_damping, centrifugal_drift, thermal_force_limited, coulomb_log_cold, drift_stress, low_collisionality, &
         conduction_ratio, potential, d_current_m2_s, d_current_per_ev, secondary_electrons, &
         poloidal_flow, exchange_rho, drifts, drift_rho, &
         inner_at_m, outer_at_m, private_at_m, inner_density_m3, side_leak, &
@@ -966,6 +967,10 @@ contains
             error stop 'edge_transport: wall_density or flow_density'
         model%wall_momentum = wall_density == 'momentum'
         model%upstream_density = flow_density == 'upstream'
+        ! The density that follows from the momentum at the plate knows only the speed there.
+        if (.not. any(wall_speed == [character(8) :: 'plate', 'mean']) .or. &
+            (wall_speed == 'mean' .and. wall_density /= 'cell')) error stop 'edge_transport: wall_speed'
+        model%mean_speed = wall_speed == 'mean'
         if (.not. (flow_damping >= 0 .and. flow_damping <= 1)) error stop 'edge_transport: flow_damping'
         model%damping = flow_damping; model%centrifugal = centrifugal_drift
         model%limit_force = thermal_force_limited; model%cold_log = coulomb_log_cold

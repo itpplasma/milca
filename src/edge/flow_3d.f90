@@ -609,6 +609,7 @@ contains
                 merge(1.0_dp, 0.0_dp, model%wall_momentum), &
                 merge(1.0_dp, 0.0_dp, .not. model%wall_momentum .and. v > slip*sqrt(qe*(many(1)* &
                 exp(z(1)) + many(2)*exp(z(2)))/model%ion_mass(m%from(l)))), &
+                merge(1.0_dp, 0.0_dp, model%mean_speed), &
                 t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
                 t(9, 1), t(10, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), &
                 t(7, 2), t(8, 2), t(9, 2), t(10, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), &
@@ -662,7 +663,7 @@ contains
         real(dp) :: carried(3)
         logical :: core(m%n), behind(m%n), first_time
         real(dp) :: far(5), warm(5), rich(2), ends(2), means(2), t(9, 7), h(5), z(2), w(2), dw(2, 5), both, &
-            df(8, 5), wl(8), sg, aa, ab, b0, kin, own(5), lost_atoms(5), x
+            df(8, 5), wl(8), send, half, lead, sg, aa, ab, b0, kin, own(5), lost_atoms(5), x
         integer :: nf, nt, to(9), n, l, a, k, q, e, bad, s
         !> Share of the flow along the field in the speed of sound at each cell of the wall and its
         !> derivatives in the potential flux, in ln Te and ln Ti there, those of the terms of a leg
@@ -696,7 +697,7 @@ contains
         !$omp parallel do schedule(dynamic, 64) reduction(+:bad) &
         !$omp private(a, k, far, warm, rich, ends, means, t, kin) &
         !$omp private(h, z, w, dw, df, wl, sg, aa, ab, both, b0, own, s, good, x, more_out, &
-        !$omp rise, moved, e, drag)
+        !$omp rise, moved, e, drag, send, half, lead)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
@@ -749,22 +750,27 @@ contains
                     more_out = (1 - slip(1, a))*rise
                     kin = model%ion_mass(a)*(speed*y(4, a))**2/2
                     both = wl(8)**2/(2*model%ion_mass(a)*wl(7))
+                    half = merge(0.5_dp, 0.0_dp, model%mean_speed)
+                    lead = model%ion_mass(a)*own(4)
+                    send = (1 - half)*wl(8) + half*lead*wl(7)
                     rich = qe*[2.5_dp, model%gamma(2)]*exp(y(:2, a) + [model%richer(1, a), &
                         model%richer(2, a)])
                     enters(:, l) = more_out*[rich(1)*wl(7), rich(2)*wl(7) + both, wl(7)]
-                    h = [rich(1)*wl(7), (rich(2) + kin)*wl(7) + both - own(4)*wl(8), wl(7), &
-                        sg*wl(8), 0.0_dp]
+                    h = [rich(1)*wl(7), (rich(2) + kin)*wl(7) + both - own(4)*send, wl(7), &
+                        sg*send, 0.0_dp]
                     g(1, :nf, l) = g(1, :nf, l) + more_out*h(:nf)
                     by(:, l, 2) = -rise*h
-                    moved(1:5) = push(moved(7), moved(8), rich, [kin, both, own(4)], wl(7:8), &
-                        sg)
+                    moved(1:5) = push(moved(7), moved(8), rich, [kin, both, own(4), half, lead], &
+                        wl(7:8), sg)
                     by(:, l, 1) = by(:, l, 1) + more_out*moved(1:5)
                     do s = 1, nf
-                        moved(1:5) = push(df(7, s), df(8, s), rich, [kin, both, own(4)], &
+                        moved(1:5) = push(df(7, s), df(8, s), rich, [kin, both, own(4), half, lead], &
                             wl(7:8), sg)
                         if (s < 3) moved(s) = moved(s) + rich(s)*wl(7)
                         if (s == 4) moved(2) = moved(2) + model%ion_mass(a)*speed**2*y(4, a)*wl(7) &
-                            - sg*speed*wl(8)
+                            - sg*speed*send
+                        if (s == 4) moved([2, 4]) = moved([2, 4]) + &
+                            half*model%ion_mass(a)*speed*wl(7)*[-sg*own(4), 1.0_dp]
                         g(1 + s, :nf, l) = g(1 + s, :nf, l) + more_out*moved(:nf)
                     end do
                 end if
@@ -1057,12 +1063,13 @@ contains
             end do
         end subroutine open_doors
 
-        !> Change of h with that of wl(7) and wl(8).
+        !> Change of h with those of wl(7), wl(8) and send.
         pure function push(d7, d8, heat, flow, now, sign1) result(dh)
-            real(dp), intent(in) :: d7, d8, heat(2), flow(3), now(2), sign1
-            real(dp) :: dh(5)
+            real(dp), intent(in) :: d7, d8, heat(2), flow(5), now(2), sign1
+            real(dp) :: dh(5), d9
+            d9 = (1 - flow(4))*d8 + flow(4)*flow(5)*d7
             dh = [heat(1)*d7, (heat(2) + flow(1))*d7 + flow(2)*(2*d8/now(2) - d7/now(1)) - &
-                flow(3)*d8, d7, sign1*d8, 0.0_dp]
+                flow(3)*d9, d7, sign1*d9, 0.0_dp]
         end function push
 
         !> Cross section of the legs that end next to the node of a leg over that of the leg.
