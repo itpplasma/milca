@@ -364,6 +364,10 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
   With `H = 0` for passing particles in `C` the growth rate at `nu = 0.1` was 12 % too low.
 - The flux of each species splits into the parts of `omega Z/T`, `f` and `t`: convection, diffusion and thermodiffusion.
 
+- With collisions the cost grows with the averages, whose number is that of the wells times the trapped cells. On two turns of a stellarator with 16 points per field
+  period a response takes 0.06 s in W7-X (188 points, 172 averages), 1.5 s in LHD at 3.60 m (834, 458) and 2.8 s in ATF (1072, 658) on one core. Most averages
+  reach one well alone, and sums over their own points replace the full product, which took 4 s of 6 s in LHD.
+
 | Test `gk_line` | Reference | Deviation |
 |---|---|---|
 | uniform `phi`, trapped particles, no drift | `H = (omega Z/T + omega_T) phi/omega` | 2e-15 |
@@ -377,6 +381,7 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | particle flux of ions and electrons | equal by (I4) | 3e-16, with `A` 3e-15 |
 | kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 1.1, 0.8, 0.9 % (complex `omega`) |
 | maxima of `B` apart by rounding | equal maxima | 2e-8 |
+| collisions with 9 wells and `A`: moments of a given field | matrix times this field | 1e-15 |
 
 <a id="derivatives-on-the-line"></a>**Derivatives on the line.** [gk_line_gradient.f90](../src/continuum/gk_line_gradient.f90) gives the derivatives of a root `omega` and of any sum
 `W = sum_s (a_s Gamma_s + b_s Q_s)` of the quasilinear fluxes in all inputs `p`: `B`, `|grad y|^2/B^2`, curvature and grad-B drift at every point, step of the
