@@ -64,6 +64,19 @@ needs simsopt. Relative field error, rms / max:
 | 10, 8, 4, 7 | 6.7e-4 / 1.9e-3 | 1.3e-3 / 4.0e-3 | 4.5e-3 / 1.8e-2 |
 | 12, 8, 4, 8 | 2.2e-4 / 1.2e-3 | 5.4e-4 / 2.7e-3 | 2.4e-3 / 1.2e-2 |
 
+With the option `x2` the plasma boundary lies in the unbounded exterior instead of region 3 (`milca_mrxmhd w7x_vacuum.toml 12 12 8 4 1 COILS CURRENTS
+mint=8 noband x2`, the coils of `field_vs_biot_savart.py` as polygons of 720 points, 50 in the full torus):
+
+| Modes, elements, degree, `mint` | region 1 | region 2 |
+|---|---|---|
+| 10, 8, 4, 7 | 6.3e-4 / 1.9e-3 | 1.2e-3 / 3.8e-3 |
+| 12, 8, 4, 8 | 1.9e-4 / 1.2e-3 | 5.2e-4 / 3.0e-3 |
+| 14, 8, 4, 9 | 1.0e-4 / 8.1e-4 | 3.4e-4 / 2.5e-3 |
+
+Both ways agree, so the error is that of the harmonics in the plasma regions and not of the outer field.
+Keep `mint` below the number of modes. With 8 modes and `mint=8` Newton did not converge within 9 minutes on 32 cores, while 10 modes with
+`mint=7` took 3 steps and 3.6 minutes and 14 with `mint=9` 3 steps and 14 minutes.
+
 The [gate](../../docs/equilibrium-mrxmhd.md#gates) of 1e-4 is not met.
 
 ## Tests
