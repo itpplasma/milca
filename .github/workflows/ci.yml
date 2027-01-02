@@ -1,10 +1,9 @@
-# Merges land at once, without a required check. After each merge to main the
-# check job builds and runs the tests that have not passed with the same
-# program and data before. The nightly run does the same with the slow tests.
-# A nightly run of an unchanged main is skipped, except on Sundays. Kept
-# between runs are fo and its list of passed tests, not the build. Everything
-# runs in the gcc:16 image (GNU Fortran 16 on Debian), with the Debian packages
-# that .github/ci/apt-packages lists, one per line.
+# Merges land at once, without a required check. After a merge to main the check
+# job builds what changed and runs the tests that read anything that changed
+# (.github/ci/affected). The nightly run does the whole suite with the slow
+# tests. A nightly run of an unchanged main is skipped, except on Sundays.
+# Everything runs in the gcc:16 image (GNU Fortran 16 on Debian), with the Debian
+# packages that .github/ci/apt-packages lists, one per line.
 name: ci
 on:
   push:
@@ -16,9 +15,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  # One run per merged commit: a group per ref would cancel waiting runs and
-  # lose which merge broke a test.
-  group: ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  # One check at a time: of the merges that come meanwhile the newest waits and
+  # checks all of them. Its log lists the commits since the last check.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   check:
@@ -28,9 +27,8 @@ jobs:
     timeout-minutes: 360
     permissions:
       contents: read
-      actions: read
+      actions: write # to delete the builds before the last two
     env:
-      FPM_VERSION: 0.13.0
       GIT_TERMINAL_PROMPT: 0
       MPLBACKEND: Agg
       DEBIAN_FRONTEND: noninteractive
@@ -41,7 +39,7 @@ jobs:
       - name: Base packages
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends cmake ninja-build curl ca-certificates jq python3 > /dev/null
+          apt-get install -y -qq --no-install-recommends cmake ninja-build curl ca-certificates jq python3 zstd > /dev/null
           # The image installs GCC under /usr/local; tests that run with a
           # minimal PATH expect a distribution's /usr/bin.
           for t in gcc g++ gfortran cpp gcc-ar gcc-nm gcc-ranlib gcov; do
@@ -49,47 +47,24 @@ jobs:
           done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 50
           persist-credentials: false
       - name: Repository packages
         if: hashFiles('.github/ci/apt-packages') != ''
         run: grep -v '^#' .github/ci/apt-packages | xargs apt-get install -y -qq --no-install-recommends > /dev/null
-      - name: Places
+      - name: System
+        # Another compiler or library starts from nothing
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          fo=$(git ls-remote https://github.com/lazy-fortran/fo.git refs/heads/main | cut -f1)
-          test -n "$fo"
-          echo "FO_COMMIT=$fo" >> "$GITHUB_ENV"
-          echo "FO_TOOLS=$RUNNER_TOOL_CACHE/fo-$fo" >> "$GITHUB_ENV"
-          echo "FO_CACHE_DIR=$RUNNER_TEMP/fo-cache" >> "$GITHUB_ENV"
-      - name: fo cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.FO_TOOLS }}
-          key: fo-gcc16-${{ env.FO_COMMIT }}-fpm-${{ env.FPM_VERSION }}
-      - name: fo
-        run: |
-          # fo at main, built once per commit with fpm's release binary of the
-          # pinned checksum.
-          if [ ! -x "$FO_TOOLS/bin/fo" ]; then
-            mkdir -p "$FO_TOOLS/bin"
-            curl -fsSL -o "$FO_TOOLS/bin/fpm" \
-              "https://github.com/fortran-lang/fpm/releases/download/v$FPM_VERSION/fpm-$FPM_VERSION-linux-x86_64-gcc-12"
-            echo "2e50a8649ac4136b9cf6b63c5d1b01adf26c02eedc18f32e16261c0ce655d46d  $FO_TOOLS/bin/fpm" | sha256sum -c -
-            chmod +x "$FO_TOOLS/bin/fpm"
-            git init --quiet "$RUNNER_TEMP/fo-src"
-            git -C "$RUNNER_TEMP/fo-src" fetch --quiet --depth 1 https://github.com/lazy-fortran/fo.git "$FO_COMMIT"
-            git -C "$RUNNER_TEMP/fo-src" checkout --quiet FETCH_HEAD
-            (cd "$RUNNER_TEMP/fo-src" && "$FO_TOOLS/bin/fpm" install --profile release --prefix "$FO_TOOLS")
-          fi
-          echo "$FO_TOOLS/bin" >> "$GITHUB_PATH"
-      - name: Passed tests
+          echo "SYSTEM=$( (gfortran -v 2>&1; dpkg-query -W) | sha256sum | cut -c1-16)" >> "$GITHUB_ENV"
+      - name: Last build and passed tests
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.FO_CACHE_DIR }}
-          key: passed-fast-${{ github.run_id }}
-          restore-keys: passed-fast-
-      - name: Check
+          path: build
+          key: build-${{ env.SYSTEM }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: build-${{ env.SYSTEM }}-
+      - name: Build
+        id: build
         run: |
           # Tests of permission errors need a user that file modes bind, so
           # they do not run as the container's root.
@@ -97,13 +72,27 @@ jobs:
           chown -R ci "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
           git config --system --add safe.directory "$GITHUB_WORKSPACE"
           exec setpriv --reuid=ci --regid=ci --init-groups env HOME=/home/ci \
-            ./.github/ci/check
-      - name: Keep the passed tests
-        if: ${{ !cancelled() }}
+            ./.github/ci/check build
+      - name: Tests
+        run: |
+          exec setpriv --reuid=ci --regid=ci --init-groups env HOME=/home/ci \
+            ./.github/ci/check test
+      - name: Keep the build and the passed tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.FO_CACHE_DIR }}
-          key: passed-fast-${{ github.run_id }}
+          path: build
+          key: build-${{ env.SYSTEM }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Delete the builds before the last two
+        # One takes 1 GB of the 10 GB that the repository has for all caches
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api() { curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$@"; }
+          caches=$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/caches
+          api "$caches?key=build-&sort=created_at&direction=desc&per_page=100" |
+            jq -r '.actions_caches[2:][].id' | while read -r id; do api -X DELETE "$caches/$id"; done
   nightly-checked:
     # Fast tests built with -fcheck=all and signalling-NaN initialisation
     # (debug preset): unallocated arrays, out-of-bounds indices and

@@ -16,6 +16,8 @@ add_executable(test_bundle_run test/test_bundle_run.f90)
 target_link_libraries(test_bundle_run PRIVATE milca_bundle)
 add_test(NAME bundle_run COMMAND test_bundle_run WORKING_DIRECTORY ${directory})
 set_tests_properties(bundle_run PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
+# Both write their bundles and inputs into the same directory
+set_tests_properties(plasma_bundle bundle_run PROPERTIES RESOURCE_LOCK plasma-bundle-test)
 milca_test_labels(bundle_run fast CLASSES mhd TARGETS test_bundle_run)
 add_executable(test_bundle_routes test/test_bundle_routes.f90)
 target_link_libraries(test_bundle_routes PRIVATE milca_bundle)
