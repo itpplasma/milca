@@ -953,8 +953,8 @@ contains
                 do i = 1, points(1)
                     call self%evaluate(base, between(range, points(1), i), &
                         between(hot, points(2), j), m, op, .false.)
-                    needed(i, j) = max(op%needed, 0.0_dp)
-                    if (.not. op%exists) needed(i, j) = huge(1.0_dp)
+                    needed(i, j) = merge(max(op%needed, 0.0_dp), huge(1.0_dp), op%exists)
+                    if (.not. op%exists) cycle
                     ! While the plasma heats up it absorbs the installed power, with which some
                     ! density limits rise
                     more = max(op%y(self%node(I_AUXILIARY)) - log(op%loss), 0.0_dp)

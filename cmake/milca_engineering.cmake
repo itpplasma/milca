@@ -23,6 +23,11 @@ add_test(NAME magnets_program COMMAND device_engineering test/data/coil_box/magn
 set_tests_properties(magnets_program PROPERTIES TIMEOUT 60 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4" PASS_REGULAR_EXPRESSION "current of one coil .MA. +1[.]8750E[+]00")
 milca_test_labels(magnets_program fast CLASSES equilibrium apps TARGETS device_engineering)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/margin-error)
+add_test(NAME magnets_margin_error COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_margin_error.sh
+    $<TARGET_FILE:device_engineering> WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/margin-error)
+set_tests_properties(magnets_margin_error PROPERTIES TIMEOUT 60)
+milca_test_labels(magnets_margin_error fast CLASSES equilibrium apps TARGETS device_engineering)
 # 164 MA between 2.38 and 2.99 m: 53.7 MN/m on each of the 18 legs by the integral of j B r, 53.0 MN/m
 # from the forces between separate legs
 add_test(NAME structure_program COMMAND device_engineering examples/engineering/structure.nml
