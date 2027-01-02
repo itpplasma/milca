@@ -1,13 +1,13 @@
 # Electron cyclotron waves (docs/electron-cyclotron-waves.md).
 target_sources(milca_mhd PRIVATE src/generated/milca_ec_wave_leaves.f90 src/mhd/shkarofsky.f90
-    src/mhd/ec_waves.f90 src/mhd/ec_deposition.f90 src/mhd/ec_passes.f90
+    src/mhd/current_drive.f90 src/mhd/ec_waves.f90 src/mhd/ec_deposition.f90 src/mhd/ec_passes.f90
     src/mhd/ec_slab.f90 src/mhd/ec_warm_slab.f90 src/mhd/ec_bernstein.f90
     src/mhd/ec_startup.f90)
 add_library(ec_test_media STATIC test/support/ec_test_media.f90)
 target_link_libraries(ec_test_media PUBLIC milca_ideal_flux_charts)
 add_executable(test_ec_waves test/test_ec_waves.f90)
 target_link_libraries(test_ec_waves PRIVATE ec_test_media)
-foreach(case functions vacuum slab cutoff snell absorption depth angle relativistic derivative torus)
+foreach(case functions vacuum slab cutoff snell absorption depth angle relativistic derivative torus kick)
     add_test(NAME ec_waves_${case} COMMAND test_ec_waves ${case})
     set_tests_properties(ec_waves_${case} PROPERTIES TIMEOUT 60
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
@@ -47,6 +47,18 @@ foreach(case published orbit window third depth)
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
     milca_test_labels(ec_startup_${case} fast CLASSES mhd TARGETS test_ec_startup)
 endforeach()
+# Response of the electron current of a flux surface
+add_executable(test_current_drive test/test_current_drive.f90)
+target_link_libraries(test_current_drive PRIVATE milca_mhd ec_test_media)
+foreach(case conductivity balance trapped electrons basis unit)
+    add_test(NAME current_drive_${case} COMMAND test_current_drive ${case})
+    set_tests_properties(current_drive_${case} PROPERTIES TIMEOUT 120
+        ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
+    milca_test_labels(current_drive_${case} fast CLASSES mhd TARGETS test_current_drive)
+endforeach()
+add_executable(benchmark_drive_response EXCLUDE_FROM_ALL
+    benchmarks/electron-cyclotron-waves/drive_response.f90)
+target_link_libraries(benchmark_drive_response PRIVATE milca_mhd)
 add_executable(ec_heating app/ec_heating.f90)
 target_link_libraries(ec_heating PRIVATE milca_ideal_vmec)
 # The sum over the shells is the absorbed power of 1 MW, for a tokamak and a stellarator
@@ -81,6 +93,17 @@ add_test(NAME ec_heating_bernstein
 set_tests_properties(ec_heating_bernstein PROPERTIES TIMEOUT 120 PROCESSORS 4 DEPENDS ec_heating_tokamak
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(ec_heating_bernstein fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)
+# Driven current: the shells hold the power and the current. The signs are checked against GENRAY in
+# benchmarks/electron-cyclotron-waves
+add_test(NAME ec_heating_current
+    COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_BINARY_DIR}/ec-heating
+    sh -c "$<TARGET_FILE:ec_heating> ${CMAKE_SOURCE_DIR}/examples/heating/tokamak_current.nml \
+        | awk '{print} /^absorbed/ {a = $3} /^driven current/ {c = $4; e = $5} \
+            NF == 4 && $1 + 0 > 0 && $1 < 1 {p += $2; i += $4} \
+            END {exit !(a > 0.2 && (p - a)^2 < 1e-9 && c < -10 && (i - c)^2 < 1e-6 && e < 0.02*(0 - c))}'")
+set_tests_properties(ec_heating_current PROPERTIES TIMEOUT 120 PROCESSORS 4 DEPENDS ec_heating_tokamak
+    ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(ec_heating_current fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)
 if(TARGET gen_ec_waves)
     add_test(NAME ec_wave_leaves_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_ec_waves>

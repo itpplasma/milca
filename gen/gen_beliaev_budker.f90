@@ -79,8 +79,16 @@ contains
             ['nus', 'nud'], [nus, nud])
     end subroutine frequencies
 
-    ! Integrand of juttner_exchange per dh, h = 2 (1 - cos) of the angle between u and u'. With
-    ! W = gamma gamma' w^3/r^2 U the projections on the directions e, e' of u, u' are
+    ! Projections of the kernel for juttner_exchange per dh, h = 2 (1 - c), c the cosine of the angle
+    ! between u and u'. The average of grad(P_l(xi) a(p)) . U . grad'(P_l(xi') c(q)) over the common
+    ! rotation of both is grad . U . grad' of a c P_l(c)/(2 l + 1) by the addition theorem. With the
+    ! directions e, e' of u, u' its coefficients are
+    !   a' c':      P_l k1,       k1 = e.U.e'
+    !   a' c/q:     P_l' k2,      k2 = e.U.(e - c e')
+    !   a/p c':     P_l' k3,      k3 = (e' - c e).U.e'
+    !   a c/(p q):  P_l' k4 + P_l'' k5,  k4 = tr U - e.U.e - e'.U.e' + c e.U.e',
+    !                             k5 = (e' - c e).U.(e - c e')
+    ! With W = gamma gamma' w^3/r^2 U the projections on e, e' are
     !   e.W.e = (gamma p' sin)^2, e'.W.e' = (gamma' p sin)^2, e.W.e' = gamma gamma' p p' sin^2
     ! and tr W = 2 w^2 + (p p' sin)^2, free of the cancellation of w^2 = r^2 - 1 at u = u'.
     subroutine exchange()
@@ -90,12 +98,13 @@ contains
         c = 1 - h/2; s2 = h*(1 - h/4)
         m = (p - q)**2/(gp*gq + p*q + 1) + p*q*h/2
         w2 = m*(m + 2)
-        scale = (1 + m)**2/(gp*gq*w2*sqrt(w2))/6
-        along = gp**2*q**2*s2; back = gq**2*p**2*s2; across = c*gp*gq*p*q*s2
+        scale = (1 + m)**2/(gp*gq*w2*sqrt(w2))/2
+        along = gp**2*q**2*s2; back = gq**2*p**2*s2; across = gp*gq*p*q*s2
         trace = 2*w2 + p**2*q**2*s2
-        call w%emit('juttner_exchange_leaf', ['p', 'q', 'h'], ['e1', 'e2', 'e3', 'e4'], &
-            [scale*across, scale*(along - across), scale*(back - across), &
-            scale*(trace - along - back + across)])
+        call w%emit('juttner_exchange_leaf', ['p', 'q', 'h'], ['k1', 'k2', 'k3', 'k4', 'k5'], &
+            [scale*across, scale*(along - c*across), scale*(back - c*across), &
+            scale*(trace - along - back + c*across), &
+            scale*((1 + c**2)*across - c*(along + back))])
     end subroutine exchange
 
     function merge_one(i, j) result(e)

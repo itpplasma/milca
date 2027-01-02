@@ -92,31 +92,36 @@ pure elemental subroutine juttner_leaf(p, theta, psi0, psi1, norm, nus, nud)
 end subroutine juttner_leaf
 
 
-pure elemental subroutine juttner_exchange_leaf(p, q, h, e1, e2, e3, e4)
+pure elemental subroutine juttner_exchange_leaf(p, q, h, k1, k2, k3, k4, k5)
     real(dp), intent(in) :: p, q, h
-    real(dp), intent(out) :: e1, e2, e3, e4
-    real(dp) :: one_m_half_h, h_one_m_quarter_h, p_q, p_sq_p_one, q_sq, q_sq_p_one, prod, &
-        half_p_q_h_p_prod, prod_2, prod_3, one_m_half_h_prod, prod_3_inv_prod, prod_4, one_m_half_h_prod_q
+    real(dp), intent(out) :: k1, k2, k3, k4, k5
+    real(dp) :: p_q, half_p_q, p_sq_p_one, q_sq_p_one, prod, half_p_q_h_p_prod, &
+        half_p_q_h_p_prod_p_one, prod_2, prod_3, h_one_m_quarter_h, h_one_m_quarter_h_prod_3, one_m_half_h, &
+        one_m_half_h_prod, p_sq_p_one_q, prod_4, prod_5, q_sq_p_one_p, total
 
-    one_m_half_h = 1 - h*0.5_dp
-    h_one_m_quarter_h = h*(1 - h*0.25_dp)
     p_q = p*q
+    half_p_q = p_q*0.5_dp
     p_sq_p_one = p**2 + 1
-    q_sq = q**2
-    q_sq_p_one = q_sq + 1
+    q_sq_p_one = q**2 + 1
     prod = sqrt(p_sq_p_one)*sqrt(q_sq_p_one)
-    half_p_q_h_p_prod = p_q*h*0.5_dp + (p - q)**2/(p_q + prod + 1)
+    half_p_q_h_p_prod = half_p_q*h + (p - q)**2/(p_q + prod + 1)
+    half_p_q_h_p_prod_p_one = half_p_q_h_p_prod + 1
     prod_2 = half_p_q_h_p_prod*(half_p_q_h_p_prod + 2)
-    prod_3 = (half_p_q_h_p_prod + 1)**2/(prod_2*sqrt(prod_2))
+    prod_3 = half_p_q_h_p_prod_p_one/(prod_2*sqrt(prod_2))
+    h_one_m_quarter_h = h*(1 - h*0.25_dp)
+    h_one_m_quarter_h_prod_3 = h_one_m_quarter_h*prod_3
+    one_m_half_h = 1 - h*0.5_dp
     one_m_half_h_prod = one_m_half_h*prod
-    prod_3_inv_prod = prod_3/prod
-    prod_4 = prod_3_inv_prod*h_one_m_quarter_h*0.16666666666666666_dp
-    one_m_half_h_prod_q = one_m_half_h_prod*q
-    e1 = one_m_half_h*prod_3*h_one_m_quarter_h*p_q*0.16666666666666666_dp
-    e2 = -prod_4*q*(one_m_half_h_prod*p - p_sq_p_one*q)
-    e3 = prod_4*p*(q_sq_p_one*p - one_m_half_h_prod_q)
-    e4 = prod_3_inv_prod*(prod_2*2 - h_one_m_quarter_h*(p_sq_p_one*q_sq - p*(one_m_half_h_prod_q + &
-        p*(q_sq - q_sq_p_one))))*0.16666666666666666_dp
+    p_sq_p_one_q = p_sq_p_one*q
+    prod_4 = half_p_q_h_p_prod_p_one/prod
+    prod_5 = h_one_m_quarter_h_prod_3*prod_4*0.5_dp
+    q_sq_p_one_p = q_sq_p_one*p
+    total = p_sq_p_one_q*q + q_sq_p_one_p*p
+    k1 = h_one_m_quarter_h_prod_3*half_p_q*half_p_q_h_p_prod_p_one
+    k2 = -prod_5*q*(one_m_half_h_prod*p - p_sq_p_one_q)
+    k3 = prod_5*p*(q_sq_p_one_p - one_m_half_h_prod*q)
+    k4 = prod_4*prod_3*(prod_2*2 - h_one_m_quarter_h*(total - p_q*(p_q + one_m_half_h_prod)))*0.5_dp
+    k5 = prod_5*(p_q*prod*(one_m_half_h**2 + 1) - one_m_half_h*total)
 
 end subroutine juttner_exchange_leaf
 

@@ -28,6 +28,17 @@ second harmonic of the cyclotron frequency. The input is a namelist `&heating` i
 | `density_error`, `temperature_error`, `field_error`, `angle_error` | relative input errors, that of the angles in degrees | 0 |
 | `shells`, `tolerance`, `ray` | shells of the profile, relative error of an integration step, file for the central ray, with `bernstein` that of the Bernstein wave | 50, 1e-7, none |
 
+With `effective_charge`, the charge \(Z_\text{eff}\) as one value or at as many \(\rho\) as the density, the program adds the
+[driven current](https://github.com/itpplasma/milca/blob/main/docs/electron-cyclotron-current.md) of one pass. The
+[example](https://github.com/itpplasma/milca/blob/main/examples/heating/tokamak_current.nml) prints
+
+```text
+driven current [kA]      -21.75325    1.84E-01    2.34E+00
+```
+
+with the numerical and the input error, and the current of every shell in kA as the fourth column of the profile. It is positive along increasing toroidal
+angle. Reverse `toroidal_angle` to change its direction. The numbers hold where electrons bounce many times before they collide, so not at the edge.
+
 With `passes` above 1 the beam returns from the wall:
 
 | Entry | Meaning | Default |
@@ -92,5 +103,5 @@ The columns are the value and its errors from the numerical resolution, from the
 miss the plasma or are reflected and the power and power density of every shell.
 
 Use the median broadened width for narrow deposition, for example to stabilise a magnetic island. Below \(1.2\times10^{19}\,B[\mathrm T]\) m^-3 the
-T-10 tokamak and the TJ-II stellarator infer a smaller absorption of the X mode than calculated, and the program says so. Driven
-current and diffraction are not calculated.
+T-10 tokamak and the TJ-II stellarator infer a smaller absorption of the X mode than calculated, and the program says so. Diffraction
+is not calculated.

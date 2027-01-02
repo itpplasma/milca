@@ -3,6 +3,7 @@ program test_model_pairs
     !! and their explanation are in knowledge/verification.nml.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_boozer_file, only: boozer_surface_t
+    use milca_current_drive, only: drive_response_t, drive_response
     use milca_bootstrap_leaves, only: bootstrap_conductivity
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_parallel, neoclassical_conductivity
@@ -460,8 +461,9 @@ contains
     subroutine resistance()
         !! Conductivity without collisions of trapped electrons over that without trapped ones, for
         !! Z = 1 and a constant Coulomb logarithm: relativistic kinetic equation averaged over the
-        !! orbits, the same with the collision operator of the drift-kinetic solver, fitted formula,
-        !! and that solver extrapolated in the square root of the collision frequency
+        !! orbits, the same with the collision operator of the drift-kinetic solver, response of the
+        !! driven current, fitted formula, and the drift-kinetic solver extrapolated in the square
+        !! root of the collision frequency
         integer, parameter :: n = 64, degrees = 11
         real(dp), parameter :: eps(3) = [0.03_dp, 0.1_dp, 0.3_dp], te = 10
         type(runaway_surface_t) :: surface
@@ -470,7 +472,9 @@ contains
         type(bootstrap_surface_t) :: o
         type(kinetic_medium_t) :: medium
         type(bootstrap_plasma_t) :: none
-        real(dp) :: b(n), straight, fitted, ratio(size(eps), 3), jb, sigma(2), nue(2), limit
+        type(drive_response_t) :: response, every
+        real(dp) :: b(n), straight, fitted, uniform, ratio(size(eps), 3), jb, sigma(2), nue(2), &
+            limit
         integer :: i, k
         medium%theta = te*qe/(me*light**2); medium%ne = 1
         medium%lam0 = 1.0e6_dp; medium%lamc = medium%lam0
@@ -480,8 +484,12 @@ contains
             call runaway_surface(b, 1/b**2, 0.03_dp, 2, surface)
             call kinetics_build(surface, te, te, 0.1_dp, 2, grid)
             call kinetics_rates(grid, medium, 1.0e-5_dp/medium%theta, rates)
-            if (k == 0) straight = rates%current
-            if (k == 0) cycle
+            call drive_response(b, 1/b**2, medium%theta, 1.0_dp, 24, 5, 3, response)
+            call drive_response(b, 1/b**2, medium%theta, 1.0_dp, 24, 5, (degrees + 1)/2, every)
+            if (k == 0) then
+                straight = rates%current; uniform = response%conductivity
+                cycle
+            end if
             call averages(b, o)
             call bootstrap_conductivity(o%trapped, 0.0_dp, 1.0_dp, 0.0_dp, fitted)
             ratio(k, :) = [rates%current/straight, banana(b/maxval(b), 1), &
@@ -492,6 +500,13 @@ contains
             ! Both have the momentum returned in the first Legendre degree
             if (abs(ratio(k, 1)/ratio(k, 2) - 1) > 1.0e-3_dp) error stop 'two operators'
             if (abs(ratio(k, 1)/ratio(k, 3) - 1) > 0.03_dp) error stop 'higher degrees'
+            print '(a, 2f8.5)', 'response of the driven current with degrees to 5 and to 11 ', &
+                response%conductivity/uniform, every%conductivity/uniform
+            ! At equal degrees only the bases differ, see test_current_drive for their errors
+            if (abs(every%conductivity/uniform/ratio(k, 3) - 1) > 5.0e-4_dp) &
+                error stop 'response of the driven current'
+            if (abs(response%conductivity/uniform/ratio(k, 3) - 1) > 2.0e-3_dp) &
+                error stop 'response of the driven current, higher degrees'
             if (fitted < ratio(k, 3) .or. fitted > 1.2_dp*ratio(k, 3)) error stop 'formula'
         end do
         do i = 1, 2

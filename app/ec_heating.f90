@@ -4,6 +4,7 @@
 !! (doc/user/mhd/electron-cyclotron-heating.md, examples/heating/ec_heating.nml).
 program ec_heating
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
+    use fortnum_cubic_spline, only: cubic_spline_t, cubic_spline_init, cubic_spline_eval
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
     use milca_chart_file, only: chart_file_read
     use milca_flux_line, only: line_direction
@@ -13,6 +14,7 @@ program ec_heating
     use milca_ec_deposition, only: ec_flux_medium_t, ec_flux_medium, ec_beam_t, ec_result_t, &
         ec_heat, ec_axis_field, EC_OUTPUTS
     use milca_ec_passes, only: ec_wall_t, ec_passes_t, ec_background_t, ec_multipass, ec_background
+    use milca_current_drive, only: drive_profile_t, drive_profile
     use milca_ec_bernstein, only: bernstein_t, bernstein_heat
     use milca_neutron_load, only: neutron_wall_t, neutron_wall_offset, neutron_wall_grid, &
         neutron_wall_obj
@@ -52,11 +54,13 @@ program ec_heating
     logical :: keep_mode = .false.
     ! Conversion into the Bernstein wave at the cut-off, for an O mode on an overdense plasma
     logical :: bernstein = .false.
+    ! Z_eff at the same rho as the density. Above 0 the program calculates the driven current
+    real(dp) :: effective_charge(most) = -1
     namelist /heating/ equilibrium, ray, mode, launcher, toroidal_angle, poloidal_angle, &
         frequency, power, axis_field, radius, focus, rings, spokes, density, temperature, &
         density_error, temperature_error, field_error, angle_error, shells, tolerance, &
         passes, wall_file, wall_distance, wall_points, wall_resistivity, wall_loss, keep_mode, &
-        purity, smallest, background_rays, branches, bernstein
+        purity, smallest, background_rays, branches, bernstein, effective_charge
     class(flux_equilibrium_t), allocatable, target :: source
     type(ec_flux_medium_t), target :: medium
     type(ec_beam_t) :: beam
@@ -66,10 +70,11 @@ program ec_heating
     type(ec_passes_t) :: many, fewer
     type(bernstein_t) :: waves, rough
     type(ec_background_t) :: rest
+    type(drive_profile_t) :: drive
     real(dp), allocatable :: edges(:), volume(:), rho(:), shared(:)
     real(dp) :: values(4), numerical(4), input(4), field, model, unabsorbed
     character(1024) :: arg, reason
-    logical :: axisymmetric
+    logical :: axisymmetric, driven
     integer :: io, status, i, n, nfp
     if (command_argument_count() /= 1) call fail('usage: ec_heating INPUT')
     call get_command_argument(1, arg)
@@ -104,7 +109,14 @@ program ec_heating
         call conversion()
         stop
     end if
-    call ec_heat(medium, beam, edges, result, gradient=.true.)
+    driven = effective_charge(1) > 0
+    if (driven .and. passes > 1) call fail('the driven current needs one pass')
+    if (driven) then
+        call make_drive(medium, drive)
+        call ec_heat(medium, beam, edges, result, gradient=.true., drive=drive)
+    else
+        call ec_heat(medium, beam, edges, result, gradient=.true.)
+    end if
     if (result%lost > 0) print '(a, f7.4)', &
         '# launched fraction in rays without a path in the plasma', &
         result%lost
@@ -122,7 +134,11 @@ program ec_heating
         call ec_background(medium, beam%wave, wall, edges, background_rays, rest)
     end if
     beam%wave%tolerance = 30*tolerance; beam%rings = max(rings - 1, 1)
-    call ec_heat(medium, beam, edges, coarse)
+    if (driven) then
+        call ec_heat(medium, beam, edges, coarse, drive=drive)
+    else
+        call ec_heat(medium, beam, edges, coarse)
+    end if
     if (passes > 1) then
         call make_wall(2)
         call ec_multipass(medium, beam, wall, edges, passes, 3*smallest, fewer, purity)
@@ -153,14 +169,76 @@ program ec_heating
         unabsorbed = sum(many%wall) + many%left*(1 - rest%plasma) + many%hybrid
         if (len_trim(branches) > 0) call write_branches()
     end if
-    print '(a)', '#     rho    P [MW]   dP/dV [MW/m^3]'
-    do i = 1, shells
-        print '(f9.4, 2es13.4)', (edges(i) + edges(i + 1))/2, power*shared(i), &
-            power*shared(i)/volume(i)
-    end do
+    if (driven) then
+        call report_current()
+    else
+        print '(a)', '#     rho    P [MW]   dP/dV [MW/m^3]'
+        do i = 1, shells
+            print '(f9.4, 2es13.4)', (edges(i) + edges(i + 1))/2, power*shared(i), &
+                power*shared(i)/volume(i)
+        end do
+    end if
     call print_ledger(unabsorbed, shared)
     if (len_trim(ray) > 0) call write_ray(result%axis)
 contains
+    subroutine make_drive(plasma, response)
+        !! Equidistant in sqrt(rho), see milca_current_drive
+        type(ec_flux_medium_t), intent(in) :: plasma
+        type(drive_profile_t), intent(out) :: response
+        integer, parameter :: surfaces = 24
+        type(cubic_spline_t) :: charge
+        real(dp) :: label(surfaces), values(surfaces, 3), slopes(2), slope(1)
+        integer :: k
+        if (count(effective_charge > 0) == 1) effective_charge(2:n) = effective_charge(1)
+        if (count(effective_charge >= 1) /= n) &
+            call fail('effective_charge needs one value or as many as the density, each at least 1')
+        call cubic_spline_init(rho**2, reshape(effective_charge(:n), [n, 1]), charge, status)
+        if (status /= 0) call fail('effective_charge')
+        label = [((0.15_dp + 0.85_dp*(k - 1)/(surfaces - 1))**2, k=1, surfaces)]
+        do k = 1, surfaces
+            call cubic_spline_eval(plasma%profiles, label(k)**2, values(k, :2), slopes)
+            call cubic_spline_eval(charge, label(k)**2, values(k, 3:), slope)
+        end do
+        call drive_profile(source, plasma%field, nfp, label, values(:, 1), max(values(:, 2), 1.0_dp), &
+            values(:, 3), response)
+        if (response%status /= 0) call fail('response of the current')
+    end subroutine make_drive
+
+    subroutine report_current()
+        !! Input error: relative errors of density, temperature, field and both angles by repetition
+        type(ec_flux_medium_t) :: other
+        type(drive_profile_t) :: response
+        type(ec_result_t) :: moved
+        type(ec_beam_t) :: turned
+        real(dp) :: total, change(5), change_of(5)
+        integer :: k
+        total = sum(result%current)
+        change_of = [density_error, temperature_error, field_error, angle_error*degree, &
+            angle_error*degree]
+        change = 0
+        beam%wave%tolerance = tolerance; beam%rings = rings
+        do k = 1, 5
+            if (.not. change_of(k) > 0) cycle
+            turned = beam
+            call ec_flux_medium(source, medium%field*merge(1 + change_of(3), 1.0_dp, k == 3), nfp, &
+                rho**2, density(:n)*merge(1 + change_of(1), 1.0_dp, k == 1), &
+                max(temperature(:n), 1.0_dp)*merge(1 + change_of(2), 1.0_dp, k == 2), other, status)
+            turned%direction = line_direction(launcher(2)*degree, toroidal_angle*degree &
+                + merge(change_of(4), 0.0_dp, k == 4), poloidal_angle*degree &
+                + merge(change_of(5), 0.0_dp, k == 5))
+            call make_drive(other, response)
+            call ec_heat(other, turned, edges, moved, drive=response)
+            change(k) = sum(moved%current) - total
+        end do
+        print '(a, f12.5, 2es12.2)', 'driven current [kA]   ', 1.0e3_dp*power*total, &
+            1.0e3_dp*power*abs(total - sum(coarse%current)), 1.0e3_dp*power*norm2(change)
+        print '(a)', '#     rho    P [MW]   dP/dV [MW/m^3]    I [kA]'
+        do i = 1, shells
+            print '(f9.4, 3es13.4)', (edges(i) + edges(i + 1))/2, power*shared(i), &
+                power*shared(i)/volume(i), 1.0e3_dp*power*result%current(i)
+        end do
+    end subroutine report_current
+
     subroutine conversion()
         ! The numerical error is the change with one ring of rays less and a wider tolerance
         call bernstein_heat(medium, beam, edges, waves)

@@ -39,6 +39,13 @@
     cause = 'absorbed power inferred with a transport model, temperature from the text', link = 'docs/electron-cyclotron-waves.md#comparison-with-experiments' /
 &evidence rung = 'cyclotron_rays', step = 'measurements', against = 'W7-X, 1 discharge', quantity = 'transmission of the second harmonic O wave', deviation = 0.5,
     cause = 'refraction and coupling to the horn are part of the signal', link = 'docs/electron-cyclotron-waves.md#comparison-with-experiments' /
+&evidence rung = 'cyclotron_current', step = 'limits', against = 'relativistic conductivity of a uniform field, 18 values', quantity = 'conductivity at 5 to 511 keV', deviation = 2.1e-5, error = 2e-5, 1e-6,
+    test = 'current_drive_conductivity', link = 'docs/electron-cyclotron-current.md#limits-and-balances' /
+&evidence rung = 'cyclotron_current', step = 'codes', against = 'GENRAY 12.1, adjoint solver', quantity = 'current in two ITER cases at equal Coulomb logarithm', deviation = 0.05,
+    shared = 'equilibrium file, profiles', link = 'docs/electron-cyclotron-current.md#comparison-with-other-codes' /
+&evidence rung = 'cyclotron_current', step = 'codes', against = 'CQL3D, published', quantity = 'current in two ITER cases', deviation = 0.007,
+    shared = 'equilibrium file, profiles', link = 'docs/electron-cyclotron-current.md#comparison-with-other-codes' /
+&evidence rung = 'cyclotron_current', step = 'measurements', against = 'DIII-D', needed = 'measured driven currents with the equilibrium, profiles and launcher of each discharge' /
 &evidence rung = 'cyclotron_passes', step = 'codes', against = 'raytrax', quantity = 'optical depth of three passes of the O wave in W7-X, each started at its entry into the plasma', deviation = 0.024,
     cause = 'hot polarisation with the energy flux of the cold wave in raytrax', shared = 'points and directions of entry after each reflection', link = 'docs/electron-cyclotron-waves.md#comparison-with-other-codes' /
 &evidence rung = 'cyclotron_passes', step = 'codes', against = 'open code with wall and polarisation', needed = 'power and mode after each reflection from a code that reflects at a wall. raytrax has none' /

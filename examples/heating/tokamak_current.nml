@@ -1,0 +1,10 @@
+! Power and driven current of the X mode at the second harmonic, the beam of tokamak_heating.nml
+&heating
+  equilibrium = 'wout_tokamak.nc', mode = 'X', frequency = 110e9, axis_field = 2.0
+  launcher = 2.4, 0.0, 0.65, toroidal_angle = 10.0, poloidal_angle = -35.0
+  radius = 0.03, focus = 0.8, power = 1.0
+  density = 4.0e19, 3.9e19, 3.7e19, 3.4e19, 3.0e19, 1.0e19
+  temperature = 3000, 2800, 2200, 1400, 700, 100
+  effective_charge = 1.7
+  density_error = 0.05, temperature_error = 0.1, field_error = 0.005, angle_error = 0.5
+/

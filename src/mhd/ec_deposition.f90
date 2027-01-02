@@ -7,13 +7,14 @@ module milca_ec_deposition
     use fortnum_cubic_spline, only: cubic_spline_t, cubic_spline_init, cubic_spline_eval
     use milca_flux_chart, only: flux_equilibrium_t, flux_point_t
     use milca_flux_line, only: line_bundle
+    use milca_current_drive, only: drive_profile_t, drive_response_t
     use milca_ec_wave_leaves, only: ec_chart_field
     use milca_ec_waves, only: ec_medium_t, ec_point_t, ec_ray_t, ec_wave_t, ec_trace, &
-        ec_trace_tangent, ec_refract, ec_solve, EC_OK, EC_MISSED, EC_STATE, EC_SCALES
+        ec_trace_tangent, ec_refract, ec_solve, ec_kick, EC_OK, EC_MISSED, EC_STATE, EC_SCALES
     implicit none
     private
     public :: ec_flux_medium_t, ec_flux_medium, ec_enter, ec_beam_t, ec_result_t, ec_heat
-    public :: ec_deposit, ec_axis_field, ec_directions
+    public :: ec_deposit, ec_yield, ec_axis_field, ec_directions
 
     real(dp), parameter :: twopi = 2*acos(-1.0_dp)
     !> Parameters of the derivatives: translation of the launcher [m], rotation of the beam about
@@ -46,6 +47,8 @@ module milca_ec_deposition
         integer :: status = EC_OK !! of the first ray that failed
         real(dp) :: lost = 0 !! Launched fraction in rays that miss the plasma or are reflected
         real(dp), allocatable :: power(:) !! Fraction of the launched power in every shell
+        real(dp), allocatable :: current(:)
+            !! Driven current in every shell [A per W launched] along the toroidal angle
         real(dp) :: absorbed = 0, mean = 0, width = 0, depth = 0, hamiltonian = 0
         real(dp) :: derivative(EC_OUTPUTS, EC_PARAMETERS) = 0
         type(ec_ray_t) :: axis !! Central ray, also that of `depth`
@@ -234,14 +237,16 @@ contains
         end function crossing
     end subroutine ec_enter
 
-    subroutine ec_heat(medium, beam, edges, result, gradient)
+    subroutine ec_heat(medium, beam, edges, result, gradient, drive)
         !! Fractions of the launched power absorbed between the labels edges(k) and edges(k+1).
         type(ec_flux_medium_t), intent(in) :: medium
         type(ec_beam_t), intent(in) :: beam
         real(dp), intent(in) :: edges(:)
         type(ec_result_t), intent(out) :: result
         logical, intent(in), optional :: gradient
+        type(drive_profile_t), intent(in), optional :: drive
         type(ec_ray_t), allocatable :: rays(:)
+        real(dp), allocatable :: current(:, :)
         real(dp), allocatable :: weight(:), x0(:, :), d0(:, :), share(:, :), sums(:, :), dsums(:, &
             :, :)
         integer, allocatable :: status(:)
@@ -253,15 +258,16 @@ contains
             beam%spokes, weight, x0, d0)
         n = size(weight)
         allocate (rays(n), share(size(edges) - 1, n), sums(EC_OUTPUTS, n), status(n))
-        allocate (dsums(EC_OUTPUTS, EC_PARAMETERS, n))
+        allocate (dsums(EC_OUTPUTS, EC_PARAMETERS, n), current(size(edges) - 1, n))
         !$omp parallel do default(none) schedule(dynamic) private(k) &
-        !$omp shared(n, medium, beam, edges, x0, d0, rays, share, sums, dsums, status, wanted)
+        !$omp shared(n, medium, beam, edges, x0, d0, rays, share, sums, dsums, status, wanted) &
+        !$omp shared(drive, current)
         do k = 1, n
             call one_ray(medium, beam, x0(:, k), d0(:, k), edges, wanted, rays(k), share(:, k), &
-                sums(:, k), dsums(:, :, k), status(k))
+                sums(:, k), dsums(:, :, k), status(k), drive, current(:, k))
         end do
         !$omp end parallel do
-        result%power = matmul(share, weight)
+        result%power = matmul(share, weight); result%current = matmul(current, weight)
         do k = 1, n
             if (status(k) /= EC_OK .and. result%status == EC_OK) result%status = status(k)
             if (status(k) /= EC_OK .and. sums(1, k) <= 0) result%lost = result%lost + weight(k)
@@ -279,7 +285,8 @@ contains
         result%axis = rays(k)
     end subroutine ec_heat
 
-    subroutine one_ray(medium, beam, x0, d0, edges, gradient, ray, share, sums, dsums, status)
+    subroutine one_ray(medium, beam, x0, d0, edges, gradient, ray, share, sums, dsums, status, &
+            drive, current)
         type(ec_flux_medium_t), intent(in) :: medium
         type(ec_beam_t), intent(in) :: beam
         real(dp), intent(in) :: x0(3), d0(3), edges(:)
@@ -287,16 +294,22 @@ contains
         type(ec_ray_t), intent(out) :: ray
         real(dp), intent(out) :: share(:), sums(EC_OUTPUTS), dsums(EC_OUTPUTS, EC_PARAMETERS)
         integer, intent(out) :: status
+        type(drive_profile_t), intent(in), optional :: drive
+        real(dp), intent(out) :: current(:)
         real(dp) :: z0(EC_STATE), dz0(EC_STATE, EC_PARAMETERS)
         real(dp), allocatable :: dz(:, :), dx0(:, :), dd0(:, :), dscale(:, :)
         integer :: last
-        share = 0; sums = 0; dsums = 0
+        share = 0; sums = 0; dsums = 0; current = 0
         call ec_directions(beam%position, x0, d0, dx0, dd0, dscale)
         call ec_enter(medium, beam%wave, x0, d0, z0, status, dx0, dd0, dscale, dz0)
         if (status /= EC_OK) return
         call ec_trace(medium, beam%wave, z0(1:3), z0(4:6), ray)
         status = ray%status
-        call ec_deposit(ray, edges, share)
+        if (present(drive)) then
+            call ec_deposit(ray, edges, share, ec_yield(medium, beam%wave, ray, drive), current)
+        else
+            call ec_deposit(ray, edges, share)
+        end if
         last = size(ray%t)
         sums = [1 - exp(-ray%z(7, last)), ray%z(8, last), ray%z(9, last), ray%z(7, last)]
         if (.not. gradient) return
@@ -325,17 +338,41 @@ contains
         end do
     end subroutine ec_directions
 
-    subroutine ec_deposit(ray, edges, share)
+    function ec_yield(medium, wave, ray, drive) result(yield)
+        !! Driven current per absorbed power [A/W] at the steps of a ray
+        type(ec_flux_medium_t), intent(in) :: medium
+        type(ec_wave_t), intent(in) :: wave
+        type(ec_ray_t), intent(in) :: ray
+        type(drive_profile_t), intent(in) :: drive
+        real(dp) :: yield(size(ray%t))
+        type(ec_point_t) :: point
+        type(drive_response_t) :: response
+        integer :: i, n
+        n = size(ray%t)
+        yield = 0
+        do i = 1, n
+            ! Where no power goes the current is not needed
+            if (ray%z(7, min(i + 1, n)) - ray%z(7, max(i - 1, 1)) < 1.0e-8_dp) cycle
+            call medium%evaluate(ray%z(1:3, i), point)
+            call drive%at(point%rho, response)
+            yield(i) = response%unit*ec_kick(wave, point, ray%z(4:6, i), response)
+        end do
+    end function ec_yield
+
+    subroutine ec_deposit(ray, edges, share, yield, current)
         !! The decrease of the power along the ray, sorted into the shells. The sum over the shells
         !! that cover the path is 1 - exp(-tau) to rounding. Between two steps the path is a chord
-        !! and the optical depth linear.
+        !! and the optical depth linear. current: the same with the factor yield, given at the steps
         type(ec_ray_t), intent(in) :: ray
         real(dp), intent(in) :: edges(:)
         real(dp), intent(out) :: share(:)
+        real(dp), intent(in), optional :: yield(:)
+        real(dp), intent(out), optional :: current(:)
         integer, parameter :: parts = 16
-        real(dp) :: rho(0:parts), power(0:parts), s, low, high, below, above
+        real(dp) :: rho(0:parts), power(0:parts), s, low, high, below, above, factor, lost
         integer :: i, j, k
-        share = 0
+        share = 0; factor = 0
+        if (present(current)) current = 0
         do i = 1, size(ray%t) - 1
             if (ray%z(7, i + 1) <= ray%z(7, i)) cycle
             do j = 0, parts
@@ -345,15 +382,20 @@ contains
             end do
             do j = 1, parts
                 low = min(rho(j - 1), rho(j)); high = max(rho(j - 1), rho(j))
+                s = (j - 0.5_dp)/parts
+                if (present(yield)) factor = (1 - s)*yield(i) + s*yield(i + 1)
                 do k = 1, size(share)
                     below = max(low, edges(k)); above = min(high, edges(k + 1))
+                    lost = 0
                     if (high - low > 1.0e-12_dp) then
-                        if (above > below) share(k) = share(k) &
-                            + (power(j - 1) - power(j))*(above - below)/(high - low)
+                        if (above > below) &
+                            lost = (power(j - 1) - power(j))*(above - below)/(high - low)
                     else if (low >= edges(k) .and. (low < edges(k + 1) .or. k == size(share))) then
-                        share(k) = share(k) + power(j - 1) - power(j)
-                        exit
+                        lost = power(j - 1) - power(j)
                     end if
+                    share(k) = share(k) + lost
+                    if (present(current)) current(k) = current(k) + factor*lost
+                    if (lost > 0 .and. .not. high - low > 1.0e-12_dp) exit
                 end do
             end do
         end do

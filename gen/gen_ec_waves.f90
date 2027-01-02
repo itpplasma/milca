@@ -29,6 +29,7 @@ program gen_ec_waves
     do n = 1, 3
         call emit_resonance(n)
     end do
+    call emit_path()
     call w%line('end module milca_ec_wave_leaves')
     call w%close()
     print '(a)', 'gen_ec_waves: PASS'
@@ -273,6 +274,28 @@ contains
         out = [c*s0**2, c*s1**2, c*(zc*s0)**2, 0 - c*s0*s1, c*zc*s0**2, c*zc*s0*s1]
         call w%emit('ec_resonance_'//label(n), args, tensor, out, ad=.true.)
     end subroutine emit_resonance
+
+    subroutine emit_path()
+        ! Momentum p and lambda = (1 - xi^2)/b of a resonant electron at xi = 0..1 of the curve
+        ! gamma = nY + N_par u, and their derivatives in gamma when it absorbs waves:
+        ! du_par = N_par dgamma, u_perp du_perp = nY dgamma
+        character(2), parameter :: args(4) = [character(2) :: 'xi', 'y', 'np', 'b']
+        type(expr_t) :: xi, b, r, u, g, up2, p2, p, lam, dp, dlam
+        xi = sym('xi'); b = sym('b')
+        r = sqrt(y**2 + np**2 - 1)
+        u = (y*np + (2*xi - 1)*r)/(1 - np**2)
+        g = y + np*u
+        up2 = 4*xi*(1 - xi)*r**2/(1 - np**2)
+        p2 = up2 + u**2
+        p = sqrt(p2); lam = up2/(p2*b)
+        dp = g/p; dlam = 2*(y/b - lam*g)/p2
+        call prove(p2 - (g**2 - 1), 'energy on the resonance')
+        ! p^2 = u_par^2 + u_perp^2 along the path
+        call prove(p*dp - (u*np + y), 'momentum along the path')
+        call prove(b*(dlam*p2 + 2*lam*p*dp) - 2*y, 'perpendicular momentum along the path')
+        call w%emit('ec_path', args, [character(4) :: 'p', 'lam', 'u', 'dp', 'dlam'], &
+            [p, lam, u, dp, dlam])
+    end subroutine emit_path
 
     function label(n) result(text)
         integer, intent(in) :: n
