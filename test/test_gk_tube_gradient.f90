@@ -10,7 +10,7 @@ program test_gk_tube_gradient
     use milca_gk_eik, only: gk_eik_t, gk_eik_read
     use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_rhs, gk_nl_step, &
         gk_nl_fields, gk_nl_heat_flux, gk_nl_energy
-    use milca_gk_tube_gradient, only: gk_nl_product, gk_nl_rhs_jvp, gk_nl_rhs_vjp, gk_nl_step_jvp, gk_nl_step_vjp, &
+    use milca_gk_tube_gradient, only: gk_nl_product, gk_nl_adjoint_total, gk_nl_rhs_jvp, gk_nl_rhs_vjp, gk_nl_step_jvp, gk_nl_step_vjp, &
         GK_PARAMETERS
     implicit none
     integer, parameter :: nz = 32
@@ -62,7 +62,7 @@ contains
 
     subroutine balance()
         type(gk_nl_t) :: s
-        complex(dp), allocatable :: q(:, :, :, :, :), dq(:, :, :, :, :)
+        complex(dp), allocatable :: q(:, :, :, :, :), dq(:, :, :, :, :), h(:, :, :, :, :)
         real(dp) :: rate, flux, size_w, wg(2), wp(2), eps
         integer :: i, j, k
         call setup(s, 1)
@@ -78,8 +78,10 @@ contains
         s%q = q
         allocate (dq, mold=q)
         call gk_nl_rhs(s, q, dq)
-        rate = gk_nl_product(s, s%h, dq)
-        size_w = sqrt(gk_nl_product(s, s%h, s%h)*gk_nl_product(s, dq, dq))
+        h = q
+        call gk_nl_adjoint_total(s, h)
+        rate = gk_nl_product(s, h, dq)
+        size_w = sqrt(gk_nl_product(s, h, h)*gk_nl_product(s, dq, dq))
         ! The flux divides by <|grad x|>, the free energy does not
         flux = gk_nl_heat_flux(s)*s%fluxfac(1)**(-1)*s%wz(1)
         print '(a, 2es20.12, a, es9.2)', 'dW/dt, tprim Q', rate, s%tprim*flux, '  difference over size', &

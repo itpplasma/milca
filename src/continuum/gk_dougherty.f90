@@ -31,11 +31,13 @@
 !! as GENE-X's corrected moments do.
 module milca_gk_dougherty
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_gk_tube_leaves, only: gk_tube_speed, gk_tube_moment, gk_tube_collide
+    use milca_gk_tube_leaves, only: gk_tube_speed
+    use gk_tube_moment_batch_mod, only: gk_tube_moment_batch
+    use gk_tube_collide_batch_mod, only: gk_tube_collide_batch
     implicit none
     private
     public :: dougherty_v_matrix, dougherty_y_derivative, dougherty_y_matrix, dougherty_apply, &
-        dougherty_moment_apply, dougherty_fv_apply
+        dougherty_moment_apply, dougherty_fv_apply, dougherty_split, add_left_product, add_right_product
 contains
     !> Nodal form of diag(-m) on the Hermite functions at the Gauss-Hermite
     !> nodes x (v = sqrt(2) x): Phi diag(-m) Phi^T Lambda, Lambda = w exp(x^2).
@@ -100,24 +102,74 @@ contains
         real(dp), intent(in) :: j0(:, :), j1(:, :), w(:, :), sf(:, :), lv(:, :), dy(:, :)
         complex(dp), intent(in) :: hq(:, :)
         complex(dp), intent(out) :: c(:, :)
-        real(dp) :: y(size(yref), size(yref)), mu(size(yref)), vperp(size(yref)), bm, part(size(v), 6)
-        complex(dp) :: dh(size(v), size(yref)), dm(size(v), size(yref)), u(3)
-        integer :: k
-        y = dougherty_y_matrix(yref, r, dy)
-        dh = matmul(lv, hq); dm = matmul(hq, transpose(y))
-        mu = yref*r; bm = 1; u = 0
-        do k = 1, size(yref)
-            call gk_tube_speed(mu(k), bm, vperp(k))
-            call gk_tube_moment(hq(:, k)%re, hq(:, k)%im, v, mu(k), bm, vperp(k), j0(:, k), j1(:, k), w(:, k), &
-                part(:, 1), part(:, 2), part(:, 3), part(:, 4), part(:, 5), part(:, 6))
-            u = u + cmplx(sum(part(:, 1:5:2), 1), sum(part(:, 2:6:2), 1), dp)
-        end do
-        do k = 1, size(yref)
-            call gk_tube_collide(hq(:, k)%re, hq(:, k)%im, dh(:, k)%re, dh(:, k)%im, dm(:, k)%re, dm(:, k)%im, u(1)%re, u(1)%im, &
-                u(2)%re, u(2)%im, u(3)%re, u(3)%im, v, mu(k), bm, vperp(k), j0(:, k), j1(:, k), sf(:, k), b, nu, &
-                c(:, k)%re, c(:, k)%im)
-        end do
+        real(dp) :: h(size(v), size(yref), 2), d(size(v), size(yref), 2)
+        h(:, :, 1) = hq%re; h(:, :, 2) = hq%im
+        d = 0
+        call dougherty_split(size(v), size(yref), nu, v, yref*r, 1.0_dp, b, j0(1, :), j1(1, :), w, sf, lv, &
+            dougherty_y_matrix(yref, r, dy), h, d)
+        c = cmplx(d(:, :, 1), d(:, :, 2), dp)
     end subroutine dougherty_apply
+
+    !> d = d + C(h) for h(v, mu, re:im), y_matrix that of dougherty_y_matrix, J0 and J1 at the nodes mu of B = bm.
+    subroutine dougherty_split(nv, nmu, nu, v, mu, bm, b, j0, j1, w, sf, lv, y_matrix, h, d)
+        integer, intent(in) :: nv, nmu
+        real(dp), intent(in) :: nu, v(nv), mu(nmu), bm, b, j0(nmu), j1(nmu), w(nv, nmu), sf(nv, nmu), lv(nv, nv), y_matrix(nmu, nmu)
+        real(dp), intent(in) :: h(nv, nmu, 2)
+        real(dp), intent(inout) :: d(nv, nmu, 2)
+        real(dp) :: dh(nv, nmu, 2), dm(nv, nmu, 2), part(nv, 6), c(nv, 2), u(6), vperp(nmu)
+        integer :: k
+        dh = 0; dm = 0; u = 0
+        call add_left_product(nv, 2*nmu, 1.0_dp, lv, h, dh)
+        call add_right_product(nv, nmu, y_matrix, h(1, 1, 1), dm(1, 1, 1))
+        call add_right_product(nv, nmu, y_matrix, h(1, 1, 2), dm(1, 1, 2))
+        do k = 1, nmu
+            call gk_tube_speed(mu(k), bm, vperp(k))
+            call gk_tube_moment_batch(nv, h(1, k, 1), h(1, k, 2), v, w(1, k), part(1, 1), part(1, 2), part(1, 3), part(1, 4), &
+                part(1, 5), part(1, 6), mu(k), bm, vperp(k), j0(k), j1(k))
+            u = u + sum(part, 1)
+        end do
+        do k = 1, nmu
+            call gk_tube_collide_batch(nv, h(1, k, 1), h(1, k, 2), dh(1, k, 1), dh(1, k, 2), dm(1, k, 1), dm(1, k, 2), v, sf(1, k), &
+                c, c(1, 2), u(1), u(2), u(3), u(4), u(5), u(6), mu(k), bm, vperp(k), j0(k), j1(k), b, nu)
+            d(:, k, :) = d(:, k, :) + c
+        end do
+    end subroutine dougherty_split
+
+    !> y = y + c a x for x(n, m), four columns of a at a time: the library call costs more than these small products.
+    pure subroutine add_left_product(n, m, c, a, x, y)
+        integer, intent(in) :: n, m
+        real(dp), intent(in) :: c, a(n, n), x(n, m)
+        real(dp), intent(inout) :: y(n, m)
+        integer :: i, j, l
+        do j = 1, m
+            do l = 1, n - 3, 4
+                do i = 1, n
+                    y(i, j) = y(i, j) + c*(a(i, l)*x(l, j) + a(i, l + 1)*x(l + 1, j) + a(i, l + 2)*x(l + 2, j) &
+                        + a(i, l + 3)*x(l + 3, j))
+                end do
+            end do
+            do l = n - mod(n, 4) + 1, n
+                do i = 1, n
+                    y(i, j) = y(i, j) + c*a(i, l)*x(l, j)
+                end do
+            end do
+        end do
+    end subroutine add_left_product
+
+    !> y = y + x a^T for x(n, m).
+    pure subroutine add_right_product(n, m, a, x, y)
+        integer, intent(in) :: n, m
+        real(dp), intent(in) :: a(m, m), x(n, m)
+        real(dp), intent(inout) :: y(n, m)
+        integer :: i, j, l
+        do j = 1, m
+            do l = 1, m
+                do i = 1, n
+                    y(i, j) = y(i, j) + a(j, l)*x(i, l)
+                end do
+            end do
+        end do
+    end subroutine add_right_product
 
     !> c = C(h) on Laguerre moments at one point: hq(a, l) the coefficient of
     !> L_l(y) exp(-y/2), y = mu B, at the Gauss-Hermite node v(a), wq(a) with
