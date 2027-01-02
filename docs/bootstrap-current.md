@@ -109,6 +109,16 @@ $$
   `current_tolerance` of its maximum. The first current comes from the start map
   and the input `iota`.
 
+## Numerical errors
+
+`neoclassical_surfaces` prints an error in front of its table: twice the sum of the changes with two thirds of the
+points on the surface, two thirds of the polynomials in \(\xi\) and one element less in speed, each on its own, since
+together they may cancel. While the polynomials do not resolve the layer at the trapped orbits, the error falls with
+the inverse of their number, and the change is half of it. The estimate is no bound. It leaves out the equilibrium, the
+harmonics of the Boozer angles and the models. A field taken as symmetric loses the fluxes of its asymmetry, which
+the program says and the error does not hold. It costs about as much as the solution again or twice that, `errors = F`
+skips it.
+
 ## Results
 
 Reference: equilibria at volume-averaged beta 2.5 % with

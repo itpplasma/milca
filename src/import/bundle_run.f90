@@ -764,7 +764,8 @@ contains
         call put(io, 'options%mass', [p%hydrogen_mass])
         write (io, '(a, i0)') '  options%legendre = ', degree_
         if (self%device == 'tokamak') then
-            write (io, '(a)') '  helicity = 0', '  boozer = 16, 0', '  options%nzeta = 1'
+            ! The ladder of degrees gives the error
+            write (io, '(a)') '  helicity = 0', '  boozer = 16, 0', '  options%nzeta = 1', '  errors = F'
             write (io, '(a, i0)') '  options%ntheta = ', points
         else
             write (io, '(a)') '  options%ambipolar = .true.'
