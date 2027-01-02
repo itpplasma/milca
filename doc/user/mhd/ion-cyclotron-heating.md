@@ -43,11 +43,12 @@ Output of the example:
 e          0.02280
 D          0.33966
 H          0.63753
+# numerical error of the shares   0.00722
 ```
 
 `defect` is the error of the energy balance. `unresolved` is the share of the field in the two shortest waves of each direction. The numerical error of the shares
 is three times their largest change with three quarters of the waves. It is an estimate, no bound. Take more waves until it is small enough: 32 × 32
-waves take 6 s on 16 cores, 64 × 64 a minute and 2.4 GB on 32 cores. Without collisions a cold plasma needs more waves than a hot one.
+waves take 7 to 9 s on 16 cores, 64 × 64 a minute and 2.4 GB on 32 cores. Without collisions a cold plasma needs more waves than a hot one.
 
 Then follow the power density and the power inside of each shell, and the power ledger. The electrons can have a negative density in
 a shell that is thinner than a wavelength. Their sum over the surfaces inside is the result.
