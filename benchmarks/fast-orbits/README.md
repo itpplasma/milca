@@ -24,7 +24,7 @@ python ascot5.py profiles work > ascot5-profiles.csv
 | field | Boozer chart of the G-EQDSK file inside, splines outside | splines of the file |
 | orbit | guiding centre, last gyration before the wall as a particle | guiding centre, in `against-wall-gyration` and W7-X the particle |
 | steps | error 1e-6 of the orbit, collisions over 0.2 % of their time | 0.1 µs, without collisions an error of 1e-10, as a particle 1/40 of a gyration |
-| classical diffusion of the guiding centre | none | none (`DISABLE_GCDIFF_CCOLL`) in `along` and `against`, on in `*-diffusion` |
+| classical diffusion of the guiding centre | none in `along`, `against` and W7-X, on in the others | none (`DISABLE_GCDIFF_CCOLL`) in `along` and `against`, on in `*-diffusion` |
 | thermal | below 3/2 T at the guiding centre | below 3/2 T at the marker |
 | Coulomb logarithm | each from its own routine | the same |
 

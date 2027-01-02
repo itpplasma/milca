@@ -18,8 +18,8 @@ program alpha_orbits
     use milca_booz_xform_file, only: booz_xform_strength
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_write, LOSS_SHINE, LOSS_BESIDE, &
         LOSS_PROMPT, LOSS_ORBIT, LOSS_EXCHANGE
-    use milca_fast_orbits, only: fast_exchange_t, fast_centres, fast_reactions, fast_ages, &
-        fast_orbit_profiles
+    use milca_fast_orbits, only: fast_exchange_t, fast_scatter_t, fast_centres, fast_reactions, &
+        fast_ages, fast_orbit_profiles
     use milca_fast_outside, only: fast_outside_t, fast_hit_t
     use milca_flux_chart, only: flux_point_t, flux_equilibrium_t, flux_field
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
@@ -68,6 +68,8 @@ program alpha_orbits
     ! radial current. Radial covariant component of the field
     character(1024) :: strength_file = ''
     logical :: own_lambda = .false., radial = .true.
+    ! Collisions move the guiding centre (classical diffusion)
+    logical :: classical_diffusion = .false.
     ! Largest difference of the fields of the equilibrium and of wall_file at the edge
     real(dp) :: most_field = 0.02_dp
     ! Largest variation of the covariant components on a surface over G
@@ -85,7 +87,7 @@ program alpha_orbits
         births_file, mass, strength_file, own_lambda, radial, most_deviation, &
         charge, beam_file, ion_temperature, atoms, power, profiles_file, errors_file, shells, &
         impurity, source_time, source_factor, profile_times, wall_file, hits_file, &
-        most_field, device, lanes, slopes_file
+        most_field, device, lanes, slopes_file, classical_diffusion
     class(flux_equilibrium_t), allocatable :: source
     type(vmec_flux_t) :: vmec
     type(sfl_flux_t), target :: chart
@@ -98,6 +100,7 @@ program alpha_orbits
     type(beam_plasma_t) :: plasma
     type(boozer_mc_tally_t), allocatable :: tally
     type(fast_exchange_t), allocatable :: exchange
+    type(fast_scatter_t), allocatable :: scatter
     type(fast_outside_t), allocatable, target :: outside
     type(fast_hit_t), allocatable, target :: hit(:)
     integer :: nfp
@@ -178,8 +181,14 @@ program alpha_orbits
     if (beam_file /= '' .or. profiles_file /= '' .or. any(atoms > 0)) then
         if (n == 0) call fail('profiles need density and temperature')
         call confined_plasma()
-    else if (wall_file /= '') then
+    else if (wall_file /= '' .or. classical_diffusion) then
         call plasma_shells()
+    end if
+    if (classical_diffusion) then
+        if (.not. control%collisions) call fail('classical_diffusion needs collisions')
+        if (device /= 'cpu') call fail('classical_diffusion is for the CPU')
+        allocate (scatter)
+        call scatter%build(space)
     end if
     if (beam_file /= '') call read_beam()
     if (slopes_file /= '' .and. allocated(given)) call fail('slopes_file is for births from a profile')
@@ -214,7 +223,7 @@ program alpha_orbits
     select case (device)
     case ('cpu')
         call boozer_mc_run(f, ions, particle, charge, energy*qe, control, ends, status, given, &
-            energies, weights, tally, exchange, outside)
+            energies, weights, tally, exchange, outside, scatter)
     case ('gpu', 'gpu-double')
         call boozer_mc_gpu_init(card, f, device == 'gpu', status)
         if (status == GPU_ABSENT) call fail('no GPU, or built without MILCA_ENABLE_CUDA')

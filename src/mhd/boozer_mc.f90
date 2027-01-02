@@ -35,7 +35,7 @@ module milca_boozer_mc
     private
     public :: boozer_mc_field_t, boozer_mc_field, boozer_mc_profiles, boozer_mc_control_t, &
         boozer_mc_end_t, boozer_mc_run, boozer_mc_loss, boozer_mc_drift, boozer_mc_tally_t, &
-        boozer_mc_exchange_t, boozer_mc_outside_t, boozer_mc_births, boozer_mc_tally_start, &
+        boozer_mc_exchange_t, boozer_mc_outside_t, boozer_mc_scatter_t, boozer_mc_births, boozer_mc_tally_start, &
         boozer_mc_state_t, boozer_mc_finish, &
         boozer_mc_tally_end, boozer_mc_tally_away, boozer_mc_swap, boozer_mc_away
     integer, parameter, public :: BOOZER_MC_OK = 0, BOOZER_MC_BAD_INPUT = 1, BOOZER_MC_CHART = 2
@@ -150,6 +150,15 @@ module milca_boozer_mc
         procedure(exchange_flight), deferred :: flight
     end type
 
+    !> Classical diffusion: a collision leaves the ion at its place, so its centre moves. The steps are
+    !> summed up until they are worth an evaluation of the chart.
+    type, abstract :: boozer_mc_scatter_t
+        !> rms length of a step in each of the two directions across the field [m]
+        real(dp) :: reach = 0
+    contains
+        procedure(scatter_move), deferred :: move
+    end type
+
     !> Space around the plasma, for ions that cross the edge
     type, abstract :: boozer_mc_outside_t
     contains
@@ -157,6 +166,16 @@ module milca_boozer_mc
     end type
 
     abstract interface
+        !> place = (r cos(theta), r sin(theta), zeta) after the step [m] in two directions across the
+        !> field, or on the edge if it leads out of the plasma.
+        subroutine scatter_move(self, place, step, out)
+            import :: boozer_mc_scatter_t, dp
+            class(boozer_mc_scatter_t), intent(in) :: self
+            real(dp), intent(inout) :: place(3)
+            real(dp), intent(in) :: step(2)
+            logical, intent(out) :: out
+        end subroutine scatter_move
+
         !> From place = (r cos(theta), r sin(theta), zeta) at the edge with the parallel velocity along
         !> [m/s] and w = mu/(Z e) at the time t to where the ion enters the plasma again, or lost.
         subroutine outside_flight(self, marker, place, along, w, speed, t, g, lost)
@@ -399,7 +418,7 @@ contains
     !> the rate of f, with the energies [J] and weights [1/s] if present. Without collisions it
     !> needs no plasma. With a tally births outside of the edge are losses at once.
     subroutine boozer_mc_run(f, ions, particle, charge, energy, control, ends, status, given, &
-            energies, weights, tally, exchange, outside)
+            energies, weights, tally, exchange, outside, scatter)
         type(boozer_mc_field_t), intent(in) :: f
         type(mc_plasma_t), intent(in) :: ions
         type(mc_particle_t), intent(in) :: particle
@@ -411,6 +430,7 @@ contains
         type(boozer_mc_tally_t), intent(inout), optional :: tally
         class(boozer_mc_exchange_t), intent(in), optional :: exchange
         class(boozer_mc_outside_t), intent(in), optional :: outside
+        class(boozer_mc_scatter_t), intent(in), optional :: scatter
         integer :: next, m
         status = BOOZER_MC_BAD_INPUT
         if (control%collisions .or. .not. present(given)) then
@@ -454,7 +474,7 @@ contains
         next = 0
         !$omp parallel
         call follow(f, ions, particle, charge, control, next, ends, given, tally, exchange, &
-            outside)
+            outside, scatter=scatter)
         !$omp end parallel
         status = BOOZER_MC_OK
     end subroutine boozer_mc_run
@@ -516,7 +536,7 @@ contains
 
     !> The markers of one thread. next is the last marker, or state, taken by any thread.
     subroutine follow(f, ions, particle, charge, control, next, ends, given, tally, &
-            exchange, outside, states)
+            exchange, outside, states, scatter)
         type(boozer_mc_field_t), intent(in) :: f
         type(mc_plasma_t), intent(in) :: ions
         type(mc_particle_t), intent(in) :: particle
@@ -529,12 +549,15 @@ contains
         class(boozer_mc_exchange_t), intent(in), optional :: exchange
         class(boozer_mc_outside_t), intent(in), optional :: outside
         type(boozer_mc_state_t), intent(inout), optional :: states(:)
+        class(boozer_mc_scatter_t), intent(in), optional :: scatter
         type(boozer_mc_tally_t) :: mine
         type(rk54_state4_t) :: s(lanes)
         type(rk54_controls4_t) :: step(lanes)
         type(rng_t) :: g(lanes)
         ! speed at the last collision; mu/(Z e); longest time of a collision
         real(dp), dimension(lanes) :: last, w, pause, before
+        ! variance [m^2] of the centre in each direction across the field since it was moved
+        real(dp), dimension(lanes) :: strayed
         ! in a group of steps with one collision: chance summed up to it, 0 after it, and up to the end
         ! of the group, longest time of a collision
         real(dp), dimension(lanes) :: due, left, allowed
@@ -609,16 +632,7 @@ contains
             if (present(tally)) call tally_step()
             span = t - before(k)
             radius = [hypot(from(1, k), from(2, k)), hypot(y(1, k), y(2, k))]
-            if (out .and. present(outside)) then
-                before_step = t
-                call boozer_mc_away(f, outside, marker(k), km, last(k), g(k), y(:, k), w(k), t, &
-                    swept(k), turns(k), out)
-                if (present(tally)) call boozer_mc_tally_away(mine, marker(k), before_step, t, &
-                    ends(marker(k))%weight*[1.0_dp, particle%mass*last(k)**2/2])
-                if (.not. out) then
-                    s(k)%y = y(:, k); s(k)%t = t; s(k)%stage = 1
-                end if
-            end if
+            if (out) call leave(out)
             if (out) then
                 ! collisionless since the last collision, so at its speed
                 call finish(END_LOST)
@@ -653,6 +667,13 @@ contains
                         call finish(END_THERMAL)
                         return
                     end if
+                    if (present(scatter)) then
+                        if (strayed(k) > scatter%reach**2) call move_centre(out)
+                        if (out) then
+                            call finish(END_LOST)
+                            return
+                        end if
+                    end if
                 else if (.not. control%collisions) then
                     last(k) = speed
                 end if
@@ -677,6 +698,39 @@ contains
             call rk54_request4(s(k), step(k), t, y(:, k), request)
             k = k + 1
         end subroutine accepted
+
+        ! Way around the plasma of an ion on its edge. lost: it does not come back.
+        subroutine leave(lost)
+            logical, intent(out) :: lost
+            real(dp) :: start
+            lost = .true.
+            if (.not. present(outside)) return
+            start = t
+            call boozer_mc_away(f, outside, marker(k), km, last(k), g(k), y(:, k), w(k), t, &
+                swept(k), turns(k), lost)
+            if (present(tally)) call boozer_mc_tally_away(mine, marker(k), start, t, &
+                ends(marker(k))%weight*[1.0_dp, particle%mass*last(k)**2/2])
+            if (.not. lost) then
+                s(k)%y = y(:, k); s(k)%t = t; s(k)%stage = 1
+            end if
+        end subroutine leave
+
+        ! Step of the centre across the field after a collision, with the speed and pitch of the ion.
+        subroutine move_centre(lost)
+            logical, intent(out) :: lost
+            real(dp) :: place(3), xi(2), pitch
+            call rng_normal(g(k), xi(1)); call rng_normal(g(k), xi(2))
+            pitch = min(max(along/last(k), -1.0_dp), 1.0_dp)
+            place = y(:3, k)
+            call scatter%move(place, sqrt(strayed(k))*xi, lost)
+            strayed(k) = 0
+            if (.not. lost) lost = hypot(place(1), place(2)) >= edge
+            b(k) = strength(f, hypot(place(1), place(2)), atan2(place(2), place(1)), place(3))
+            y(:, k) = [place, km*last(k)*pitch/b(k)]
+            s(k)%y = y(:, k); s(k)%stage = 1
+            w(k) = km*last(k)**2*(1 - pitch**2)/(2*b(k))
+            if (lost) call leave(lost)
+        end subroutine move_centre
 
         ! Time [s] of the collisions of a step that took the time span, 0 for none. They happen with the
         ! chance p and then for the time span/p, which has the mean span at every place. A fixed number
@@ -720,6 +774,9 @@ contains
                 call rng_normal(g(k), n(i))
             end do
             speed = last(k)
+            ! variances of m v x B/(Z e B^2), half of it in each direction across the field
+            if (present(scatter)) strayed(k) = strayed(k) + (km/b(k))**2*span/2* &
+                (par*(1 - (along/speed)**2) + perp*(1 + (along/speed)**2))
             call collide_step(drag, par, perp, span, n, speed, along)
             if (present(tally)) then
                 shell = shell_of(radius); age = bin(); group = batch()
@@ -859,7 +916,7 @@ contains
                 s(lane) = s(active); step(lane) = step(active); g(lane) = g(active)
                 y(:, lane) = y(:, active); d(:, lane) = d(:, active); w(lane) = w(active)
                 marker(lane) = marker(active); due(lane) = due(active); left(lane) = left(active)
-                allowed(lane) = allowed(active)
+                allowed(lane) = allowed(active); strayed(lane) = strayed(active)
                 last(lane) = last(active); pause(lane) = pause(active); wait(lane) = wait(active)
                 before(lane) = before(active); from(:, lane) = from(:, active)
                 depth(lane) = depth(active); swept(lane) = swept(active)
@@ -873,7 +930,7 @@ contains
                 from_state(lane) = m
                 return
             end if
-            marker(lane) = m
+            marker(lane) = m; strayed(lane) = 0
             call marker_rng(control%seed, m, g(lane))
             if (present(given)) then
                 start(:3) = [sqrt(given(1, m))*cos(given(2, m)), sqrt(given(1, m))*sin(given(2, m)), &
