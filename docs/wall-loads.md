@@ -61,6 +61,7 @@ Keys for the comparison with other codes, particle by particle ([births, runs an
 | `births_file` | births as lines \(s,\theta,\zeta,v_\parallel/v\) in Boozer angles, \(\theta\) and \(\zeta\) in the directions of the file |
 | `markers_file` | time, energy, \(s\), Boozer angles and place in space at the end of each particle |
 | `control%collisions = F`, `control%edge`, `control%tolerance` | no collisions, \(s\) of the loss, error per step |
+| `control%integrator = 'midpoint'` | [symplectic steps](markers.md#symplectic-steps), for orbits without collisions 5 to 8 times as fast |
 | `radial = F` | without \(K\), the equations of FIRM3D, ESSOS and SIMPLE in Boozer angles |
 | `own_lambda = T`, `most_deviation` | field of the file with its [radial current](stability-flux-coordinates.md), and the variation of \(G\) and \(I\) on a surface that is accepted |
 | `strength_file` | \(B\) from a file of booz_xform, the field of these codes |

@@ -64,6 +64,7 @@ program test_boozer_mc_path
     use milca_boozer_mc
     use milca_boozer_orbit_leaves, only: orbit_turn, orbit_kick
     use milca_boozer_mc_path
+    use milca_boozer_mc_midpoint
     use milca_boozer_mc_gpu
     use milca_boozer_mc_score, only: boozer_mc_loss_births
     use milca_flux_chart, only: flux_point_t, flux_jacobian
@@ -96,6 +97,8 @@ program test_boozer_mc_path
     case ('derivatives'); call derivatives()
     case ('losses'); call losses()
     case ('kicks'); call kicks()
+    case ('midpoint'); call midpoint(.true.); call midpoint(.false.)
+    case ('midpoint_losses'); call midpoint_losses()
     case ('gpu_double'); call gpu(.false., 0); call gpu(.false., 12)
     case ('gpu_single'); call gpu(.true., 0); call gpu(.true., 12)
     case ('gpu_collisions_double'); call gpu_collisions(.false., 0); call gpu_collisions(.false., 125)
@@ -213,6 +216,117 @@ contains
         if (worst(2) > 1e-6_dp) error stop 'energy'
         if (worst(3) > 1e-10_dp) error stop 'pairing'
     end subroutine derivatives
+
+    ! The implicit midpoint rule: second order against the steps of fifth order, a symplectic map,
+    ! its JVP against differences and its VJP against the JVP. With B_r the form is canonical up to
+    ! B_r d(u I) u only, without it exactly
+    subroutine midpoint(radial)
+        logical, intent(in) :: radial
+        integer, parameter :: steps = 100
+        real(dp), parameter :: e = 1e-4_dp
+        type(midpoint_field_t) :: m
+        real(dp) :: y(4, orbits), fine(4, orbits), error(3), dx(6, orbits), dy(4, orbits), l(4, orbits), &
+            g(6, orbits), moved(4, orbits, 2, 2), worst(3), map(4, 4, orbits), d0(4, 4), d1(4, 4), &
+            form(4, 4), z(4), scale(4), product(2, orbits)
+        integer :: k, j, i
+        if (.not. radial) then
+            call boozer_mc_field(f, chart, source%state%nfp, source%b0, [32, 40, 32], status, .false.)
+            if (status /= BOOZER_MC_OK) error stop 'field without B_r'
+            call start()
+        end if
+        call midpoint_field(f, m)
+        fine = y0
+        call boozer_mc_path(f, km, w, h/4, 160, fine)
+        do k = 1, 3
+            i = 2**(k - 1)
+            y = y0
+            call midpoint_path(m, km, w, h/i, 40*i, y, status)
+            if (status /= BOOZER_MC_OK) error stop 'no step'
+            error(k) = norm2(y(:3, :) - fine(:3, :))/sqrt(3.0_dp*orbits)
+        end do
+        print '(a,l2,a,3es10.2,a,2f6.2)', 'B_r', radial, ', error of the place: ', error, ', orders ', &
+            log(error(:2)/error(2:))/log(2.0_dp)
+        if (abs(log(error(2)/error(3))/log(2.0_dp) - 2) > 0.1_dp) error stop 'order'
+
+        call directions(dx, l)
+        y = y0
+        call midpoint_path_jvp(m, km, w, h, steps, y, dx, dy, status)
+        do k = 1, 2; do j = 1, 2
+            moved(:, :, j, k) = y0 + merge(1, -1, j == 1)*k*e*dx(:4, :)
+            call midpoint_path(m, km + merge(1, -1, j == 1)*k*e*dx(6, 1), &
+                w + merge(1, -1, j == 1)*k*e*dx(5, :), h, steps, moved(:, :, j, k), status)
+        end do; end do
+        scale = [1.0_dp, 1.0_dp, 1.0_dp, km*speed/f%weakest(1)]
+        fine = (8*(moved(:, :, 1, 1) - moved(:, :, 2, 1)) - (moved(:, :, 1, 2) - moved(:, :, 2, 2)))/(12*e)
+        worst(1) = maxval(maxval(abs(fine - dy)/spread(scale, 2, orbits), 1)/ &
+            maxval(abs(dy)/spread(scale, 2, orbits), 1))
+        y = y0
+        call midpoint_path_vjp(m, km, w, h, steps, y, l, g, status)
+        product(1, :) = sum(l*dy, 1); product(2, :) = sum(g*dx, 1)
+        worst(2) = maxval(abs(product(1, :) - product(2, :))/sum(abs(l*dy), 1))
+        ! 2 dX dY + dP dzeta before and after
+        form = 0
+        form(1, 2) = 2; form(2, 1) = -2; form(4, 3) = 1; form(3, 4) = -1
+        do j = 1, 4
+            dx = 0; dx(j, :) = 1
+            y = y0
+            call midpoint_path_jvp(m, km, w, h, steps, y, dx, map(:, j, :), status)
+        end do
+        worst(3) = 0
+        do k = 1, orbits
+            call midpoint_canonical(m, km, y0(:, k), z, d0)
+            call midpoint_canonical(m, km, y(:, k), z, d1)
+            d0 = matmul(transpose(d0), matmul(form, d0))
+            d1 = matmul(d1, map(:, :, k))
+            worst(3) = max(worst(3), maxval(abs(matmul(transpose(d1), matmul(form, d1)) - d0))/ &
+                maxval(abs(d1))**2)
+        end do
+        print '(a,3es10.2)', 'JVP against differences, VJP against JVP, symplectic form: ', worst
+        if (worst(1) > 1e-5_dp) error stop 'differences'
+        if (worst(2) > 1e-10_dp) error stop 'pairing'
+        if (worst(3) > merge(1e-6_dp, 1e-10_dp, radial)) error stop 'symplectic form'
+    end subroutine midpoint
+
+    ! Ions to their end by the midpoint rule against the adaptive steps, and the error of the energy,
+    ! which stays where it is in a run ten times as long
+    subroutine midpoint_losses()
+        type(boozer_mc_control_t) :: control
+        type(boozer_mc_end_t), allocatable :: ends(:), exact(:)
+        type(mc_plasma_t) :: ions
+        type(mc_particle_t) :: alpha
+        real(dp) :: length, error(2), late(orbits)
+        integer :: k, other
+        control%collisions = .false.; control%tolerance = 1e-9_dp; control%edge = 0.8_dp
+        control%t_max = 20*2*pi/(f%variation*speed)
+        alpha%mass = alpha_mass
+        call boozer_mc_run(f, ions, alpha, 2.0_dp, energy, control, exact, status, given)
+        if (status /= BOOZER_MC_OK) error stop 'run'
+        control%integrator = 'midpoint'
+        call boozer_mc_run(f, ions, alpha, 2.0_dp, energy, control, ends, status, given)
+        if (status == BOOZER_MC_OK) error stop 'adaptive steps under another name'
+        if (.not. allocated(ends)) allocate (ends(orbits))
+        do k = 1, 2
+            ends = boozer_mc_end_t()
+            ends%born = energy
+            control%step_length = merge(0.0_dp, length, k == 1)
+            call midpoint_run(f, alpha_mass, 2.0_dp, control, given, ends, status, length)
+            if (status /= BOOZER_MC_OK) error stop 'midpoint'
+            error(k) = norm2(pack(ends%energy/ends%born - 1, ends%kind == END_TIME))/ &
+                sqrt(real(count_of(ends%kind == END_TIME), dp))
+            if (k == 1) then
+                other = count_of(ends%kind /= exact%kind)
+                late = merge(abs(ends%t - exact%t)*speed/length, 0.0_dp, ends%kind == END_LOST .and. &
+                    exact%kind == END_LOST .and. exact%t < control%t_max/4)
+            end if
+            control%t_max = 10*control%t_max
+        end do
+        print '(a,2i4,a,f6.2,a,2es10.2)', 'lost, other fate: ', count_of(exact%kind == END_LOST), other, &
+            ', time of early losses, steps: ', maxval(late), ', error of the energy, short and long: ', error
+        if (count_of(exact%kind == END_LOST) < 10) error stop 'no losses'
+        if (other > 2) error stop 'fate'
+        if (maxval(late) > 2) error stop 'time of the loss'
+        if (error(1) > 1.5e-3_dp .or. error(2) > 1.5_dp*error(1)) error stop 'energy'
+    end subroutine midpoint_losses
 
     ! Changes of all inputs, one size for each, and weights of the outputs. km changes alike for all
     ! orbits, since the CPU takes one.
