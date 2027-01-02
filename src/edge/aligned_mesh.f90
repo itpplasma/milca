@@ -30,7 +30,7 @@ contains
         real(dp) :: p(2, 4), d(2), xa(2), side(2, 2), part(2)
         integer :: a, s, c, l, k, bad, st, pair(2)
         status = FA_BAD_INPUT
-        m%n = size(cells%cell, 2); m%stored = 1
+        m%n = size(cells%cell, 2); m%stored = 1; m%before = [0, m%n]
         if (m%n == 0 .or. size(cells%cell, 1) /= 4) return
         if (any(cells%cell < 1 .or. cells%cell > size(cells%corner, 2))) return
         call neighbours(cells, beside)
