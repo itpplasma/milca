@@ -1600,7 +1600,7 @@ read from figures 3, 6, 8, 9 and 11, also the pressure of 1.7 kPa at the edge in
 - **Energy.** 4.3 % high in D. 2.9 % are volume: the solved surfaces shift outwards and hold more of it than the minor radius of figure 6 squared. With that radius and the
   volume of 31.3 m³ behind the table of the paper the gradient of figure 9 gives 1.4 % more than the table, and density times temperature of figures 3 and 8 gives 0.912, 0.904
   and 1.654 MJ of electrons, ions and beam ions against 0.91, 0.89 and 1.61 MJ.
-- A value of figure 9 has a reading error of 0.016 MJ/m⁴, 2 % of its largest. If all of them lie too high or too low by this, W is 3.78 or 3.36 MJ, on both sides of the published one.
+- A value of figure 9 has a reading error of 0.016 MJ/m⁴, 2 % of its largest. If all of them lie too high or too low by this, W is 3.78 or 3.36 MJ in D and 4.07 or 3.65 MJ in D-T, on both sides of the published values.
 - The paper gives beta with two mean squares of the field, 3 % apart.
 
 **Stability**, n = 1 with a fixed edge and ballooning modes outside of q = 1. Factor of the pressure at the limit at fixed q:
@@ -1608,7 +1608,7 @@ read from figures 3, 6, 8, 9 and 11, also the pressure of 1.7 kPa at the edge in
 | | published | isotropic, \((p_\parallel+2p_\perp)/3\) | isotropic, \((p_\parallel+p_\perp)/2\) | \(p_\parallel\ne p_\perp\) |
 |---|---|---|---|---|
 | D, ballooning | about 1.3 (STBAL) | 1.384 ± 0.028 | 1.348 ± 0.028 | |
-| D-T, ballooning | | 1.211 | 1.185 | |
+| D-T, ballooning | | 1.211 ± 0.022 | 1.185 ± 0.022 | |
 | D, internal kink | unstable (PEST) | 0.465 | 0.464 | 0.500 |
 | D-T, internal kink | unstable (PEST) | 0.325 | 0.320 | 0.378 |
 
