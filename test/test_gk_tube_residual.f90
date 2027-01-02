@@ -9,14 +9,17 @@
 !! Theta = 1.6 eps^(3/2) + eps^2/2 + 0.36 eps^(5/2)
 !! [Xiao and Catto, Phys. Plasmas 13, 102311 (2006), doi:10.1063/1.2358497 for the form of Theta].
 !! h jumps at the boundary between trapped and passing particles. N smooth functions of v_par resolve a
-!! width of N^(-1/2), the distance of their nodes, and the error of the flux tube is a sum of a term N^(-1/2)
-!! from the jump and a term N^(-1). Both are positive here, so that the limits taken from two N with either
-!! power alone enclose the exact one. The runs have no filter: their states all keep their free energy, and
-!! the average over time is the projection onto the steady ones.
+!! width of N^(-1/2), so that the residual of a run is still 5 % too high at 48 velocities. The steady state of the
+!! discrete equations is therefore also found directly: dG/dt = L h with a skew L gives
+!!   h = lim_(s -> 0) s (s - L)^(-1) (G_0 + J0 phi F),                                           (2)
+!! by elimination in the Hermite functions, which L couples to two neighbours on each side, for thousands of them.
+!! (a) The runs in time, without filter, have the residual of (2) at the same number of velocities.
+!! (b) (2) at many velocities has that of (1).
 !! usage: test_gk_tube_residual CBC32_EIK [NV NMU T_END NV_FINE]
 program test_gk_tube_residual
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_quadrature, only: gauss_gen_laguerre, gauss_legendre_ab
+    use fortnum_lapack_lu, only: fortnum_zgetrf, fortnum_zgetrs
     use milca_gk_eik, only: gk_eik_t, gk_eik_read
     use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_fields, &
         gk_nl_step
@@ -26,7 +29,7 @@ program test_gk_tube_residual
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     character(512) :: path
-    real(dp) :: exact, coarse, run(2), swing(2), low, high, t_end = 400, theta, wide, a
+    real(dp) :: exact, coarse, run(2), swing(2), same(2), fine(2), t_end = 400, theta, wide
     logical :: bad = .false.
     integer :: n, st, nv = 24, nmu = 12, nv_fine = 48
     call get_command_argument(1, path)
@@ -50,17 +53,18 @@ program test_gk_tube_residual
         exact = residual(kx(n), 48, 24, 256, 10)
         call evolve(kx(n), nv, run(1), swing(1))
         call evolve(kx(n), nv_fine, run(2), swing(2))
-        a = real(nv, dp)/nv_fine
-        low = (run(2) - sqrt(a)*run(1))/(1 - sqrt(a)); high = (run(2) - a*run(1))/(1 - a)
-        print '(a, f5.2, a, f9.6, a, es8.1, 2(a, i3, a, f9.6, a, es8.1), a, f9.6, a, 2es10.2)', 'k_x', kx(n), '  orbits', exact, &
-            ' +-', abs(exact - coarse), '  flux tube', nv, ':', run(1), ' +-', swing(1), ' ', nv_fine, ':', run(2), ' +-', swing(2), &
-            '  limits', low, '  relative', low/exact - 1, high/exact - 1
+        same = [steady(kx(n), 32, nv, nmu), steady(kx(n), 32, nv_fine, nmu)]
+        ! half of the points and velocities leave twice the error and more
+        fine = [steady(kx(n), 48, 1024, nmu), steady(kx(n), 64, 3072, nmu)]
+        print '(a, f5.2, a, f9.6, a, es8.1, 2(a, i3, a, f9.6, a, es8.1, a, f9.6), a, 2f9.6, a, 2f8.4)', 'k_x', kx(n), '  orbits', exact, &
+            ' +-', abs(exact - coarse), '  flux tube', nv, ':', run(1), ' +-', swing(1), ' steady', same(1), ' ', nv_fine, ':', run(2), &
+            ' +-', swing(2), ' steady', same(2), '  many velocities', fine, '  relative', fine/exact - 1
         if (abs(exact - coarse) > 2e-3_dp*exact) error stop 'FAIL: orbit quadrature'
-        ! the change of the averages with the time window, as it enters the two limits
-        low = low - (swing(2) + sqrt(a)*swing(1))/(1 - sqrt(a)); high = high + (swing(2) + a*swing(1))/(1 - a)
-        if (exact < low .or. exact > high) bad = .true.
-        ! the runs themselves come from above and closer with more functions
-        if (run(1) < run(2) .or. run(2) < exact) bad = .true.
+        ! Oscillations that the window of the average leaves: 7e-4 at t = 400, 1e-4 at t = 800
+        if (any(abs(run - same) > 1e-3_dp*exact)) bad = .true.
+        ! 0.3 to 0.4 % remain of the points along the line and of the velocities
+        if (abs(fine(2)/exact - 1) > 5e-3_dp) bad = .true.
+        if (abs(fine(2) - exact) > abs(fine(1) - exact)) bad = .true.
     end do
     if (bad) error stop 'FAIL: residual'
     print '(a)', 'All tests passed!'
@@ -151,6 +155,117 @@ contains
         end do
         r = avg/phi0
     end function residual
+
+    !> The residual by (2) at a small s on nz points of the line and nv x nmu velocities of the flux tube. In the
+    !> Hermite functions m of v_par the unknowns are pairs (2 p, 2 p + 1), and only m = 0 has a density.
+    real(dp) function steady(k, nz, nv, nmu) result(r)
+        real(dp), intent(in) :: k
+        integer, intent(in) :: nz, nv, nmu
+        real(dp), parameter :: s = 1e-4_dp
+        real(dp) :: z(nz), bm(nz), db(nz), k2(nz), drift(nz), wz(nz), d(nz, nz), y(nmu), wy(nmu), j0(nz), e(nz), w(nz), &
+            n0(nz), den(nz), mu, bmin, c
+        complex(dp) :: a(nz, nz), b(nz), step(nz, nz)
+        integer :: i, j, t, pivot(nz)
+        c = shift(k)
+        z = [(pi*(2*(i - 1) - nz)/nz, i=1, nz)]
+        do i = 1, nz
+            bm(i) = value(g%bmag, z(i)); db(i) = (value(g%bmag, z(i) + 1e-5_dp) - value(g%bmag, z(i) - 1e-5_dp))/2e-5_dp
+            k2(i) = k**2*value(g%gds22/g%bmag**2, z(i))/g%shat**2
+            do j = 1, nz
+                ! derivative of the trigonometric interpolation
+                d(i, j) = 0
+                if (i /= j) d(i, j) = merge(0.5_dp, -0.5_dp, mod(i - j, 2) == 0)/tan(pi*(i - j)/nz)
+            end do
+        end do
+        ! of v^2 and of mu B, by the constant C of (1)
+        drift = -c*g%gradpar*db/bm**2
+        bmin = minval(g%bmag)
+        wz = (1/bm)/sum(1/bm)
+        call gauss_gen_laguerre(nmu, 0.0_dp, y, wy)
+        a = 0; b = 0; n0 = 0; den = 2
+        do i = 1, nz
+            a(i, i) = 2
+        end do
+        a = a - spread(wz, 1, nz)
+        !$omp parallel do schedule(dynamic) private(mu, j0, e, w, step, j) reduction(+:a, b, n0, den)
+        do t = 1, nmu
+            mu = y(t)/bmin
+            j0 = bessel_j0(sqrt(2*mu*bm*k2)); e = exp(-mu*bm/2)
+            w = wy(t)*bm/bmin*exp(y(t) - mu*bm/2)
+            call projection(nz, nv, s, g%gradpar*d, mu*g%gradpar*db/2, drift, drift*mu*bm, step)
+            do j = 1, nz
+                a(:, j) = a(:, j) - w*j0*step(:, j)*j0(j)*e(j)
+            end do
+            b = b + w*j0*matmul(step, e); n0 = n0 + w*j0*e; den = den - w*j0**2*e
+        end do
+        !$omp end parallel do
+        call fortnum_zgetrf(nz, nz, a, nz, pivot, i)
+        if (i /= 0) error stop 'steady'
+        call fortnum_zgetrs('N', nz, 1, a, nz, pivot, b, nz, i)
+        r = sum(wz*real(b))*sum(wz*(den - 1)/den)/sum(wz*n0/den)
+    end function steady
+
+    !> Block m = 0 of s (s - L)^(-1) for L = -v d + mirror 2 d/dv - i (curv v^2 + gradb).
+    subroutine projection(nz, nv, s, d, mirror, curv, gradb, first)
+        integer, intent(in) :: nz, nv
+        real(dp), intent(in) :: s, d(nz, nz), mirror(nz), curv(nz), gradb(nz)
+        complex(dp), intent(out) :: first(nz, nz)
+        complex(dp), dimension(2*nz, 2*nz) :: now, above, below
+        real(dp) :: up(nz, nz), down(nz, nz)
+        integer :: p, m, i, info, pivot(2*nz)
+        ! v f_m = (m + 1)^(1/2) f_(m+1) + m^(1/2) f_(m-1), 2 df_m/dv = m^(1/2) f_(m-1) - (m + 1)^(1/2) f_(m+1):
+        ! the row m takes from m + 1 with the matrix up and from m - 1 with down
+        up = -d; down = -d
+        do i = 1, nz
+            up(i, i) = up(i, i) + mirror(i); down(i, i) = down(i, i) - mirror(i)
+        end do
+        do p = nv/2 - 1, 0, -1
+            m = 2*p
+            above = 0
+            above(:nz, nz + 1:) = -sqrt(m + 1.0_dp)*up
+            above(nz + 1:, :nz) = -sqrt(m + 1.0_dp)*down
+            do i = 1, nz
+                above(i, i) = s + (0, 1)*(gradb(i) + (2*m + 1)*curv(i))
+                ! the last function has no neighbour above
+                above(nz + i, nz + i) = s + (0, 1)*(gradb(i) + merge(2*m + 3, m + 1, m + 2 < nv)*curv(i))
+            end do
+            if (m + 2 < nv) then
+                ! now holds the pivot block of the pair above
+                call fortnum_zgetrf(2*nz, 2*nz, now, 2*nz, pivot, info)
+                if (info /= 0) error stop 'projection'
+                below = 0
+                below(:nz, nz + 1:) = -sqrt(m + 2.0_dp)*down
+                call diagonals(below, m, curv)
+                call fortnum_zgetrs('N', 2*nz, 2*nz, now, 2*nz, pivot, below, 2*nz, info)
+                now = 0
+                now(nz + 1:, :nz) = -sqrt(m + 2.0_dp)*up
+                call diagonals(now, m, curv)
+                now = above - matmul(now, below)
+            else
+                now = above
+            end if
+        end do
+        call fortnum_zgetrf(2*nz, 2*nz, now, 2*nz, pivot, info)
+        if (info /= 0) error stop 'projection'
+        below = 0
+        do i = 1, 2*nz
+            below(i, i) = s
+        end do
+        call fortnum_zgetrs('N', 2*nz, 2*nz, now, 2*nz, pivot, below, 2*nz, info)
+        first = below(:nz, :nz)
+    end subroutine projection
+
+    !> i curv v^2 between the functions m and m + 2, and between m + 1 and m + 3.
+    subroutine diagonals(a, m, curv)
+        complex(dp), intent(inout) :: a(:, :)
+        integer, intent(in) :: m
+        real(dp), intent(in) :: curv(:)
+        integer :: l
+        do l = 1, size(curv)
+            a(l, l) = (0, 1)*sqrt((m + 1.0_dp)*(m + 2))*curv(l)
+            a(size(curv) + l, size(curv) + l) = (0, 1)*sqrt((m + 2.0_dp)*(m + 3))*curv(l)
+        end do
+    end subroutine diagonals
 
     !> C of (1), the same at every point of an axisymmetric surface.
     real(dp) function shift(k) result(c)
