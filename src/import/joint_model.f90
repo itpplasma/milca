@@ -261,6 +261,8 @@ contains
             square(RIPPLE) = ripple_width**2
             width = max(width, wider*sqrt(square))
         end do
+        ! A rough posterior can miss a part of the whole one
+        if (allocated(self%basis%width)) width = max(width, self%basis%width/2)
     end function joint_widths
 
     subroutine joint_rows(self, x, mean, row, row_variance, group, group_variance, variance, good, full)
@@ -282,6 +284,7 @@ contains
         type(size_law_t) :: law
         type(barrier_law_t) :: top
         integer :: k, i, j, m, kind
+        real(dp) :: coordinate(inputs, kinds), far(inputs)
         logical :: used(kinds), all_
         all_ = .false.; if (present(full)) all_ = full
         law = self%law(x); top = self%barrier_law(x)
@@ -293,7 +296,7 @@ contains
         do kind = 1, kinds
             if (.not. used(kind)) cycle
             change = self%shift(x, min(kind, classes), kind > classes)
-            change(:inputs) = change(:inputs) - self%base(:, kind)
+            change(:inputs) = change(:inputs) - self%base(:, kind); coordinate(:, kind) = change(:inputs)
             m = 0
             do j = 0, degree
                 do i = 0, degree - j
@@ -371,8 +374,12 @@ contains
             end if
             variance(:, k) = self%row(k)%error**2
             variance(2:, k) = variance(2:, k)*exp(2*x(ERROR_SCALE))
-            ! Error of the surface
-            variance(:, k) = variance(:, k) + self%rms(:measured, k)**2
+            ! Error of the surface. The first neglected terms have the degree 4, and the points of the surfaces lie at a mean square
+            ! distance of one per input
+            far = coordinate(:, kind)
+            far([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL]) = far([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL]) + z(1)
+            far(EDGE) = far(EDGE) + z(2)
+            variance(:, k) = variance(:, k) + self%rms(:measured, k)**2*max(1.0_dp, sum((far/self%basis%width)**2)/inputs)**(degree + 1)
         end do
     contains
         pure logical function stable()
