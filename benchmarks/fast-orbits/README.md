@@ -30,7 +30,7 @@ python invariants.py table work > invariants.csv
 | births, plasma, wall | the same file, linear between the same knots of the root of the toroidal flux, no plasma outside of 0.99 of the poloidal flux | the same |
 | field | Boozer chart of the G-EQDSK file inside, splines outside | splines of the file |
 | field of W7-X | equilibrium file inside of the plasma, coils outside | coils everywhere, in `w7x_field.py plasma` the equilibrium file, in `w7x_field.py wall` as in MILCA |
-| orbit | guiding centre, last gyration before the wall as a particle | guiding centre, in `*-wall-gyration`, `wall-gyration-free`, `cx*` and W7-X the particle |
+| orbit | guiding centre, last gyration before the wall as a particle, for `w7x_field.py wall` the centre itself (`wall_gyration = .false.`) | guiding centre, in `*-wall-gyration`, `wall-gyration-free`, `cx*` and W7-X the particle |
 | steps | error 1e-6 of the orbit, collisions over 0.2 % of their time | 0.1 µs, in `w7x_field.py wall` 0.02 µs, without collisions an error of 1e-10, as a particle 1/40 of a gyration |
 | classical diffusion of the guiding centre | none in `along`, `against` and W7-X, on in the others | none (`DISABLE_GCDIFF_CCOLL`) in `along` and `against`, on in `*-diffusion` |
 | thermal | below 3/2 T at the guiding centre | below 3/2 T at the marker |
