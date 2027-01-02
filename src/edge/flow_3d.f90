@@ -913,7 +913,7 @@ contains
                 if (allocated(model%broken)) call molecules(a)
             end if
             if (model%tau0 > 0 .and. .not. behind(a)) then
-                h = m%vol(a)*model%to_ions(a, y(3, a), y(1, a), y(2, a))
+                h(:4) = m%vol(a)*model%to_ions(a, y(3, a), y(1, a), y(2, a))
                 r(1:2, a) = r(1:2, a) + [h(1), -h(1)]
                 call put(1, a, 3, a, h(2)); call put(1, a, 1, a, h(3)); call put(1, a, 2, a, h(4))
                 call put(2, a, 3, a, -h(2)); call put(2, a, 1, a, -h(3))

@@ -70,7 +70,7 @@ foreach(device tokamak stellarator)
             && $<TARGET_FILE:ec_heating> ${CMAKE_SOURCE_DIR}/examples/heating/${device}_heating.nml \
             | awk '{print} /^absorbed/ {a = $3} NF == 3 && $1 + 0 > 0 {p += $2} \
                 /^# external .* closed/ {c = 1} END {exit !(c && a > 0.2 && (p - a)^2 < 1e-9)}'")
-    set_tests_properties(ec_heating_${device} PROPERTIES TIMEOUT 120 PROCESSORS 4
+    set_tests_properties(ec_heating_${device} PROPERTIES TIMEOUT 120 PROCESSORS 4 FIXTURES_SETUP ec_heating_${device}
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
     milca_test_labels(ec_heating_${device} fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)
 endforeach()
@@ -80,7 +80,7 @@ add_test(NAME ec_heating_passes
     sh -c "$<TARGET_FILE:ec_heating> ${CMAKE_SOURCE_DIR}/examples/heating/stellarator_passes.nml \
         | awk '{print} /^absorbed in all/ {a = $4} /^wall in all/ {w = $4} NF == 3 && $1 + 0 > 0 && $1 < 1 {p += $2} \
             /^# external .* closed/ {c = 1} END {exit !(c && a > 0.9 && (a + w - 1)^2 < 1e-9 && (p - a)^2 < 1e-8)}'")
-set_tests_properties(ec_heating_passes PROPERTIES TIMEOUT 120 PROCESSORS 4 DEPENDS ec_heating_stellarator
+set_tests_properties(ec_heating_passes PROPERTIES TIMEOUT 120 PROCESSORS 4 FIXTURES_REQUIRED ec_heating_stellarator
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(ec_heating_passes fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)
 # O mode above the cut-off density: the shells hold what both waves deposit
@@ -90,7 +90,7 @@ add_test(NAME ec_heating_bernstein
         | awk '{print} /^O mode absorbed/ {o = $4} /^Bernstein absorbed/ {b = $3} /^left/ {l = $2} \
             NF == 3 && $1 + 0 > 0 && $1 < 1 {p += $2} /^# external .* closed/ {c = 1} \
             END {exit !(c && b > 0.7 && (p - o - b)^2 < 1e-9 && (o + b + l - 1)^2 < 1e-9)}'")
-set_tests_properties(ec_heating_bernstein PROPERTIES TIMEOUT 120 PROCESSORS 4 DEPENDS ec_heating_tokamak
+set_tests_properties(ec_heating_bernstein PROPERTIES TIMEOUT 120 PROCESSORS 4 FIXTURES_REQUIRED ec_heating_tokamak
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(ec_heating_bernstein fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)
 # Driven current: the shells hold the power and the current. The signs are checked against GENRAY in
@@ -101,7 +101,7 @@ add_test(NAME ec_heating_current
         | awk '{print} /^absorbed/ {a = $3} /^driven current/ {c = $4; e = $5} \
             NF == 4 && $1 + 0 > 0 && $1 < 1 {p += $2; i += $4} \
             END {exit !(a > 0.2 && (p - a)^2 < 1e-9 && c < -10 && (i - c)^2 < 1e-6 && e < 0.02*(0 - c))}'")
-set_tests_properties(ec_heating_current PROPERTIES TIMEOUT 120 PROCESSORS 4 DEPENDS ec_heating_tokamak
+set_tests_properties(ec_heating_current PROPERTIES TIMEOUT 120 PROCESSORS 4 FIXTURES_REQUIRED ec_heating_tokamak
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(ec_heating_current fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)
 add_test(NAME ec_heating_bernstein_current
@@ -110,7 +110,7 @@ add_test(NAME ec_heating_bernstein_current
         | awk '{print} /^Bernstein absorbed/ {b = $3} /^driven current/ {c = $4; e = $5} \
             NF == 4 && $1 + 0 > 0 && $1 < 1 {p += $2; i += $4} \
             END {exit !(b > 0.7 && (p - b)^2 < 1e-9 && c > 10 && (i - c)^2 < 1e-6 && e < 0.02*c)}'")
-set_tests_properties(ec_heating_bernstein_current PROPERTIES TIMEOUT 120 PROCESSORS 4 DEPENDS ec_heating_tokamak
+set_tests_properties(ec_heating_bernstein_current PROPERTIES TIMEOUT 120 PROCESSORS 4 FIXTURES_REQUIRED ec_heating_tokamak
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(ec_heating_bernstein_current fast CLASSES mhd apps TARGETS ec_heating nested_equilibrium)
 if(TARGET gen_ec_waves)

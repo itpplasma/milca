@@ -71,7 +71,7 @@ contains
                 value = sqrt(lower*upper); error = log(upper/lower)/4
             end if
             self%given = [self%given, given_t(name, value, error, basis == 'measured')]
-            self%kind = [self%kind, basis]
+            self%kind = [character(name_length) :: self%kind, basis]
         end do
         if (.not. is_iostat_end(status)) call fail('given_value: '//trim(note))
         rewind (io)

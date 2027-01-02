@@ -417,7 +417,7 @@ contains
         logical, intent(in) :: student
         type(scaling_posterior_t) :: fit(2)
         type(scaling_prior_t) :: prior
-        real(dp) :: mean(2), deviation(2), worst
+        real(dp) :: mean(2), deviation(2), worst, bulk, tail, independent
         character(:), allocatable :: name
         integer :: i, k
         name = merge('two samplers, Student: ', 'two samplers:          ', student)
@@ -435,7 +435,8 @@ contains
         do k = 1, fit(1)%parameters
             do i = 1, 2
                 call spread_of(fit(i)%theta(k, :), mean(i), deviation(i))
-                deviation(i) = deviation(i)/sqrt(fit(i)%bulk(k))
+                call effective_size(reshape(fit(i)%theta(k, :), [size(fit(i)%theta, 2)/4, 4]), bulk, tail, independent)
+                deviation(i) = deviation(i)/sqrt(independent)
             end do
             worst = max(worst, abs(mean(1) - mean(2))/norm2(deviation))
         end do
