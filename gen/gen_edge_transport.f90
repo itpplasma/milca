@@ -104,7 +104,7 @@ program gen_edge_transport
     ! the mass of each end, the mean turns to the larger one. The one of a mean c would let
     ! a flow up to the speed of sound draw particles out of an empty end that is hotter or
     ! holds more impurity than the other. Momentum and energy travel with the state
-    ! up a + (1 - up) b upstream.
+    ! up a + (1 - up) b upstream, and with ud = 1 the mean flow carries the density from there too.
     ea = sym('ea'); eb = sym('eb'); ia = sym('ia'); ib = sym('ib')
     ga = sym('ga'); gb = sym('gb'); eta0 = sym('eta0')
     ua = sym('ua'); ub = sym('ub'); aa = sym('aa'); ab = sym('ab')
@@ -112,14 +112,15 @@ program gen_edge_transport
     pa = qe*(exp(ea) + exp(ia)); pb = qe*(exp(eb) + exp(ib))
     fa = sqrt(pa/sym('ma') + (ua + ub)**2/4)/pa
     fb = sqrt(pb/sym('mb') + (ua + ub)**2/4)/pb
-    n = (aa*exp(la)*ua + ab*exp(lb)*ub + gas*(fa**4 + fb**4)/(fa**3 + fb**3))/2
+    n = (aa*exp(la)*ua + ab*exp(lb)*ub + gas*(fa**4 + fb**4)/(fa**3 + fb**3))/2 + &
+        sym('ud')*((up*exp(la) + (1 - up)*exp(lb))*(aa*ua + ab*ub) - aa*exp(la)*ua - ab*exp(lb)*ub)/2
     u = up*ua + (1 - up)*ub
     te = up*exp(ea) + (1 - up)*exp(eb)
     ti = up*exp(ia) + (1 - up)*exp(ib)
     fa = aa*qe*(exp(lb)*(exp(eb) + exp(ib)) - exp(la)*(exp(ea) + exp(ia)))
     fb = aa*ua*qe*(exp(lb + eb) - exp(la + ea))
     call emit_all('leg_flow', [character(3) :: 'la', 'lb', 'ea', 'eb', 'ia', 'ib', 'ua', 'ub'], &
-        [character(3) :: 'aa', 'ab', 'mi', 'ma', 'mb', 'qe', 'up'], &
+        [character(3) :: 'aa', 'ab', 'mi', 'ma', 'mb', 'qe', 'up', 'ud'], &
         [character(3) :: 'n', 'm', 'e', 'i', 'f', 'w', 'v'], [n, mi*n*u, &
         rat(5_8, 2_8)*qe*te*n, rat(5_8, 2_8)*qe*ti*n, fa, fb, &
         aa*ua*qe*(exp(lb + ib) - exp(la + ia)) + &
@@ -185,9 +186,11 @@ program gen_edge_transport
     ! less than their mean momentum and so speed up the rest without end.
     lim = sym('sl')
     fast = sqrt(mi/c)*u - lim
-    fast = 1 + (fast + sqrt(fast**2 + rat(1_8, 100_8)))/2
+    ! With mw = 0 ions leave with the speed of sound and the density of the node, whatever momentum they had.
+    fast = 1 + sym('mw')*(fast + sqrt(fast**2 + rat(1_8, 100_8)))/2
     along = lim + fast - 1
-    n = exp(li)*(qe*(re*exp(ye) + ri*exp(yi)) + sym('on')*mi*u**2 + (1 - lim)*sqrt(mi*c)*u)/((1 + along*fast)*c)
+    n = (qe*(re*exp(ye) + ri*exp(yi)) + sym('on')*mi*u**2 + (1 - lim)*sqrt(mi*c)*u)/((1 + along*fast)*c)
+    n = exp(li)*(1 + sym('mw')*(n - 1))
     power = area*n*sqrt(c/mi)
     gas = power*along
     fa = re*gas*qe*exp(ze)*(log(n) + ze - li - ye)
@@ -212,7 +215,7 @@ program gen_edge_transport
         (exp(ze) - exp(ye)) - x*exp(ze)
     call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi', 'x', 'sl'], &
         [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'kap0', 'm', 'lc', 's', 'tube', &
-        'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs', 'on'], &
+        'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs', 'on', 'mw'], &
         [character(3) :: 'n', 'k', 'we', 'wi', 'ce', 'ci', 'ge', 'gi', 'j', 'wj', 'p', 'o', 'mo', 'all', 'eb', &
         'mu'], &
         [gas, gas*c*along**2/2, fa, fb, &

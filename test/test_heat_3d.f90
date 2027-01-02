@@ -144,6 +144,8 @@ program test_heat_3d
         call charge_states()
     case ('limits')
         call limits()
+    case ('density_choices')
+        call density_choices()
     case ('low_collisionality')
         call low_collisionality()
     case ('mixture')
@@ -1107,6 +1109,78 @@ contains
         call require(error < 1e-3_dp, 'heat of electrons with a current')
     end subroutine heat_of_current
 
+    !> Density of the node at the plate and upstream density along the field. The plate then takes
+    !> n c_s of the density n of the node, and the plasma 2 n T of both species less the pressure of
+    !> the node, for slow and fast plasma alike. Along the field two cells at the same pressure
+    !> exchange n u of the cell upstream.
+    subroutine density_choices()
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp) :: y(5), yp(5), z(2), f(8), fp(8), fm(8), df(8, 5), w(2), dw(2, 5), area, p, n, &
+            error(3), lowest
+        real(dp), allocatable :: plasma(:, :), out(:, :)
+        integer, allocatable :: order(:)
+        real(dp), parameter :: g = 1e-5_dp, u = 3e4_dp
+        integer :: i, j, l, a, up
+        logical :: ok, tried
+        call tube_mesh(m, 10.0_dp, 7.5_dp*2*pi/36, 36)
+        call uniform_model(m, model)
+        model%wall_momentum = .false.
+        l = findloc(m%tri > 0, .true., 1)
+        area = m%area(l)*m%bmean(l)/m%bend(l)
+        error = 0; lowest = 1
+        do i = 0, 4
+            y = [log(30.0_dp), log(50.0_dp), log(2e19_dp), 3e4_dp*i, 90.0_dp]
+            call target_state(model, m, l, y, z, f, df, w, dw, ok)
+            call require(ok, 'plate with the density of the node')
+            n = exp(y(3)); p = qe*sum(exp(z))
+            error(1) = max(error(1), abs(f(3)/(area*n*sqrt(p/model%mass(2))) - 1))
+            error(2) = max(error(2), abs(f(6)/(area*n*(2*p - qe*sum(exp(y(:2))))) - 1))
+            do j = 1, 5
+                yp = y; yp(j) = y(j) + g*merge(1e5_dp, 1.0_dp, j == 4)
+                call target_state(model, m, l, yp, z, fp, df, w, dw, ok)
+                yp(j) = 2*y(j) - yp(j)
+                call target_state(model, m, l, yp, z, fm, df, w, dw, ok)
+                call target_state(model, m, l, y, z, f, df, w, dw, ok)
+                error(3) = max(error(3), maxval(abs((fp - fm)/(2*g*merge(1e5_dp, 1.0_dp, j == 4)) - &
+                    df(:, j))/abs(f))*merge(1e5_dp, 1.0_dp, j == 4))
+            end do
+            model%wall_momentum = .true.
+            call target_state(model, m, l, y, z, fp, df, w, dw, tried)
+            lowest = min(lowest, fp(3)/f(3))
+            model%wall_momentum = .false.
+        end do
+        print '(a, 3es10.2, a, f7.3)', 'density of the node at the plate, error of ions, momentum, slopes', &
+            error, ' ions from the momentum over these', lowest
+        call require(all(error(:2) < 1e-10_dp) .and. error(3) < 1e-7_dp .and. lowest < 0.8_dp, &
+            'density of the node at the plate')
+        ! The same pressure everywhere, hence no flow from its difference.
+        model%d = 0*model%d; model%eta = model%d; model%ds = model%d
+        model%upstream_density = .true.
+        allocate (plasma(5, m%n), out(5, m%n))
+        do a = 1, m%n
+            n = 1e19_dp*(1 + 0.5_dp*sin(3*m%x(2, a)))
+            plasma(:, a) = [log(4e20_dp/n), log(6e20_dp/n), log(n), u/speed, 0.0_dp]
+        end do
+        call flow_residual(m, model, plasma, out, ok)
+        call require(ok, 'upstream density')
+        error = 0
+        order = [(i, i=1, m%n)]
+        do a = 1, m%n
+            ! The neighbour upstream on the same line.
+            up = minloc(merge(m%x(2, a) - m%x(2, :), huge(1.0_dp), m%x(2, :) < m%x(2, a) - 1e-9_dp .and. &
+                hypot(m%x(1, :) - m%x(1, a), m%x(3, :) - m%x(3, a)) < 1e-6_dp), 1)
+            if (up == a .or. any(m%tri > 0 .and. m%from == a) .or. &
+                .not. m%x(2, up) < m%x(2, a) - 1e-9_dp) cycle
+            n = (exp(plasma(3, a)) - exp(plasma(3, up)))*u*sum(m%area, mask=m%from == a)
+            error(1) = max(error(1), abs(out(3, a)/(100*qe)/n - 1))
+            order(a) = 0
+        end do
+        print '(a, es10.2, i6)', 'density upstream along the field, error, nodes', error(1), &
+            count(order == 0)
+        call require(count(order == 0) > m%n/2 .and. error(1) < 1e-3_dp, 'density upstream')
+    end subroutine density_choices
+
     !> Factors of ions with few collisions on closed surfaces. That of the conduction times the
     !> banana to Pfirsch-Schlueter heat flux of Chang and Hinton is the flux 1.6 q^2 rho^2/tau of
     !> the Pfirsch-Schlueter regime at every collisionality, which it was made for. Shape of a
@@ -1362,6 +1436,7 @@ contains
         allocate (model%mixed(5, m%n), source=0.8_dp)
         model%heavy = [(1.3_dp + 0.2_dp*sin(4.0_dp*i), i=1, m%n)]
         model%limit_form = 1; model%limit_force = .true.
+        model%wall_momentum = .false.; model%upstream_density = .true.
         model%d = bare%d; model%eta = bare%eta; model%ds = bare%ds; model%drift = 1
         deallocate (y, r0, r1)
         allocate (y(5, m%n), r0(5, m%n), r1(5, m%n), v(5, m%n), rp(5, m%n), rm(5, m%n), jv(5, m%n))
@@ -1819,7 +1894,7 @@ contains
         real(dp), intent(in) :: hot, heavy
         real(dp) :: t(9, 7)
         call leg_flow(-700.0_dp, 0.0_dp, log(hot/2), log(0.5_dp), log(hot/2), log(0.5_dp), 0.0_dp, &
-            0.9_dp, 1.0_dp, 1.0_dp, (1 + heavy)/2, heavy, 1.0_dp, 1.0_dp, 1.0_dp, &
+            0.9_dp, 1.0_dp, 1.0_dp, (1 + heavy)/2, heavy, 1.0_dp, 1.0_dp, 1.0_dp, 0.0_dp, &
             t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
             t(9, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
             t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), &

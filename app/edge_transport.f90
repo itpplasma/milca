@@ -73,6 +73,9 @@ program edge_transport_main
     ! stress at x times their limits. thermal_force_limited lets the thermal force of the electrons
     ! fall with their heat. coulomb_log_cold takes the logarithm of cold electrons everywhere.
     character(len=8) :: limit_form = 'smooth'
+    ! Density at the wall from the 'momentum' on the way there or that of the 'cell', and density
+    ! that flows along the field, the 'mean' flux of both ends or that 'upstream'.
+    character(len=8) :: wall_density = 'momentum', flow_density = 'mean'
     ! drift_stress = F leaves the flow across the field out of the stress.
     logical :: thermal_force_limited = .false., coulomb_log_cold = .false., drift_stress = .true.
     ! low_collisionality weakens the conduction (1) and the stress (2) of the ions along the field
@@ -206,7 +209,7 @@ program edge_transport_main
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, stress_limit, flute_limit, &
-        limit_form, thermal_force_limited, coulomb_log_cold, drift_stress, low_collisionality, &
+        limit_form, wall_density, flow_density, thermal_force_limited, coulomb_log_cold, drift_stress, low_collisionality, &
         conduction_ratio, potential, d_current_m2_s, d_current_per_ev, secondary_electrons, &
         poloidal_flow, exchange_rho, drifts, drift_rho, &
         inner_at_m, outer_at_m, private_at_m, inner_density_m3, side_leak, &
@@ -930,6 +933,11 @@ contains
         case ('harmonic'); model%limit_form = 1
         case default; error stop 'edge_transport: limit_form'
         end select
+        if (.not. any(wall_density == [character(8) :: 'momentum', 'cell']) .or. &
+            .not. any(flow_density == [character(8) :: 'mean', 'upstream'])) &
+            error stop 'edge_transport: wall_density or flow_density'
+        model%wall_momentum = wall_density == 'momentum'
+        model%upstream_density = flow_density == 'upstream'
         model%limit_force = thermal_force_limited; model%cold_log = coulomb_log_cold
         if (.not. any(ion_impact == [character(10) :: 'angle', 'maxwellian']) .or. &
             .not. any(side_release == [character(10) :: 'atoms', 'reflected'])) &
