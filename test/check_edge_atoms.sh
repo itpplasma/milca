@@ -97,6 +97,18 @@ for kind in nodes carbon; do
     END {print kind, "after a break differ by", most + 0; exit !(n > 1000 && most < 1e-3)}' \
     $dir/carbon_$kind.csv $dir/broken_$kind.csv
 done
+# From a settled plasma one round with few particles and the last five are left of twenty.
+sed -e "s/'again'/'short'/; s/atom_rounds = 4/atom_rounds = 20, rounds_settled = 0.3, early_markers = 20000/" \
+    $dir/again.nml > $dir/short.nml
+"$1" --config $dir/short.nml > $dir/short.log
+[ "$(grep -c 'atoms as particles, change' $dir/short.log)" = 6 ]
+awk -F, '
+  /^[a-z]/ && FNR > 5 {v[FILENAME, $1] = $2}
+  END {
+    d = v[ARGV[1], "stored_energy_J"]/v[ARGV[2], "stored_energy_J"] - 1
+    print "energy after the settled rounds", d
+    exit !(d*d < 0.03^2)
+  }' $dir/short_summary.csv $dir/again_summary.csv
 # Both balances of carbon hold in every round, that of its charges up to the last change of their
 # iteration, 0.1 %. The fuel comes from the last plasma, carbon from the mean of the rounds.
 awk -F, '
