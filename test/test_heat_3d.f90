@@ -1911,7 +1911,7 @@ contains
 
     ! A potential d sin(theta) in a uniform plasma drives n d 2 pi^2 r (2 R0)/F through the circle
     ! of radius r, which is 4 pi n d R0/(r F) times the area in it (the integral
-    ! of R/B_phi d(phi) along it with R/B_phi = R^2/F), and brings
+    ! of R/B d(phi) along it with R/B = R^2/F in a toroidal field), and brings
     ! 3/2 T per particle into the plasma. The derivatives of all terms against differences.
     subroutine inner_drift()
         use fortsparse, only: csc_sum_t
@@ -1926,7 +1926,7 @@ contains
         real(dp) :: through(3), exact(2), gain(2), error(2), rate, off, h, hidden
         integer :: c, a, i, j
         logical :: ok
-        field%r0 = r0; field%f = 6; field%q0 = 3; field%q2 = 0; field%periods = 0
+        field%r0 = r0; field%f = 6; field%q0 = 1e7_dp; field%q2 = 0; field%periods = 0
         do c = 1, 2
             call ring_mesh(m, model, field, inner, 0.5_dp, 40*c)
             model%drift = 1; model%ln_core = log(n0)
@@ -1956,6 +1956,7 @@ contains
             deallocate (y, r)
         end do
         call require(maxval(error) < 1e-10_dp, 'flux by E x B')
+        field%q0 = 3
         call ring_mesh(m, model, field, inner, 0.5_dp, 24)
         model%drift = 1; model%ln_core = log(n0); model%leaks = [3e-3_dp, 2e-2_dp]
         model%ambipolar = 0*model%d; model%poloidal = 0*model%d
@@ -2031,6 +2032,7 @@ contains
             leak(2)
         integer :: c, i
         logical :: ok
+        field%periods = 0
         field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
         do c = 1, 2
             call circular_mesh(m, field, 0.5_dp, 16*c, 8, 6)
@@ -2052,7 +2054,8 @@ contains
             error(:, c) = 0; top = 0; unit = [100*qe, model%mass(2)*speed**2, qe]
             do i = 1, m%n
                 if (hypot(m%x(1, i) - 1.65_dp, m%x(3, i)) > 1.0_dp/3) cycle
-                exact = divergences(m%x(1, i), m%x(3, i), model%mass(2)*speed**2/(2*qe))/field%f
+                exact = divergences(m%x(1, i), m%x(3, i), model%mass(2)*speed**2/(2*qe), &
+                        field)/field%f
                 error(:, c) = max(error(:, c), abs(r1([3, 4, 2], i)/unit/m%vol(i) - exact))
                 top = max(top, abs(exact))
             end do
@@ -2568,22 +2571,36 @@ contains
     end function moving
 
     ! What leaves a volume, times F: particles, momentum in units of m speed and heat in eV,
-    ! which is the energy without that of the flow.
-    function divergences(r, z, k0) result(e)
+    ! which is the energy without that of the flow. The plane is crossed with w = R B_phi/B^2,
+    !   v_E = w/R (dphi/dZ, -dphi/dR),   and by the magnetic drifts with p/(e R) (dw/dZ, -dw/dR),
+    ! where the circles of circular_field_t have B_p = F rho/(R0 q0 R).
+    function divergences(r, z, k0, circles) result(e)
         real(dp), intent(in) :: r, z, k0
+        type(circular_field_t), intent(in) :: circles
         real(dp), parameter :: h = 1e-4_dp
-        real(dp) :: e(3), y(5), n, u, carried(3), field(2), dr(7), dz(7)
+        real(dp) :: e(3), y(5), n, u, carried(3), field(2), dr(7), dz(7), way, grad(2), bend(7)
         y = moving(r, z); n = exp(y(3)); u = y(4)
         dr = (contents(r + h, z, k0) - contents(r - h, z, k0))/(2*h)
         dz = (contents(r, z + h, k0) - contents(r, z - h, k0))/(2*h)
+        way = crossing(r, z, circles)/r
+        grad = [crossing(r + h, z, circles) - crossing(r - h, z, circles), &
+            crossing(r, z + h, circles) - crossing(r, z - h, circles)]/(2*h*r)
         field = [dr(7), dz(7)]    ! of the potential
-        ! n, n u and p with E x B. It keeps R u and works against the pressure.
-        carried = r*(dr(1:3)*field(2) - dz(1:3)*field(1)) + 2*[n, n*u, n*exp(y(2))]*field(2)
-        e(1) = carried(1) + 2*dz(4)
-        e(2) = carried(2) + n*u*field(2) + 2*dz(5)
-        e(3) = 2.5_dp*carried(3) - r*(dr(3)*field(2) - dz(3)*field(1)) + 2*dz(6) - &
-            2*k0*u*2*dz(5) + k0*u**2*2*dz(4)
+        bend = grad(1)*dz - grad(2)*dr
+        ! n, n u and p with E x B. It works against the pressure and keeps, without B_p, R u.
+        carried = way*(dr(1:3)*field(2) - dz(1:3)*field(1)) + [n, n*u, n*exp(y(2))]*bend(7)
+        e(1) = carried(1) + bend(4)
+        e(2) = carried(2) + n*u*bend(7)/2 + bend(5)
+        e(3) = 2.5_dp*carried(3) - way*(dr(3)*field(2) - dz(3)*field(1)) + bend(6) - &
+            2*k0*u*bend(5) + k0*u**2*bend(4)
     end function divergences
+
+    ! F R B_phi/B^2
+    pure real(dp) function crossing(r, z, circles)
+        real(dp), intent(in) :: r, z
+        type(circular_field_t), intent(in) :: circles
+        crossing = r**2/(1 + ((r - circles%r0)**2 + z**2)/(circles%r0*circles%q0)**2)
+    end function crossing
 
     function contents(rr, zz, k0) result(g)
         real(dp), intent(in) :: rr, zz, k0
@@ -3576,13 +3593,16 @@ contains
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
         real(dp), allocatable :: y(:, :), r1(:, :), r0(:, :)
-        real(dp) :: error(3, 2), top(3), exact(3), balance, unit(3), rho
+        real(dp) :: error(3, 2), top(3), exact(3), balance, unit(3), rho, limit
         integer :: c, i, k
         logical :: ok
-        field%r0 = 1.65_dp; field%f = -4; field%q0 = 6; field%q2 = 0
-        do k = 0, 1
+        field%r0 = 1.65_dp; field%f = -4; field%q2 = 0
+        do k = 0, 2
+            ! In the last case B_p reaches 0.3 B_phi, and its change over the cells drives a quarter
+            ! of the magnetic drifts.
+            field%q0 = merge(1.0_dp, 6.0_dp, k == 2)
             do c = 1, 2
-                call circle_cells(m, field, [0.1_dp, 0.4_dp], 12*c, 48*c, 2.0_dp*k)
+                call circle_cells(m, field, [0.1_dp, 0.4_dp], 12*c, 48*c, merge(2.0_dp, 0.0_dp, k == 1))
                 call uniform_model(m, model)
                 allocate (y(5, m%n), r1(5, m%n), r0(5, m%n))
                 do i = 1, m%n
@@ -3600,14 +3620,17 @@ contains
                 do i = 1, m%n
                     rho = hypot(m%x(1, i) - 1.65_dp, m%x(3, i))
                     if (rho < 0.16_dp .or. rho > 0.34_dp) cycle
-                    exact = divergences(m%x(1, i), m%x(3, i), model%mass(2)*speed**2/(2*qe))/field%f
+                    exact = divergences(m%x(1, i), m%x(3, i), model%mass(2)*speed**2/(2*qe), &
+                        field)/field%f
                     error(:, c) = max(error(:, c), abs(r1([3, 4, 2], i)/unit/m%vol(i) - exact))
                     top = max(top, abs(exact))
                 end do
                 error(:, c) = error(:, c)/top
                 print '(a, 2i5, 4es11.2)', 'aligned cells, error of particles, momentum, heat, balance', &
                     k, 12*c, error(:, c), balance
-                call require(abs(balance) < 1e-12_dp, 'power of the drifts on aligned cells')
+                ! Rounding of the flows along the field, which the difference takes out.
+                limit = 1e-13_dp*sum(abs(y(5, :)*r0(5, :)))/sum(abs(y(5, :)*r1(5, :)))
+                call require(abs(balance) < max(limit, 1e-12_dp), 'power of the drifts on aligned cells')
                 deallocate (y, r1, r0)
             end do
             call require(all(error(:, 2) < 0.03_dp .and. error(:, 1)/error(:, 2) > 3), &

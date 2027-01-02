@@ -1678,7 +1678,7 @@ contains
                 sums(:, id(2)) = sums(:, id(2)) - part1
                 ! A cell at the wall misses faces, and a flow without divergence leaves it.
                 k1 = dot_product(m%turn(:, l1), sin(real(id, dp)))/ &
-                    sum(m%x(1, id(:2))/m%b(2, id(:2)))
+                    sum(m%span(id(:2)))
                 rest(id(1)) = rest(id(1)) + k1; rest(id(2)) = rest(id(2)) - k1
                 all1(id(:2)) = all1(id(:2)) + abs(k1)
             end do
@@ -1697,7 +1697,7 @@ contains
         !> also when a is empty. Exchange with max(C(a, j), C(j, a), 0) (p_a - p_j) makes the
         !> outflow scale with p_a. It fades out where neighbours differ little, for all means of
         !> the ions together.
-        !> With R/B_phi the same on all faces around a node the sum is zero for any p. What the
+        !> With fa_span the same on all faces around a node the sum is zero for any p. What the
         !> value at a contributes is therefore left out of C(a, j), or its large terms, which
         !> cancel, would set the exchange [Rozhansky 2009, Eq. (9)].
         subroutine upwind(p, dp1, out1)
@@ -1714,11 +1714,11 @@ contains
             allocate (v1(top2), source=0.0_dp)
             top2 = 0
             do l2 = 1, size(m%face, 2)
-                span = sum(m%x(1, m%face(:2, l2))/m%b(2, m%face(:2, l2)))/2
+                span = sum(m%span(m%face(:2, l2)))/2
                 do k2 = 1, size(m%face, 1)
                     if (.not. abs(m%turn(k2, l2)) > 0) cycle
                     a2 = m%face(k2, l2)
-                    own1 = 1 - m%x(1, a2)/m%b(2, a2)/span
+                    own1 = 1 - m%span(a2)/span
                     do i2 = 1, 2
                         ! Both orders, so that the matrix and its transpose share the pattern.
                         row1(top2 + 1:top2 + 2) = [m%face(k2, l2), m%face(i2, l2)]
@@ -1738,7 +1738,7 @@ contains
                     row1(top2 + 1:top2 + 2) = [a2, b2]
                     col1(top2 + 1:top2 + 2) = [b2, a2]
                     v1(top2 + 1) = -drift_share(b2)*m%turn_rim(k2, l2)* &
-                        (1 - m%x(1, a2)/m%b(2, a2)/m%span_rim(l2))
+                        (1 - m%span(a2)/m%span_rim(l2))
                     top2 = top2 + 2
                 end do
             end do
