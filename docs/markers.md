@@ -152,17 +152,17 @@ Times are those of the orbits, per particle. The rest of a run of MILCA, equilib
 
 - With many particles one card is 6 times as fast as one node of 96 cores. For 2048 particles both take about the same time, and with the rest of the run the node is faster.
 
-The midpoint rule for the same 2048 births over 10 ms on 32 threads of one EPYC 9455 that had other jobs too, the adaptive steps in one job, both midpoint rules after each other in another. Time of the orbits in s, and births lost only in this run / only in MILCA at \(10^{-8}\):
+The midpoint rule for the same 2048 births over 10 ms on 32 threads of one EPYC 9455 that had other jobs too. Adaptive steps at \(10^{-6}\) and both midpoint rules ran in turn in one job, twice. Time of the orbits in s, and births lost only in this run / only in MILCA at \(10^{-8}\):
 
 | Equilibrium | MILCA, \(10^{-8}\) | MILCA, \(10^{-6}\) | MILCA, midpoint | SIMPLE, midpoint | Energy error of MILCA, \(10^{-6}\) / midpoint |
 |---|---|---|---|---|---|
-| LP-QA | 12.3 | 5.0, 5 / 13 | 1.0, 6 / 12 | 0.6, 6 / 11 | 2.2e-4 / 6.0e-5 |
-| N3ARE | 35.8 | 13.5, 58 / 59 | 2.2, 59 / 58 | 0.8, 67 / 69 | 1.6e-3 / 1.2e-3 |
-| W7-X | 52.1 | 22.1, 29 / 41 | 2.8, 31 / 32 | 0.9, 38 / 39 | 1.8e-3 / 1.0e-3 |
+| LP-QA | 6.9 | 2.1, 5 / 13 | 1.0, 6 / 12 | 0.6, 6 / 11 | 2.2e-4 / 6.0e-5 |
+| N3ARE | 15.2 | 6.0, 58 / 59 | 2.2, 59 / 58 | 0.8, 67 / 69 | 1.6e-3 / 1.2e-3 |
+| W7-X | 26.4 | 9.4, 29 / 41 | 2.9, 31 / 32 | 0.9, 38 / 39 | 1.8e-3 / 1.0e-3 |
 
-- The midpoint rule is 5 to 8 times as fast as the adaptive steps at a like error of the energy. Ions lost within 0.1 ms leave at the same time within 4e-4 (median).
-- Ten times longer, over 0.1 s in LP-QA, the error of the energy of the adaptive steps at \(10^{-6}\) is ten times larger, 2.2e-3, that of the midpoint rule is 8.3e-5. It takes 10 s, the adaptive steps at \(10^{-8}\) take 126 s with 1.1e-6.
-- SIMPLE needs 1.8 to 3 times less time still. It computes in single precision, MILCA on the CPU in double.
+- The midpoint rule is 2 to 3 times as fast as the adaptive steps at \(10^{-6}\), with the same or a smaller error of the energy. Ions lost within 0.1 ms leave at the same time within 4e-4 (median).
+- Ten times longer, over 0.1 s in LP-QA, the error of the energy of the adaptive steps at \(10^{-6}\) is ten times larger, 2.2e-3, that of the midpoint rule is 8.3e-5. It takes 10 s, the adaptive steps at \(10^{-6}\) 21 s and at \(10^{-8}\) 53 s with 1.1e-6.
+- SIMPLE needs 1.7 to 3.1 times less time still. It computes in single precision, MILCA on the CPU in double.
 
 The same on one card, 65536 particles, time of the orbits in s and error of the energy (rms):
 

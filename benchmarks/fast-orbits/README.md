@@ -6,7 +6,7 @@ Method and findings: [docs/fast-ions.md](../../docs/fast-ions.md#against-ascot5)
 |---|---|
 | `ascot5.py`, `run.sh` | tokamak of `examples/fast-orbits/wall.nml`: births of `neutral_beam` followed by `alpha_orbits` and by ASCOT5 until they are thermal or lost |
 | `w7x.py` | W7-X with the coils and the boundary of simsopt and a wall 10 cm outside of the plasma, full gyration in ASCOT5 |
-| `w7x_field.py` | the same beam with guiding centres in both codes up to the edge of the plasma, in ASCOT5 with the field of the equilibrium file that MILCA takes, or with that of the coils |
+| `w7x_field.py` | the same beam with guiding centres in both codes up to the edge of the plasma, in ASCOT5 with the field of the equilibrium file that MILCA takes, or with that of the coils. Its `table` takes the mean over repeated runs, also for the wall run of `w7x.py` |
 
 ASCOT5 is [github.com/itpplasma/ascot5](https://github.com/itpplasma/ascot5) at `5d7ecde1`, version 5.6.4 with fixes that upstream does not have, LGPL-3.0, run outside of this repository. `a5py` and `ascot5_main` are needed.
 
