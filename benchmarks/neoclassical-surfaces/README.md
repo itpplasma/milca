@@ -143,9 +143,11 @@ Values of the same solutions against SFINCS:
 | | \(\langle j\cdot B\rangle\) | \(\Gamma_e\) | \(\Gamma_i\) | \(Q_e\) | \(Q_i\) |
 |---|---|---|---|---|---|
 | QA, MILCA | -2.449e+06 | 4.4e+17 | 9.86e+17 | 1142 | 2.06e+04 |
+| MILCA, 14 speed nodes | 31 × 15, 60 | 3.6 s | 6 GB | -2.449e+06 | 4.399e+17 | 9.859e+17 | 1142 | 2.066e+04 |
 | SFINCS | -2.471e+06 | 4.398e+17 | 9.684e+17 | 1140 | 2.06e+04 |
 | difference | -0.9 % | +0.1 % | +1.8 % | +0.2 % | +0.0 % |
 | QH, MILCA | -1.063e+06 | 3.761e+16 | 3.492e+17 | 123 | 3970 |
+| MILCA, 14 speed nodes | 31 × 21, 100 | 4.4 s | 16 GB | -1.064e+06 | 3.785e+16 | 3.493e+17 | 123.0 | 3963 |
 | SFINCS | -1.059e+06 | 3.735e+16 | 3.485e+17 | 122.3 | 3960 |
 | difference | +0.4 % | +0.7 % | +0.2 % | +0.6 % | +0.3 % |
 | W7-X, 3 kV · s, MILCA | -4.532e+04 | 4.311e+18 | 1.078e+19 | 5578 | 1.33e+04 |
@@ -213,6 +215,7 @@ polynomials, without its compilation of 240 to 380 s. MILCA: whole program `neoc
 | SFINCS | 51 × 15, 140 | 46 s | 41 GB | -2.471e+06 | 4.398e+17 | 9.685e+17 | 1140 | 2.060e+04 |
 | yancc | 31 × 15, 101 | 4.1 s | 3 GB | -2.596e+06 | 4.512e+17 | 9.5e+16 | 1154 | 1.842e+04 |
 | yancc | 51 × 31, 201 | 50 s | 15 GB | -2.470e+06 | 4.406e+17 | 7.369e+17 | 1139 | 1.973e+04 |
+| yancc | 61 × 41, 301 | 184 s | 33 GB | -2.460e+06 | 4.400e+17 | 8.221e+17 | 1139 | 2.000e+04 |
 | QH, MILCA | 41 × 21, 140 | 9.0 s | 56 GB | -1.063e+06 | 3.761e+16 | 3.492e+17 | 123.0 | 3970 |
 | SFINCS | 41 × 21, 140 | 54 s | 52 GB | -1.108e+06 | 3.939e+16 | 3.641e+17 | 127.2 | 4164 |
 | SFINCS, table above | 61 × 41, 160 | more than 90 min | | -1.059e+06 | 3.735e+16 | 3.485e+17 | 122.3 | 3960 |
@@ -220,19 +223,34 @@ polynomials, without its compilation of 240 to 380 s. MILCA: whole program `neoc
 | yancc | 61 × 41, 161 | 61 s | 19 GB | -1.059e+06 | 3.672e+16 | 2.566e+17 | 118.7 | 3524 |
 | W7-X, 3 kV · s, MILCA | 35 × 35, 100 | 14.8 s | 78 GB | -4.532e+04 | 4.311e+18 | 1.078e+19 | 5578 | 1.330e+04 |
 | MILCA | 43 × 43, 100 | 200 s | 81 + 92 GB | -4.515e+04 | 4.309e+18 | 1.058e+19 | 5574 | 1.299e+04 |
+| MILCA | 35 × 35, 160 | 109 s | 83 + 50 GB | -4.532e+04 | 4.313e+18 | 1.086e+19 | 5582 | 1.344e+04 |
+| MILCA, 14 speed nodes | 43 × 43, 160 | 1007 s | 97 + 79 GB | -4.510e+04 | 4.311e+18 | 1.070e+19 | 5580 | 1.318e+04 |
 | SFINCS | 35 × 35, 100 | 27 s | 46 GB | -4.524e+04 | 4.311e+18 | 1.048e+19 | 5579 | 1.294e+04 |
 | SFINCS | 43 × 43, 160 | 78 s | 131 GB | -4.549e+04 | 4.313e+18 | 1.076e+19 | 5581 | 1.333e+04 |
+| SFINCS, 96 processes | 51 × 51, 160 | 98 s | | -4.513e+04 | 4.313e+18 | 1.074e+19 | 5582 | 1.328e+04 |
 | yancc | 35 × 35, 101 | 20 s | 7 GB | -4.199e+04 | 4.158e+18 | 1.185e+19 | 5317 | 1.480e+04 |
 | yancc | 43 × 43, 161 | 65 s | 14 GB | -4.384e+04 | 4.245e+18 | 1.113e+19 | 5466 | 1.382e+04 |
+| yancc | 59 × 59, 201 | 230 s | 32 GB | -4.479e+04 | 4.288e+18 | 1.086e+19 | 5539 | 1.345e+04 |
 
-- QA and QH: MILCA is within 1 % of the finest SFINCS solution, except for \(\Gamma_i\) of QA (above). SFINCS needs a finer grid for
-  this: on the grid of MILCA its \(\Gamma_i\) is 4 % and in QH its current 5 % off. At this error the GPU is 10 times faster in QA than
-  SFINCS on 32 cores. In QH the finer SFINCS run did not end within 90 min, and on the same grid the GPU is 6 times faster.
-- W7-X: \(j\cdot B\), \(\Gamma_e\), \(Q_e\) agree within 0.8 %. \(\Gamma_i\) and \(Q_i\) are converged to 2 to 3 % only, in both
-  codes: from 35 to 43 points they change by -2 % in MILCA and +3 % in SFINCS. Their agreement with 35 × 35 points is better
-  than that by chance. On equal grids the GPU is 2 times faster with 35 × 35 points and slower with 43 × 43, where the card is
-  too small.
-- yancc: \(\Gamma_i\) is still 3 to 26 % off on its finest grids, and the differences fall with refinement.
+SFINCS gains little from more cores: with 96 instead of 32 processes the first rows take 15 s (QA), 53 s (QH), 20 s and 66 s (W7-X).
+
+**At the same error.** The cheapest of the runs tried whose outputs are within 1.5 % of the finest SFINCS solution and that refinement
+confirms, \(\Gamma_i\) of QA excepted. Finest: QA 51 × 15, 140; QH 61 × 41, 160; W7-X 51 × 51, 160. MILCA with 14 speed nodes per
+species, SFINCS with 96 processes on a whole node.
+
+| | MILCA, GPU | Largest deviation | SFINCS | Largest deviation | Ratio |
+| --- | --- | --- | --- | --- | --- |
+| QA | 31 × 15, 60: 3.6 s | 0.9 %, \(\Gamma_i\) 1.8 % | 51 × 15, 60, 6 speeds: 9.6 s | 0.9 %, \(\Gamma_i\) 1.7 % | 2.6 |
+| QH | 31 × 21, 100: 4.4 s | 1.4 % (\(\Gamma_e\)) | 51 × 31, 100: 75 s | 1.1 % (\(Q_i\)) | 17 |
+| W7-X, 3 kV · s | 43 × 43, 160: 1007 s | 0.8 % (\(Q_i\)) | 43 × 43, 100, 6 speeds: 26 s | 1.0 % | 0.03 |
+
+- **In W7-X the GPU loses to SFINCS at this error.** The ion fluxes of MILCA need 43 × 43 points and 160 polynomials: from 35 × 35
+  points they change by 1.5 to 2.3 %, from 100 to 160 polynomials by 0.8 to 1.4 %. The matrices then exceed the memory of the
+  card and are copied in every iteration. Coarser runs (29 × 29 or 35 × 35 points, 100 polynomials, 15 s) are as close to SFINCS,
+  but by chance, for their own errors are larger.
+- \(\Gamma_i\) of QA is the value without agreement to 1 % (above). In SFINCS it depends on the speed grid: 9.845e17, 9.647e17 and
+  9.685e17 with 6, 7 and 8 nodes (51 × 15 points, 100 polynomials). More nodes were not run to the end.
+- yancc: \(\Gamma_i\) of QA and QH is still 15 and 26 % off on its finest grids and falls with refinement, in W7-X it is 1 % off.
 
 MONKES is not compared, for its repositories carry no licence. Published is about one minute on one core for the coefficients at one speed
 ([Escoto et al. 2024](https://doi.org/10.1088/1741-4326/ad3fc9)), without the collision operator that couples the speeds.

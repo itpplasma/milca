@@ -416,12 +416,16 @@ The preconditioner therefore gets larger collision rates at \(l>0\), by 3e-3 of 
 depend on it, only the number of iterations. If the iteration stalls, the elimination is repeated in double precision with 1e-3.
 `bits = 64` keeps everything in double precision without this term.
 
+**Error.** The solver error is the residual of 1e-10. The error of the discretisation is not estimated by the program, it needs a second
+run with more points and polynomials.
+
 **Checks** (`dk_surface_gpu_*`, field without symmetry, with and without electric field): transport matrix, its derivative
-in the electric field and transposed solutions agree with the CPU within 4e-9 in single and 2e-9 in double precision, at a residual
+in the electric field and transposed solutions agree with the CPU within 6e-9 in single and 3e-9 in double precision, at a residual
 of 1e-10, also with most matrices in the memory of the host. Three stellarators with time, memory and other codes:
 [benchmark](../benchmarks/neoclassical-surfaces/README.md#gpu).
 
-**Limits.** One card. Not with `full_local_electric`. The moment form, `dk_mono` and the axisymmetric solvers stay on the CPU.
+**Limits.** One card. Where the matrices exceed its memory, their copies take most of the time, and a resolved W7-X surface takes longer
+than with SFINCS. Not with `full_local_electric`. The moment form, `dk_mono` and the axisymmetric solvers stay on the CPU.
 
 #### Effective ripple
 
