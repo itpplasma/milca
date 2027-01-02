@@ -64,6 +64,15 @@ contains
         if (iterations > 6) error stop 'newton (mint) is not quadratic'
         print '(a,es10.3)', 'mint 6: max |psi - 0.48| on the interface ', interface_psi_error(eq6)
         if (.not. interface_psi_error(eq6) < 1e-4_dp) error stop 'interface (mint) is not the flux surface'
+        call mrx_eq_init(eq6, 1, mpol, 0, nelem, degree, x, [1.0_dp], [0.0_dp], [mu, mu], &
+                         [0.0_dp, 0.0_dp], psi_t, psi_p, status, mint=6, swept=.true.)
+        if (status /= MRX_EQ_OK) error stop 'init (swept)'
+        call check_jacobian(eq6)
+        call mrx_eq_solve(eq6, 1e-12_dp, 10, iterations, status, verbose=.true.)
+        if (status /= MRX_EQ_OK) error stop 'newton (swept)'
+        if (iterations > 6) error stop 'newton (swept) is not quadratic'
+        print '(a,es10.3)', 'swept area: max |psi - 0.48| on the interface ', interface_psi_error(eq6)
+        if (.not. interface_psi_error(eq6) < 1e-4_dp) error stop 'interface (swept) is not the flux surface'
         allocate (xa(1 + mpol, 4, 2))
         xa = 0
         xa(:, 1:2, :) = x
