@@ -948,8 +948,13 @@ contains
         print '(a, es11.3)', 'coronal ratio of the charges, error', error(1)
         call require(ok .and. error(1) < 1e-3_dp, 'coronal ratio')
         ! The field follows from the electrons. Ions that stream freely do not see whether those
-        ! belong to main ions or to an impurity.
-        imp%length = spread(1e-3_dp, 1, m%n)
+        ! belong to main ions or to an impurity. They are so thin that collisions do not matter, and
+        ! their length of 10 m is long enough for the field to move them as much as the flow does.
+        ! The rates are so large that their ratio alone sets the charges, whatever the density.
+        imp%length = spread(10.0_dp, 1, m%n)
+        y(3, :) = y(3, :) - 30
+        imp%ionisation = 1e2_dp*exp(30.0_dp)*imp%ionisation
+        imp%recombination = 1e2_dp*exp(30.0_dp)*imp%recombination
         plain = y
         plain(3, :) = y(3, :) + 2*cos((m%x(2, :) - pi)/half)
         call charge_states_solve(m, imp, plain, n, wall, ok)
@@ -958,9 +963,15 @@ contains
         allocate (shared, mold=n)
         call charge_states_solve(m, imp, y, shared, wall, ok)
         error(1) = maxval(abs(shared/n - 1))
-        print '(a, es11.3)', 'electrons of an impurity instead of main ions, error', error(1)
-        call require(ok .and. error(1) < 1e-3_dp, 'field of the electrons of an impurity')
         deallocate (imp%rich)
+        call charge_states_solve(m, imp, y, shared, wall, ok)
+        error(2) = maxval(abs(shared/n - 1))
+        print '(a, 2es11.3)', 'electrons of an impurity instead of main ions, error, without', error
+        call require(ok .and. error(1) < 1e-3_dp .and. error(2) > 0.3_dp, &
+            'field of the electrons of an impurity')
+        y(3, :) = y(3, :) + 30
+        imp%ionisation = imp%ionisation/(1e2_dp*exp(30.0_dp))
+        imp%recombination = imp%recombination/(1e2_dp*exp(30.0_dp))
         imp%length = spread(1e9_dp, 1, m%n)
         ! Where far more leave through a boundary beside the plasma than along the field, that
         ! loss n c_s balances the source in every node.
@@ -1679,7 +1690,45 @@ contains
         call require(empty_end(1.0_dp, 1.0_dp) < 0, 'ions out of an empty end')
         call require(empty_end(10.0_dp, 1.0_dp) < 0, 'ions out of an empty hot end')
         call require(empty_end(40.0_dp, 100.0_dp) < 0, 'ions out of an empty end with an impurity')
+        ! Legs of half the area start from either end.
+        call require(abs(empty_plane()/(2*empty_end(40.0_dp, 100.0_dp)) - 1) < 0.01_dp, &
+            'ions out of an empty plane with an impurity')
     end subroutine cold_node
+
+    !> The same in the balance of the plasma: ions per area and n c_s out of a plane without fuel but
+    !> with an impurity that is 100 times heavier and has 40 times the pressure per ion. The fuel
+    !> beside it leaves with 0.9 c_s on both sides.
+    real(dp) function empty_plane()
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), allocatable :: y(:, :), r(:, :)
+        logical, allocatable :: empty(:)
+        real(dp) :: sound
+        integer :: a
+        logical :: ok
+        call tube_mesh(m, 10.0_dp, 7.5_dp*2*pi/36, 36)
+        call uniform_model(m, model)
+        deallocate (model%ds)
+        model%d = 0*model%d; model%eta = model%d; model%chi = 0*model%chi
+        sound = sqrt(2*50*qe/model%mass(2))
+        a = minloc(abs(m%x(2, :) - pi), 1)
+        empty = abs(m%x(2, :) - m%x(2, a)) < 1e-9_dp
+        allocate (y(4, m%n), r(4, m%n))
+        y(1:2, :) = log(50.0_dp); y(3, :) = log(1e19_dp)
+        y(4, :) = sign(0.9_dp*sound/speed, m%x(2, :) - m%x(2, a))*sign(1.0_dp, m%b(2, :))
+        allocate (model%rich(2, m%n), source=0.0_dp)
+        allocate (model%mixed(5, m%n), model%heavy(m%n), source=1.0_dp)
+        where (empty)
+            y(3, :) = y(3, :) - 60
+            y(4, :) = 0
+            model%rich(1, :) = log(40.0_dp); model%rich(2, :) = log(40.0_dp)
+            model%heavy = 100
+        end where
+        call flow_residual(m, model, y, r, ok)
+        call require(ok, 'empty plane')
+        empty_plane = r(3, a)/(100*qe*1e19_dp*sound*sum(m%area, mask=m%from == a))
+        print '(a, es11.3)', 'ions out of an empty plane', empty_plane
+    end function empty_plane
 
     !> Ions from the end a of a leg without particles and at rest to the end b in units of n c_s
     !> there, for the temperature (and ions per ion of the fuel) and the mass of a in units of those of b.
