@@ -1033,10 +1033,27 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
   57 min for the run. MILCA uses 249 MB of the card.
 
 - The rate `damp_ends/dt` of the damping at the ends uses the step that the stability limit allows, also where the step is cut to end at an output.
-- Derivatives of time averages are open. The adjoint over a long run grows exponentially, and an ensemble average needs runs with a stated error.
+- The adjoint over a long run grows exponentially. Derivatives of time averages come from [independent runs](#derivatives-of-time-averages).
 - The card takes no upwind streaming, no split collisions and no filter in the magnetic moment. `gk_gpu_init` refuses them.
 
 Inputs, job and the script of the heat fluxes: [benchmarks/gk2-cbc-gx](../benchmarks/gk2-cbc-gx/README.md).
+
+<a id="derivatives-of-time-averages"></a>**Derivatives of time averages.** [mean_derivative.f90](../src/core/mean_derivative.f90) fits a cubic in the parameter to the means
+`y_i` of independent runs at four or more values around `p_0` and takes its slope,
+
+```
+dy/dp = sum_i c_i y_i,   error = S (sum_i c_i^2)^(1/2),   S^2 = variance of the means of runs with the same p,             (T3a)
+```
+
+with `c_i` the weights of the least-squares fit. `S` comes from runs that differ only in their initial state, so that it needs no correlation time and contains slow changes within a run.
+The change of the slope against the quadratic fit is reported as truncation. It estimates the error of the lower order and is no bound. The cost is that of the runs, for every parameter anew.
+
+| Check (CTest `mean_derivative`) | Result |
+|---|---|
+| `<x^2> = 1/(1 - a^2)` of the process `x' = a x + noise`, 400 ensembles of 20 runs: error of the slope over its stated error | mean 0.06, variance 1.08, expected 0 and 1.15 (Student's t with 15 degrees of freedom) |
+| Lorenz equations at `r = 28`, `d<z>/dr`, against the regression of [arXiv:1202.5229](https://arxiv.org/abs/1202.5229) with three standard errors | 1.000 +- 0.007 (one standard error), 1.01 +- 0.04 |
+
+`mean_derivative FILE P0` reads a table of parameter and mean and prints value, slope and both errors.
 
 <a id="flux-tube-stellarators"></a>**Stellarator tubes.** `line = 'FILE'` in `&gk2` reads the fields of a tube in place of an eik file. Every mode is then periodic along the
 tube and `k_x = i/x0`, as in the runs of GX for [random and optimised stellarators](https://arxiv.org/abs/2502.11657). The card takes the
