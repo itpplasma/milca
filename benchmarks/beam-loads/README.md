@@ -6,6 +6,7 @@ Results: [docs/beam-loads.md](../../docs/beam-loads.md).
 |---|---|
 | `bbnbi.py` | input of both codes for the beam of `examples/beam-loads` without and with plasma, and the comparison `bbnbi.csv` |
 | `convergence.sh` | largest load against the number of lines and the size of the triangles, `convergence.csv` |
+| `faults.sh` | the same beam in faults, `faults.csv` |
 
 BBNBI is the program `bbnbi5` of ASCOT5 5.6.4, [itpplasma/ascot5](https://github.com/itpplasma/ascot5), commit `5d7ecde1`, licence LGPL-3.0. Its Python package `a5py` writes the input.
 

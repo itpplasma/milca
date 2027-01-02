@@ -35,6 +35,18 @@ A plate of thickness \(d\), conductivity \(\lambda\) and heat capacity \(C\) per
 
 `time_s` is the time until \(\Delta T\) reaches `limit_temperature` \(-\) `start_temperature`, its error \(\delta t=\delta q\,\partial_q\Delta T/\partial_t\Delta T\).
 
+### Duct
+
+Rectangular frames at the distances \(l_i\) along the axis stop the lines that miss their openings, in the order of the distance. Molecules of the density \(n_g(l)\) ionise the atoms before the plasma. With
+\(\sigma_{01}(E/A_b)\) of \(\mathrm H+\mathrm H_2\to\mathrm H^++e+\mathrm H_2\)
+
+\[ c_k\to c_k\exp\Big(-\sigma_{01}(E/k)\int n_g\,dl\Big). \tag{9} \]
+
+\(\sigma_{01}\) is linear in the logarithms between the eight values from 10 to 120 keV per mass number of table 1 in [4], 0.92 to 1.6·10⁻²⁰ m² with an error of 20 to 40 %. The gas behind a frame ionises only what the frame lets pass. `gas_births_file` lists the ions that (9) makes.
+`alpha_orbits` follows them in the field around the plasma [to the wall](fast-ions.md#to-the-wall), which then has to contain the duct.
+
+The distance to the coils is the smallest one of a line, up to its end, and the straight pieces of the filaments. `clearance` also gives the share of the power that passes closer than that.
+
 ## Checks
 
 Tests `beam_loads` and `beam_loads_program`. No reference uses the routine that it checks.
@@ -50,6 +62,19 @@ Tests `beam_loads` and `beam_loads_program`. No reference uses the routine that 
 | wall power in a tokamak | shine-through of the account | rounding | 10⁻⁶ |
 | no plasma | whole power on the wall | rounding | 10⁻⁶ |
 | derivative in the density, every line | run at 1 % more density, which the exponent follows but for the cross section | 2·10⁻⁴ of the change | 2·10⁻³ |
+
+Test `beam_duct`, 200000 lines:
+
+| Check | Reference | Result | Bound |
+|---|---|---|---|
+| power on two frames off the axis, point source with two divergences | error functions | 0.3149 and 0.3670 against 0.3140 and 0.3677 | 4 σ, 0.004 |
+| ions of the gas of each energy, all and in front of a place | (9) for a profile of straight pieces | 2·10⁻⁵ | 10⁻⁴ of the beam |
+| loss at 10¹⁹ molecules per m², 20 to 120 keV | 10 %, text of [4] | 9 to 15 % | 8.5 to 15.5 % |
+| edges of an opening to the left and above the axis | place of the lines that pass | 10⁻⁶ m | 10⁻⁴ m, the upper one 10⁻³ m |
+| frame behind a part of the gas: power on it, ionised power and power of the listed ions | error functions times (9) up to the frame | 0.2738, 0.3845 and 0.3843 against 0.2730 and 0.3848 | 4 σ, 0.004 |
+| distance to a ring, from inside, beside it and from a line that ends before it | geometry of the circle | 10⁻⁷ m | 10⁻⁶ m |
+| share of the power closer than 1 cm to a wire | error functions | 0.2398 against 0.2400 | 4 σ |
+| frame, gas, plasma and wall together | power of the beam | rounding | 10⁻⁶ |
 
 ## Comparison with BBNBI
 
@@ -90,8 +115,28 @@ Lower and upper estimate (5) of the largest load [MW/m²] with the standard erro
 Without plasma the load is the same on cells of 8, 4 and 2 cm within its error of 2 to 7 %. The largest load of too few lines is several times too high. With 200 lines on the cell of the peak the estimates differ by 15 %, with 900 by 6 %. Equal numbers mean that both halves choose the same
 triangle. The default triangles of a wall polygon are as long as its sides and hide the peak: with the 4 cm in toroidal direction alone the example has half of it.
 
+## Faults
+
+The beam of the example with one change each, 64000 lines on cells of 4 cm ([script](../benchmarks/beam-loads/faults.sh)). Carbon tiles of 3 cm from 100 °C:
+
+| | power on the wall [MW] | largest load [MW/m²] | error, statistical and of stopping, density and temperature | time to 1200 °C [s] |
+|---|---|---|---|---|
+| none | 0.088 | 0.83 to 0.91 | 0.09, 0.3 | never |
+| a tenth of the density | 1.344 | 10 to 11 | 0.5, 0.9 | 1.5 ± 0.3 |
+| no plasma | 2.000 | 16 to 18 | 0.9, 0 | 0.57 ± 0.05 |
+| axis 1 degree further inside | 0.218 | 2 to 2.3 | 0.2, 0.8 | 37 ± 38 |
+| axis 2 degrees further outside | 0.008 | 0.051 to 0.056 | 0.003, 0.06 | never |
+| axis 3 degrees upwards | 0.151 | 1.5 to 1.6 | 0.1, 0.5 | never |
+| half of the energy | 0.030 | 0.27 to 0.34 | 0.03, 0.2 | never |
+| 1.5 times the energy | 0.152 | 1.3 to 1.4 | 0.1, 0.4 | never |
+
+The load lies between the lower and the upper estimate (5). Under a steady load the tiles reach 1200 °C at 1.9 MW/m², the time close to this limit has an error as large as itself. A beam that runs further inside meets the column earlier and crosses the plasma once. At half of the energy a quarter of the beam has less than 10 keV per mass number, where the fit of the cross section begins.
+
 ## Limits and cost
 
+- The frames have no thickness and are perpendicular to the axis. Atoms that they scrape off heat nothing else. There is no scattering in the gas, no excited atoms and no neutralisation of ions, and the density of the gas is an input.
+- No published discharge with the gas density along its duct was found. The ionised power is therefore only as good as the density and \(\sigma_{01}\).
+- The derivatives hold the beam behind the duct fixed.
 - Published loads of beam dumps give no shape of the tiles and no angle of incidence. Source 7 of W7-X on a plane perpendicular to its axis, without plasma, has by (1) 20 MW/m² for 2 MW and 1° at a distance of 10 m and 29 MW/m² at 8.4 m. The calculation of [3] has 20 MW/m²
   on the real dump. This is no test. The shine-through itself is compared with measurements [there](neutral-beams.md#comparison-with-experiments).
 - The derivatives hold for a fixed wall. A triangle on which no line falls has none.
@@ -103,3 +148,4 @@ triangle. The default triangles of a wall polygon are as long as its sides and h
 1. H. S. Carslaw and J. C. Jaeger, Conduction of Heat in Solids, 2nd ed., Oxford (1959), 3.11.
 2. O. Asunta et al., Comput. Phys. Commun. 188, 33 (2015), [doi](https://doi.org/10.1016/j.cpc.2014.10.024). Code: [ASCOT5](https://github.com/itpplasma/ascot5), commit 5d7ecde1, LGPL-3.0, no code taken.
 3. S. Äkäslompolo et al., [arXiv:1906.02434](https://arxiv.org/abs/1906.02434).
+4. J. Kim and H. H. Haselton, Analysis of Particle Species Evolution in Neutral Beam Injection Lines, ORNL/TM-6302 (1978), [report](https://www.osti.gov/servlets/purl/6682709/).
