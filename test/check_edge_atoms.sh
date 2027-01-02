@@ -99,7 +99,7 @@ for kind in nodes carbon; do
 done
 # From a settled plasma one round with few particles and the last five are left of twenty.
 sed -e "s/'again'/'short'/; s/atom_rounds = 4/atom_rounds = 20, rounds_settled = 0.3, early_markers = 20000/" \
-    $dir/again.nml > $dir/short.nml
+    -e "s/atom_markers = 50000/atom_markers = 300000/" $dir/again.nml > $dir/short.nml
 "$1" --config $dir/short.nml > $dir/short.log
 [ "$(grep -c 'atoms as particles, change' $dir/short.log)" = 6 ]
 awk -F, '
@@ -109,6 +109,22 @@ awk -F, '
     print "energy after the settled rounds", d
     exit !(d*d < 0.03^2)
   }' $dir/short_summary.csv $dir/again_summary.csv
+# A break keeps the round that settled, which leaves three more after the third one. It also keeps the
+# last change: below 0.05 the next round solves for the steady plasma at once, with a step of 1e4 s.
+sed -e "s/'short'/'part'/; s/atom_rounds = 20/atom_rounds = 3/" $dir/short.nml > $dir/part.nml
+sed -e "s/'short'/'part'/; s/tolerance/continue_rounds = T, tolerance/" $dir/short.nml > $dir/left.nml
+sed -e "s/'short'/'more'/; s/atom_rounds = 20, rounds_settled = 0.3/atom_rounds = 7/" \
+    -e "s/tolerance/continue_rounds = T, tolerance/" $dir/short.nml > $dir/more.nml
+rm -f $dir/part_rounds.dat
+cp $dir/short_rounds.dat $dir/more_rounds.dat
+for name in part left more; do "$1" --config $dir/$name.nml > $dir/$name.log; done
+[ "$(grep -c 'atoms as particles, change' $dir/left.log)" = 3 ]
+cat $dir/short.log $dir/more.log | awk '
+  /goes on after round/ {on = 1}
+  /atoms as particles, change/ {change = $6; fresh = 1}
+  on && fresh && /^ newton +1 / {print "change before the break and step after it", change, $9
+    found = change < 0.05 && $9 > 1e3; fresh = 0}
+  END {exit !found}'
 # Both balances of carbon hold in every round, that of its charges up to the last change of their
 # iteration, 0.1 %. The fuel comes from the last plasma, carbon from the mean of the rounds.
 awk -F, '
