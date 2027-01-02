@@ -959,10 +959,10 @@ set(case ${CMAKE_BINARY_DIR}/steady-plasma/ash)
 file(MAKE_DIRECTORY ${case})
 add_test(NAME steady_plasma_ash WORKING_DIRECTORY ${case}
     COMMAND sh -c "cp ${CMAKE_SOURCE_DIR}/examples/steady-plasma/iter*.nml . \
-        && sed -i 's/model%zeff.*model%fuel/model%helium = 0.05, model%fuel/' iter-profiles.nml \
+        && sed -i.bak 's/model%zeff.*model%fuel/model%helium = 0.05, model%fuel/' iter-profiles.nml \
         && $<TARGET_FILE:nested_equilibrium> --config iter.nml \
         && mv output/nested_equilibrium.nc ash.nc \
-        && sed -i 's/model%helium/model%zeff = 1.1, &/' iter-profiles.nml \
+        && sed -i.bak 's/model%helium/model%zeff = 1.1, &/' iter-profiles.nml \
         && $<TARGET_FILE:nested_equilibrium> --config iter.nml \
         && $<TARGET_FILE:test_steady_plasma> ash ash.nc output/nested_equilibrium.nc")
 set_tests_properties(steady_plasma_ash PROPERTIES TIMEOUT 240

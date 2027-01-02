@@ -255,9 +255,11 @@ contains
         ! The constant 0.2235 holds within 0.2 % for any ratio of the sides, the curvature adds (a/R)^2
         call check(abs(2*energy/inductance - 1) < 1.5e-3_dp, 'inductance of a ring')
         ! Two thick rings on one axis against circles over their sections. The stated error holds and is not wide
-        do k = 1, 4
+        do k = 1, 5
             section = [0.2_dp, 0.3_dp]; if (mod(k, 2) == 0) section = section/2
-            distance = merge(0.5_dp, 20.0_dp, k > 2)
+            ! A tall section has the less exact own energy
+            if (k == 5) section = [0.1_dp, 0.3_dp]
+            distance = merge(0.5_dp, 20.0_dp, k == 3 .or. k == 4)
             x(3, 65:) = distance
             call line_energy(x, [1, 65, 129], [1.0_dp, 1.0_dp], section(1), section(2), energy, error)
             inductance = (4*bundle(section, distance, 20) - bundle(section, distance, 10))/3
