@@ -58,33 +58,36 @@ module milca_state_stability
     end type state_margin_t
 
     abstract interface
-        subroutine solve_state(map, status)
-            !! The equilibrium of map with its profiles and prescribed current, from its state
-            import :: sf_map_t
+        subroutine solve_state(map, status, vac)
+            !! The equilibrium of map with its profiles and prescribed current, from its state. vac: exterior of a
+            !! free boundary, on entry with the circulation mu0 I of the prescribed current
+            import :: sf_map_t, sf_vacuum_t
             type(sf_map_t), intent(inout) :: map
             integer, intent(out) :: status
+            type(sf_vacuum_t), intent(inout), optional :: vac
         end subroutine solve_state
     end interface
 
     real(dp), parameter :: pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
     integer, parameter :: ns = 401 ! surfaces of the flux coordinates, as in the wout file
 contains
-    subroutine state_stability(map, input, mode, reason, vac, slopes)
+    subroutine state_stability(map, input, mode, reason, vac, slopes, marginal)
         !! map: converged state. input: file with the namelist &stability of mhd_stability, without
         !! its entry equilibrium. The unknowns aligned with the field, whose basis depends on the
         !! equilibrium, are not used. vac: exterior of a free-boundary state at held current.
-        !! slopes = F: the rate alone. reason: empty on success. An input that mhd_stability rejects stops the program.
+        !! slopes = F: the rate alone. marginal = T: without a resistive wall and passive coils, whose
+        !! currents vanish with the growth rate. reason: empty on success. An input that mhd_stability rejects stops the program.
         type(sf_map_t), intent(in) :: map
         character(*), intent(in) :: input
         type(state_mode_t), intent(out) :: mode
         character(:), allocatable, intent(out) :: reason
         type(sf_vacuum_t), intent(inout), optional :: vac
-        logical, intent(in), optional :: slopes
+        logical, intent(in), optional :: slopes, marginal
         type(flux_gradient_t) :: change
         type(sf_linear_t) :: linear
         real(dp) :: b0
         integer :: ok
-        call prepare(map, input, b0, reason)
+        call prepare(map, input, b0, reason, marginal)
         if (len(reason) > 0) return
         call find_mode(map, b0, mode, reason)
         if (len(reason) > 0 .or. .not. abs(mode%rate) > 0) return
@@ -105,14 +108,22 @@ contains
         if (ok /= 0) reason = 'derivative of the growth rate'
     end subroutine state_stability
 
-    subroutine prepare(map, input, b0, reason)
+    subroutine prepare(map, input, b0, reason, marginal)
         type(sf_map_t), intent(in) :: map
         character(*), intent(in) :: input
         real(dp), intent(out) :: b0
         character(:), allocatable, intent(out) :: reason
+        logical, intent(in), optional :: marginal
         reason = ''
         call read_program_input(input)
         aligned = .false.
+        if (present(marginal)) then
+            if (marginal .and. max(wall_conductance, coil_resistance) > 0) then
+                if (any(abs(feedback_gain) > 0)) reason = 'the currents of feedback coils do not vanish at the marginal point'
+                wall = 0; wall_file = ''; wall_conductance = 0; wall_openings = 0
+                coil_file = ''; coil_radius = 0; coil_resistance = 0
+            end if
+        end if
         if (.not. mass_density > 0) reason = 'mass_density [kg/m^3] is missing'
         if (problem == 'resistive' .and. .not. (resistivity > 0 .and. growth > 0)) &
             reason = 'resistivity [Ohm m] and growth [1/s], the rate to search next to, are missing'
@@ -261,12 +272,13 @@ contains
         end if
     end subroutine state_slopes
 
-    subroutine state_margin(map, input, kind, solve, margin, reason, limit, accuracy)
-        !! Factor of the pressure or the prescribed current at fixed edge, flux and shape of
+    subroutine state_margin(map, input, kind, solve, margin, reason, limit, accuracy, vac)
+        !! Factor of the pressure or the prescribed current at fixed flux, edge or coils and shape of
         !! both profiles at which gamma^2 of the ideal mode is delta (v_A/r0)^2, the threshold of its
         !! input, or that of the ballooning modes vanishes. gamma^2 is followed by Newton steps with
         !! its derivative and bisection between a stable and an unstable state. The search ends at
-        !! limit or where no equilibrium is found, margin%open then. Fixed boundary only.
+        !! limit or within 2 % of a state without equilibrium, margin%open then. vac: exterior of a free boundary, that
+        !! of the last state on return.
         type(sf_map_t), intent(in) :: map
         character(*), intent(in) :: input
         integer, intent(in) :: kind
@@ -274,23 +286,27 @@ contains
         type(state_margin_t), intent(out) :: margin
         character(:), allocatable, intent(out) :: reason
         real(dp), intent(in), optional :: limit, accuracy
-        integer, parameter :: steps = 25
-        type(sf_map_t) :: now
+        type(sf_vacuum_t), intent(inout), optional :: vac
+        integer, parameter :: steps = 40
+        type(sf_map_t) :: now, solved
         type(state_mode_t) :: mode
-        real(dp) :: x, last, next, stable, unstable, square, rise, root, before, tolerance
+        type(state_slope_t) :: edge
+        real(dp) :: barrier, edge_rate, x, last, next, stable, unstable, square, rise, root, before, tolerance, circulation
         logical :: has_stable, has_unstable, followed
         integer :: step, ok
         last = log(4.0_dp); tolerance = 3e-4_dp
         if (present(limit)) last = log(limit)
         if (present(accuracy)) tolerance = accuracy
         x = 0; before = huge(1.0_dp); has_stable = .false.; has_unstable = .false.
-        stable = 0; unstable = 0
+        stable = 0; unstable = 0; edge_rate = 0; barrier = huge(1.0_dp)
         now = map
+        if (present(vac)) circulation = vac%circulation
         do step = 1, steps
             if (step > 1) then
                 call scaled_state(map, merge(exp(x), 1.0_dp, kind == MARGIN_PRESSURE), &
                     merge(exp(x), 1.0_dp, kind == MARGIN_CURRENT), now)
-                call solve(now, ok)
+                if (present(vac)) vac%circulation = merge(exp(x), 1.0_dp, kind == MARGIN_CURRENT)*circulation
+                call solve(now, ok, vac)
                 if (ok /= SF_OK) then
                     ! no equilibrium: the margin is not below the last stable state
                     if (.not. has_stable .or. has_unstable) then
@@ -298,14 +314,20 @@ contains
                         return
                     end if
                     reason = ''
-                    margin%open = .true.; margin%factor = exp(stable)
-                    return
+                    if (abs(x - stable) < 0.02_dp) then
+                        margin%open = .true.; margin%factor = exp(stable)
+                        return
+                    end if
+                    ! Too far for a start from the last state
+                    barrier = x; x = (x + stable)/2; now = solved
+                    cycle
                 end if
             end if
-            call state_stability(now, input, mode, reason)
+            solved = now
+            call state_stability(now, input, mode, reason, vac, marginal=.true.)
             if (len(reason) > 0) return
-            if (problem == 'resistive' .or. wall_conductance > 0 .or. coil_resistance > 0) then
-                reason = 'a margin needs an ideal mode without a resistive wall or ballooning modes'
+            if (problem == 'resistive') then
+                reason = 'a margin needs an ideal mode or ballooning modes'
                 return
             end if
             ! square = gamma^2 and its derivative in x, for ballooning on both sides of the margin.
@@ -322,6 +344,8 @@ contains
             followed = abs(mode%rate) > 0
             if (mode%rate > 0) then
                 unstable = x; has_unstable = .true.
+                edge = mode%slope; edge_rate = 0
+                if (abs(rise) > 0) edge_rate = abs(mode%rate)/rise
             else
                 stable = x; has_stable = .true.
             end if
@@ -347,11 +371,21 @@ contains
                 if (abs(unstable - stable) < tolerance) then
                     margin%factor = exp((stable + unstable)/2)
                     margin%change = abs(exp(unstable) - exp(stable))
-                    reason = 'marginal point bracketed without derivatives'
+                    ! The unstable side is closer to the margin than the accuracy
+                    margin%slope = edge
+                    call scale_slope(margin%slope, -2*edge_rate)
+                    if (.not. abs(edge_rate) > 0) reason = 'marginal point bracketed without derivatives'
                     return
                 end if
             end if
             x = max(min(next, x + 0.4_dp), x - 0.4_dp)
+            if (barrier < huge(1.0_dp) .and. .not. has_unstable) then
+                if (abs(stable - barrier) < 0.02_dp) then
+                    margin%open = .true.; margin%factor = exp(stable)
+                    return
+                end if
+                if ((x - barrier)*(stable - barrier) <= 0) x = (stable + barrier)/2
+            end if
             if (x > last .or. x < -last) then
                 margin%open = .true.; margin%factor = exp(merge(stable, unstable, has_stable))
                 return

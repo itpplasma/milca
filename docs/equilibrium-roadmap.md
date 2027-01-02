@@ -255,10 +255,9 @@ labels, field-period symmetry). Uses by mode:
   particles and neutrals later.
 
 Done: X1, X2 in the spline-Fourier inverse and direct map (#552)
-and for the NN2 coil box (#554). The triangle-Fourier mode is removed (#936).
-Order of the rest: X2 for the MRxMHD free boundary (#553), wall mesh with
-diagnostics and the limiter condition, sheath condition in NN2, ideal wall,
-resistive wall, X3.
+and for the NN2 coil box (#554), X2 for the [MRxMHD free boundary](equilibrium-mrxmhd.md#boundary-integral-exterior-x2). The triangle-Fourier mode is
+removed (#936). Order of the rest: wall mesh with diagnostics and the limiter condition, sheath condition
+in NN2, ideal wall, resistive wall, X3.
 
 **U. Physics coverage of a general stellarator equilibrium code.** Missing
 in the nested modes, in priority order, unless marked done:

@@ -16,7 +16,6 @@ module milca_fast_orbits
     use milca_flux_chart, only: flux_point_t, flux_field
     use milca_fusion_channels, only: isotopes, isotope_mass, isotope_charge
     use milca_neutral_beam, only: beam_space_t, beam_plasma_t, beam_shielding
-    use milca_neutral_beam_leaves, only: beam_exchange
     use milca_species, only: qe => elementary_charge_si
     implicit none
     private
@@ -24,20 +23,17 @@ module milca_fast_orbits
 
     real(dp), parameter :: pi = acos(-1.0_dp), dalton = 1.66053906892e-27_dp
 
-    !> Atoms of hydrogen at rest with the density atoms [m^-3] at equal distances of r from 0 to 1,
-    !> exponential between them. The space is one of Boozer angles. Ions of the charge 1.
+    !> Flights of the atoms. The space is one of Boozer angles. Ions of the charge 1.
     type, extends(boozer_mc_exchange_t) :: fast_exchange_t
         type(beam_space_t), pointer :: space => null()
         type(beam_plasma_t) :: plasma
         real(dp) :: mass = 0 !! [kg]
-        real(dp), allocatable :: atoms(:)
         !> step of the flight over the size of the plasma
         real(dp) :: step = 5.0e-3_dp
         !> Wall on which the atoms that leave the plasma end, and the way of an ion that is born
         !> again with its centre outside. It is lost at once without them
         type(fast_outside_t), pointer :: outside => null()
     contains
-        procedure :: rate => atoms_rate
         procedure :: flight => atoms_flight
     end type
 contains
@@ -72,18 +68,6 @@ contains
         place = [u(1)**2, u(2), u(3), dot_product(v, b)/(norm2(v)*norm2(b))]
         place(4) = min(max(place(4), -1.0_dp), 1.0_dp)
     end subroutine centre
-
-    real(dp) function atoms_rate(self, r, speed)
-        class(fast_exchange_t), intent(in) :: self
-        real(dp), intent(in) :: r, speed
-        real(dp) :: x, sigma
-        integer :: k
-        x = min(max(r, 0.0_dp), 1.0_dp)*(size(self%atoms) - 1)
-        k = min(int(x) + 1, size(self%atoms) - 1)
-        x = x - k + 1
-        call beam_exchange(dalton*speed**2/(2.0e3_dp*qe), sigma)
-        atoms_rate = self%atoms(k)**(1 - x)*self%atoms(k + 1)**x*sigma*1.0e-20_dp*speed
-    end function atoms_rate
 
     !> Straight flight from the particle at a random gyration angle until the atom is ionised with
     !> the stopping cross section of the beam or leaves the plasma, with a wall for the last time.

@@ -50,6 +50,7 @@ program test_fast_orbits
     select case (which)
     case ('slowing'); call slowing()
     case ('losses'); call losses()
+    case ('places'); call places()
     case ('exchange'); call exchange_law()
     case ('births'); call births()
     case ('surface'); call surface()
@@ -320,6 +321,55 @@ contains
             error stop 'ends without sums'
         if (count(given(1, :few) >= 1) == 0) error stop 'no births outside'
     end subroutine losses
+
+    ! Trapped ions of one pitch on wide orbits through a temperature that falls to a fifteenth and a
+    ! density that is flat up to two thirds of the radius and falls to a quarter: the heat
+    ! of the electrons in every shell is their rate times the energy density that the steps of the
+    ! orbits give. Collisions after a fixed number of steps, or at the end of steps whose number
+    ! depends on the last collision, put the heat elsewhere, by 4 to 10 % here.
+    subroutine places()
+        integer, parameter :: n = 1600, shells = 200, group = 20
+        real(dp), parameter :: t = 1500, cold = 100, density = 2.0e20_dp, logarithm = 17
+        real(dp) :: given(4, n), weight(n), energies(n), rate(2), turn, expected(shells), &
+            heat(shells), error(shells), kinetic, x
+        type(boozer_mc_tally_t) :: tally
+        type(fast_ion_profiles_t) :: o, d
+        integer :: k
+        ions%coulomb_log = logarithm
+        call uniform(1.0_dp, density, t, shells)
+        call boozer_mc_profiles(f, [4, 4, 4, 1]*density/4, [(t + (cold - t)*k/3, k=0, 3)], &
+            [1, 1, 1, 1]*1.0_dp, status)
+        if (status /= BOOZER_MC_OK) error stop 'profiles'
+        do k = 1, n
+            given(:, k) = [0.45_dp + 0.1_dp*golden(k, 0.754877666_dp), 0.0_dp, &
+                2*pi*golden(k, 0.438447187_dp), 0.375_dp]
+        end do
+        weight = 1.0e18_dp; energies = 8.0e4_dp*qe
+        control%t_max = 2.0e-3_dp
+        tally%shells = shells; tally%age = [0.0_dp, control%t_max]
+        call boozer_mc_run(f, ions, particle, 1.0_dp, 1.0_dp, control, ends, status, given, &
+            energies, weight, tally)
+        if (status /= BOOZER_MC_OK) error stop 'run'
+        call fast_orbit_profiles(space, plasma, tally, o, d)
+        expected = 0
+        do k = 1, shells
+            if (.not. o%density(k) > 0) cycle
+            ! at the mean energy, on which the rate hardly depends
+            kinetic = o%parallel(k)/2 + o%perpendicular(k)
+            x = (k - 0.5_dp)/shells
+            call frequencies(sqrt(2*kinetic/o%density(k)/deuteron), 2.014_dp, &
+                density*min(1 - 0.75_dp*(3*x - 2), 1.0_dp), t + (cold - t)*x, 2.014_dp, &
+                [1, 1]*logarithm, rate, turn)
+            expected(k) = rate(1)*kinetic
+        end do
+        heat = o%electrons*space%volume; error = d%electrons*space%volume
+        expected = expected*space%volume
+        do k = 7*group + 1, shells, group
+            call same('electrons, '//achar(iachar('0') + k/group)//' tenths on', &
+                sum(heat(k:k + group - 1)), sum(expected(k:k + group - 1)), &
+                norm2(error(k:k + group - 1)), 0.01_dp)
+        end do
+    end subroutine places
 
     ! Without collisions in a thin plasma every atom leaves it: the ions left at the age t are
     ! exp(-n_0 sigma v t). In a dense one the share that leaves is the mean of exp(-int n sigma dl)

@@ -1,6 +1,6 @@
 """Inputs of fast_ion_cases, CGYRO and GS2 for the same local plasmas with fast ions (README.md).
 
-usage: cases.py SET milca FILE | cases.py SET (cgyro | gs2 | gx) DIRECTORY [KEY=VALUE ...]
+usage: cases.py SET milca FILE | cases.py SET (cgyro | gs2 | gx | tube) DIRECTORY [KEY=VALUE ...]
 
 Lengths over the minor radius a, temperatures over T_e, densities over n_e, masses over that of deuterium,
 speeds over c_s = (T_e/m_D)^(1/2), k_y over the gyroradius at c_s in the field B_unit.
@@ -53,7 +53,7 @@ def jet(name, fast, ky, nu=0.0, **surface):
 
 def sets():
     """Name of a set and its cases."""
-    out = {k: [] for k in ("helium", "deuterium", "gradient", "spectrum", "magnetic", "transport", "steps", "parts", "helium-long", "deuterium-long", "born", "boltzmann", "fields", "fields-long", "fields-steps", "nodes")}
+    out = {k: [] for k in ("helium", "deuterium", "gradient", "spectrum", "magnetic", "transport", "steps", "parts", "strength", "transport-strength", "beta", "helium-long", "deuterium-long", "born", "boltzmann", "fields", "fields-long", "fields-steps", "nodes")}
     for key, fast in (("helium", HELIUM), ("deuterium", DEUTERIUM)):
         for variant, change in VARIANTS.items():
             def add(name, ions, **more):
@@ -77,6 +77,11 @@ def sets():
     for name, fast in (("none", []), ("helium", [HELIUM]), ("deuterium", [DEUTERIUM]), ("both", [DEUTERIUM, HELIUM])):
         out["spectrum"].append(jet(name, fast, spectrum))
         out["magnetic"].append(jet(name, fast, spectrum, beta=BETA))
+        # The equations of CGYRO with three fields, and the curvature drift in place of the fluctuation of |B|
+        if name in ("none", "helium"):
+            for kind, turns, change in (("", 9, dict(compression="T")), (" short", 5, dict(compression="T")),
+                                        (" curvature", 9, {})):
+                out["strength"].append(jet(name + kind, fast, spectrum, beta=BETA, turns=turns, points=32 * turns, **change))
     # Parts of the stabilisation: the ions left, their response, magnetic fluctuations, pressure gradient in the line
     fast = [DEUTERIUM, HELIUM]
     for name, ions, change in (("without", [], {}), ("dilution", [dict(s, temperature=1e5) for s in fast], {}),
@@ -92,6 +97,15 @@ def sets():
             out["transport"].append(jet(f"{name} T{t}", [dict(hot if "q=1" in name else HELIUM, temperature=t)], [0.2],
                                         transport="T", turns=3, points=75, **change))
         out["transport"].append(jet(f"{name} none", [], [0.2], transport="T", turns=3, points=75, **change))
+        if name == "magnetic":
+            for ions in ([], [dict(HELIUM, temperature=6.9)], [dict(HELIUM, temperature=9)]):
+                label = f"T{ions[0]['temperature']}" if ions else "none"
+                out["transport-strength"].append(jet(f"{name} {label}", ions, [0.2], transport="T", turns=3, points=75,
+                                                     compression="T", **change))
+    # Fluxes against beta
+    for beta in (0.0005, 0.001, 0.002, 0.0033, 0.0045):
+        for label, ions in (("none", []), ("T6.9", [HELIUM]), ("T12", [dict(HELIUM, temperature=12)])):
+            out["beta"].append(jet(f"beta{beta} {label}", ions, [0.2], transport="T", turns=3, points=75, beta=beta))
     # Steps of the line solver, each refined alone
     chosen = [c for c in out["helium"] if c["name"] in ("none", "T9", "T24", "T9 magnetic")]
     for step, change in {"base": {}, "energies": dict(energies=48), "pitch": dict(trapped=32, passing=16),
@@ -333,7 +347,23 @@ def gx(cases, root, **change):
         (d / "gx.in").write_text(text)
 
 
+def tube(cases, root, **change):
+    """gk_tube_plasma with the grids, box and dissipation of gx() on the line CASE.eik.out of its Miller module."""
+    n = dict(nx=120, ny=80, nv=16, nmu=8, p_v=8, y0=20.0, jtwist=4, d_perp=0.05, nu_v=1, damp_ends=0.1, init_amp=1e-2,
+             t_max=300, t_avg=150, seed=1)
+    n.update(change)
+    for c in cases:
+        name = c["name"].replace(" ", "_")
+        ions = c["species"]
+        text = f"&plasma\n eik='{name}.eik.out', out='{name}', beta={c.get('beta', 1e-4)}, species={len(ions)},\n "
+        text += ",\n ".join(f"{k}=" + ",".join(str(float(s[k])) for s in ions)
+                            for k in ("charge", "mass", "density", "temperature", "fprim", "tprim"))
+        text += ",\n " + ", ".join(f"{k}={v}" for k, v in n.items()) + "\n/\n"
+        pathlib.Path(root).mkdir(parents=True, exist_ok=True)
+        (pathlib.Path(root) / f"{name}.nml").write_text(text)
+
+
 if __name__ == "__main__":
     chosen = sets()[sys.argv[1]]
     extra = dict(a.split("=") for a in sys.argv[4:])
-    {"milca": milca, "cgyro": cgyro, "gs2": gs2, "gx": gx}[sys.argv[2]](chosen, sys.argv[3], **extra)
+    {"milca": milca, "cgyro": cgyro, "gs2": gs2, "gx": gx, "tube": tube}[sys.argv[2]](chosen, sys.argv[3], **extra)

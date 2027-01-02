@@ -124,7 +124,7 @@ add_library(milca_ideal_vmec src/import/ideal_flux_vmec.f90
     src/apps/spline_fourier_wout.f90 src/mhd/error_field.f90
     src/import/nested_islands.f90 src/mhd/island_drive.f90
     src/import/gvec_state.f90
-    src/import/booz_xform_file.f90 src/mhd/boozer_mc.f90 src/mhd/boozer_mc_path.f90 src/mhd/boozer_mc_gpu.f90 src/mhd/boozer_mc_score.f90
+    src/import/booz_xform_file.f90 src/mhd/boozer_mc_collide.f90 src/mhd/boozer_mc.f90 src/mhd/boozer_mc_path.f90 src/mhd/boozer_mc_gpu.f90 src/mhd/boozer_mc_score.f90
     src/mhd/fast_orbits.f90 src/mhd/fast_outside.f90 src/mhd/flux_sfl.f90 src/mhd/flux_residual.f90 src/import/stream_function.f90
     src/import/terpsichore_files.f90 src/import/cobravmec_files.f90
     src/import/chart_file.f90
@@ -198,9 +198,15 @@ foreach(kind fixed free kink)
     set_tests_properties(spline_fourier_current_sensitivity_${kind} PROPERTIES TIMEOUT 600
         PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 endforeach()
+add_test(NAME spline_fourier_current_sensitivity_margin COMMAND test_spline_fourier_coil_sensitivity margin)
+set_tests_properties(spline_fourier_current_sensitivity_margin PROPERTIES TIMEOUT 3600 PROCESSORS 12
+    ENVIRONMENT "OMP_NUM_THREADS=12;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(spline_fourier_current_sensitivity_margin slow CLASSES mhd
+    TARGETS test_spline_fourier_coil_sensitivity)
 add_executable(test_state_stability test/test_state_stability.f90)
 target_link_libraries(test_state_stability PRIVATE milca_ideal_vmec)
-foreach(case kink hot wall tearing ballooning margin vertical surfaces islands sequence)
+foreach(case kink hot wall tearing ballooning margin passive vertical vacuum surfaces islands
+    sequence)
     add_test(NAME state_stability_${case} COMMAND test_state_stability ${case}
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/state_stability_${case})
     file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/state_stability_${case})
@@ -752,6 +758,16 @@ foreach(case decay pulse manufactured balance steady derivatives)
     set_tests_properties(profile_evolution_${case} PROPERTIES TIMEOUT 60)
     milca_test_labels(profile_evolution_${case} fast CLASSES mhd TARGETS test_profile_evolution)
 endforeach()
+# Largest density with a steady state (docs/density-limit.md).
+add_executable(density_limit app/density_limit.f90)
+target_link_libraries(density_limit PRIVATE milca_ideal_vmec)
+add_executable(test_profile_limit test/test_profile_limit.f90)
+target_link_libraries(test_profile_limit PRIVATE milca_mhd)
+foreach(case cylinder heated layer none derivatives passage)
+    add_test(NAME profile_limit_${case} COMMAND test_profile_limit ${case})
+    set_tests_properties(profile_limit_${case} PROPERTIES TIMEOUT 60)
+    milca_test_labels(profile_limit_${case} fast CLASSES mhd TARGETS test_profile_limit)
+endforeach()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/evolution-torax)
 add_test(NAME profile_evolution_torax COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_evolution_torax.sh
     $<TARGET_FILE:profile_evolution> ${CMAKE_SOURCE_DIR}/benchmarks/profile-transport/evolution
@@ -796,7 +812,7 @@ foreach(case tokamak stellarator)
 endforeach()
 add_executable(test_bootstrap_current test/test_bootstrap_current.f90)
 target_link_libraries(test_bootstrap_current PRIVATE milca_ideal_flux_charts)
-foreach(case formula conductivity average chart label extremum current)
+foreach(case formula share conductivity average chart label extremum current)
     add_test(NAME bootstrap_current_${case} COMMAND test_bootstrap_current ${case})
     set_tests_properties(bootstrap_current_${case} PROPERTIES TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
@@ -852,7 +868,7 @@ add_test(NAME fast_orbits_equilibrium COMMAND nested_equilibrium
 set_tests_properties(fast_orbits_equilibrium PROPERTIES TIMEOUT 120 FIXTURES_SETUP fast_orbits
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
 milca_test_labels(fast_orbits_equilibrium fast CLASSES mhd TARGETS nested_equilibrium)
-foreach(case slowing losses exchange births surface reactions)
+foreach(case slowing losses places exchange births surface reactions)
     add_test(NAME fast_orbits_${case} COMMAND test_fast_orbits ${case} wout_tokamak.nc
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/fast-orbits)
     set_tests_properties(fast_orbits_${case} PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED fast_orbits

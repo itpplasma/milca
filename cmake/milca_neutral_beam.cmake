@@ -6,7 +6,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_neutral_beam_leaves.f90
 # One fast ion in a uniform plasma, reference of the tests of beams and orbits
 add_library(milca_fast_ion_life STATIC test/support/fast_ion_life.f90)
 add_executable(test_neutral_beam test/test_neutral_beam.f90)
-target_link_libraries(test_neutral_beam PRIVATE milca_fast_ion_life milca_ideal_flux_charts milca_continuum)
+target_link_libraries(test_neutral_beam PRIVATE milca_fast_ion_life milca_ideal_flux_charts milca_continuum milca_quantum)
 add_test(NAME neutral_beam COMMAND test_neutral_beam)
 set_tests_properties(neutral_beam PROPERTIES TIMEOUT 60 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
@@ -30,13 +30,15 @@ foreach(device tokamak stellarator)
         TARGETS neutral_beam nested_equilibrium)
 endforeach()
 if(TARGET gen_neutral_beam)
-    add_test(NAME neutral_beam_leaves_regeneration COMMAND ${CMAKE_COMMAND}
-        -DGENERATOR=$<TARGET_FILE:gen_neutral_beam>
-        -DLEAF=milca_neutral_beam_leaves.f90
-        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_neutral_beam_leaves.f90
-        -DWORK=${CMAKE_BINARY_DIR}/neutral-beam-regeneration
-        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
-    milca_test_labels(neutral_beam_leaves_regeneration fast CLASSES mhd TARGETS gen_neutral_beam)
+    foreach(kind f90 cuh)
+        add_test(NAME neutral_beam_leaves_regeneration_${kind} COMMAND ${CMAKE_COMMAND}
+            -DGENERATOR=$<TARGET_FILE:gen_neutral_beam>
+            -DLEAF=milca_neutral_beam_leaves.${kind}
+            -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_neutral_beam_leaves.${kind}
+            -DWORK=${CMAKE_BINARY_DIR}/neutral-beam-regeneration-${kind}
+            -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+        milca_test_labels(neutral_beam_leaves_regeneration_${kind} fast CLASSES mhd TARGETS gen_neutral_beam)
+    endforeach()
 endif()
 
 # Loads of beams on the wall (docs/beam-loads.md)

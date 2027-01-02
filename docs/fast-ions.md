@@ -14,6 +14,7 @@ normalised toroidal flux, and hold averages over their volume \(\Delta V\), so t
 | `particles`, `density` | ions that join the thermal plasma, 1/(m³ s), and density of the fast ions \(n_f\), 1/m³ |
 | `parallel`, `perpendicular` | \(p_\parallel=\langle\int mv_\parallel^2f\,d^3v\rangle\), \(p_\perp=\langle\int\tfrac12mv_\perp^2f\,d^3v\rangle\), Pa |
 | `unshielded`, `current` | \(\langle\mathbf j\cdot\mathbf B\rangle/\langle B^2\rangle^{1/2}\) of the fast ions alone and with the electrons that they drag, positive along \(\mathbf B\), A/m² |
+| `charges`, `mass`, `charge` | \(\sum_fZ_fn_f\), 1/m³, and mass and charge number of the ions, means over their density. The table has the last two in a line above its columns |
 | `reactions` | reactions with thermal ions per channel, 1/(m³ s): D(t,n), D(d,n), D(d,p), ³He(d,p), in the table `D_T_n`, `D_D_n`, `D_D_p`, `He3_D_p` |
 | `power`, `source` | power and particles per second of the source |
 | `lost`, `escaped` | power and particles per second of each loss |
@@ -32,12 +33,12 @@ Every provider closes both balances to rounding, \(k\) over the losses:
 \[ P=\sum_{\text{shells}}(p_e+p_i+p_{th})\,\Delta V+\sum_kP_k+\frac{dW_f}{dt},\qquad
 S=\sum_{\text{shells}}s\,\Delta V+\sum_kS_k+\frac{dN_f}{dt}. \tag{1} \]
 
-`energy_defect` and `particle_defect` return the difference of both sides. `fast_ion_add` adds sources on the same shells and `fast_ion_write` writes a table, `fast_ion_read` reads it, and [`nested_equilibrium`](steady-plasma.md#beams) heats its plasma with it.
+`energy_defect` and `particle_defect` return the difference of both sides. `fast_ion_add` adds sources on the same shells, and `fast_ion_write` writes a table, `fast_ion_read` reads it, and [`nested_equilibrium`](steady-plasma.md#beams) heats its plasma with it.
 The energy of the ions that react stays in the plasma, and their number is not subtracted: the error is the share `reactions` / `source`.
 
 | Provider | Model | Zero |
 |---|---|---|
-| `beam_profiles` of [`neutral_beam`](neutral-beams.md), key `profiles_file` | steady slowing down on the surface of birth | `prompt`, `orbit`, `exchange`, `reactions`, `stored`, `growth` |
+| `beam_profiles` of [`neutral_beam`](neutral-beams.md), key `profiles_file` | steady slowing down on the surface of birth | `prompt`, `orbit`, `exchange`, `stored`, `growth`, and `reactions` in a mixture of isotopes |
 | `fast_orbit_profiles` of `alpha_orbits`, key `profiles_file` | [orbits](#orbits) from birth until the ion is lost or thermal | none |
 
 The slowing down without diffusion in energy gives all energy to the plasma. `beam_profiles` moves \(\tfrac32T\) per ion from the thermal ions to
@@ -54,6 +55,7 @@ type above comes from the orbits, in tokamaks and stellarators. The same keys gi
 | centre | \(\mathbf X=\mathbf x+m\mathbf v\times\mathbf B/(ZeB^2)\), then \(s,\theta,\zeta\) in Boozer angles by Newton steps. An ion with its centre outside of the plasma is a prompt loss, or [goes on in space](#to-the-wall) |
 | orbit | guiding centre in Boozer angles, [(11) of the wall loads](wall-loads.md#confined-region), lost at the last closed surface |
 | collisions | drift and diffusion in energy and pitch on Maxwellian electrons at \(T_e\) and ions at \(T_i\), [as there](wall-loads.md#collisions). Each part is booked for its species |
+| plasma | \(n_e\), \(T_e\), \(T_i\) and births at equal distances of \(\rho\) with straight lines between them, for collisions, stopping and reactions as for the beam in `neutral_beam`. Atoms: straight lines of \(\ln n_0\) |
 | thermal | an ion at \(E\le\tfrac32T_i\) joins the plasma with its energy, \(p_{th}\) |
 | prompt | lost before the centre has gone once around the axis or turned twice |
 
@@ -109,6 +111,7 @@ Tests `fast_orbits_*`. The references do not use the orbit program. Rows with an
 | D(d,n) of the same | the same | 1.004 ± 0.001: a step counts the energy before its collision | 10⁻² and 4 σ |
 | current of the same with trapped ions | bounce-averaged scattering of the pitch | 1.019 ± 0.002, at an eighth of the density 1.009 ± 0.004: boundary layer at the trapped ions, \(\propto\sqrt\nu\). 1.46 without mirrors | 2·10⁻² and 4 σ |
 | density after 0.3, 0.7 and 0.9 of a life, source cut at half | the slowing down in time | 1.001, 0.999, 0.994 | \(T/E\) |
+| heat of electrons on orbits through a temperature of 1500 to 100 eV and a density with a kink, \(0.7<\rho<0.8\), to 0.9, to 1 | rate at the place times the energy density from the steps of the orbits | 1.001 ± 0.006, 0.997 ± 0.005, 0.996 ± 0.008. With collisions after every 32nd step and a flat density 0.90 in the first, with a cubic spline through the density 1.12 | 10⁻² and 4 σ |
 | a beam at 50 times the field, \(\rho<0.8\): density, heat to electrons and ions | `beam_profiles` | 1.05, 1.02, 0.96 | 7, 5, 7 % |
 | wide orbits with losses, births everywhere, pulse | energy and particles | 10⁻¹⁵ | 10⁻¹⁰ |
 | ions on the wall after 140 m, births at all radii | the same ions in space from birth to wall, Solov'ev field | same end for 400 of 400, 127 came back into the plasma. 24 hits within 0.2 mm | 2 mm |
@@ -162,7 +165,7 @@ fall from 3·10¹⁶ m⁻³ at the edge to 10¹³ m⁻³ in the core, an assumpt
 - The ionisation of an atom below 10 keV per mass number has the stopping cross section at 10 keV, where the fit begins.
 - Toroidal Alfvén waves and turbulence do not move the ions.
 - The rounding of a marker depends on the others that its thread advances together. Single ions of two runs therefore differ after some collisions, and the sums within their standard errors. A run on one thread is reproducible.
-- A deuteron of 75 keV in the example costs 0.33 s on one core, 87 s on 14 cores for 4000. They give the prompt loss to 1 %, later losses to 6 %, the total heat to 1 % and that of one of 20 shells to 2 to 8 %.
+- A deuteron of 75 keV in the example costs 0.14 s of one core on an EPYC 9455 (2000 ions in 8.7 s on 32 threads), and 20000 ions take 52 s on an RTX PRO 6000 with 16 threads. 4000 ions give the prompt loss to 1 %, later losses to 6 %, the total heat to 1 % and that of one of 20 shells to 2 to 8 %.
 
 ## Sources
 

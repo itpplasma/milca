@@ -2,7 +2,8 @@
 
 Results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#flux-tube-electrons).
 
-`electrons.nml` is the input of `gk_tube_plasma`. The reference is the nonlinear case of the GX paper, [arXiv:2209.06731](https://arxiv.org/abs/2209.06731), by N. R. Mandell,
+`electrons.nml` is the input of `gk_tube_plasma`, `electrons_gx.in` that of [GX](https://bitbucket.org/gyrokinetics/gx) 3865a53 (MIT) with `test/data/gk-cbc/cbc24.eik.out`.
+The published reference is the nonlinear case of the GX paper, [arXiv:2209.06731](https://arxiv.org/abs/2209.06731), by N. R. Mandell,
 W. Dorland, I. Abel, R. Gaur, P. Kim, M. Martin and T. Qian.
 
 | Setting | MILCA | GX, published |

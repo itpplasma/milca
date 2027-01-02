@@ -128,6 +128,8 @@ program test_heat_3d
         call rotation()
     case ('viscosity')
         call viscosity()
+    case ('wall_viscosity')
+        call wall_viscosity()
     case ('drift')
         call drift()
     case ('drift_wall')
@@ -2117,6 +2119,55 @@ contains
             0.01_dp .and. abs(15/coulomb_ratio(model%tau0, log(3.0_dp), log(1e19_dp), .false.) - 9.68_dp) &
             < 0.01_dp, 'Coulomb logarithm')
     end subroutine viscosity
+
+    ! Plasma between two plates whose flow rises in proportion to the distance from the middle and
+    ! has the speed of sound at both plates, or 1.03 of it as the change to plasma that arrives
+    ! faster is rounded over a tenth. With a constant viscosity eta its stress is the same
+    ! everywhere, up to the plate. It then pushes no node, heats every cell with eta (du/ds)^2 and
+    ! takes the power eta u du/ds out of each plate. Without the stress on the last
+    ! stretch the nodes next to the plates carry all of it.
+    subroutine wall_viscosity()
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, t = 20
+        real(dp), allocatable :: y(:, :), r1(:, :), r2(:, :)
+        real(dp) :: cs, slope, eta, area, push, heat, power, last, over
+        integer :: i
+        logical :: ok
+        call tube_mesh(m, r0, half, 36)
+        call uniform_model(m, model)
+        model%tau0 = 4e8_dp; model%stress_limit = 1e9_dp
+        ! The plates are as warm as the plasma.
+        model%kap0 = 1e13_dp; model%limit = 1e9_dp
+        cs = sqrt(2*qe*t/model%mass(2)); last = maxval(m%x(2, :) - pi)/half
+        over = 1
+        do i = 1, 50
+            over = 1 + (last*over - 1 + sqrt((last*over - 1)**2 + 0.01_dp))/2
+        end do
+        slope = over*cs/(r0*half)
+        eta = 1.28_dp*qe*model%tau0*sqrt(2*model%mass(2)/model%mass(1))*t**2.5_dp
+        allocate (y(5, m%n), r1(5, m%n), r2(5, m%n))
+        do i = 1, m%n
+            y(:, i) = [log(t), log(t), log(1e19_dp), slope*r0*(m%x(2, i) - pi)/speed* &
+                sign(1.0_dp, m%b(2, i)), 3*t/volt]
+        end do
+        call flow_residual(m, model, y, r1, ok)
+        call require(ok, 'flow between plates')
+        model%viscosity = 1.28_dp
+        call flow_residual(m, model, y, r2, ok)
+        call require(ok, 'viscous flow between plates')
+        r2 = r2 - r1
+        area = sum(m%vol)/(2*r0*half)
+        push = maxval(abs(r2(4, :)))/speed/(eta*slope*area/16)
+        heat = -sum(r2(2, :))/(eta*slope**2*sum(m%vol))
+        ! The residuals of the momentum count with the unit speed.
+        power = (sum(r2(2, :)) + sum(y(4, :)*r2(4, :)))/(2*eta*over*cs*slope*area)
+        print '(a, 4es11.3)', 'force on a node over the stress, heat and power at the plates', &
+            push, heat, power
+        call require(push < 1e-5_dp, 'force of a constant stress')
+        call require(abs(heat - 1) < 1e-6_dp, 'heat of a constant stress')
+        call require(abs(power + 1) < 1e-6_dp, 'power of the stress at the plates')
+    end subroutine wall_viscosity
 
     ! Flow (1) times B^(1/2), its slope along the field over B^2 (2) and the slope of that
     ! times B^(3/2) (3) at a point.

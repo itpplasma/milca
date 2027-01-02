@@ -14,8 +14,8 @@ python -I itpa20.py STD5.csv DB5.2.3.csv # printed least squares of ITPA20, elon
 python -I errors_in_inputs.py data errors.csv; BUILD/scaling_law errors-synthetic.nml
 python -I errors_in_inputs.py fit errors.csv
 python -I numpyro_marginal.py groups.csv numpyro.csv            # 4 min on 24 threads
-python -I numpyro_posterior.py groups.csv student student.csv   # every deviation sampled, 1 h on 12 threads, no accepted result
-python -I numpyro_posterior.py groups.csv student-t student.csv # discharges integrated out, needs SciPy
+python -I ../scaling-physics/process_rows.py calculated.csv features 60   # writes calculated-60.csv, at most 60 rows per device
+python -I numpyro_marginal.py calculated-60.csv student.csv student       # Student errors, 5 min on 32 threads, then student.nml with this file
 python -I outside.py DB5.2.3.csv STD5.csv       # points for devices outside of the set
 python -I stellarators.py points.csv stellarators.csv; BUILD/scaling_law stellarators.nml
 ```
@@ -78,11 +78,22 @@ power exponent -0.683 (-0.773 to -0.585) against -0.684, no divergent step, \(\h
 
 The medians of all nine exponents agree within 0.016, which is 0.05 of their standard deviation. The two programs share data, priors and equation, no code.
 
-`numpyro_posterior.py` samples every deviation instead. Its first version, with all of them in units of their standard deviation, had 273 divergent steps of 6000 and
-\(\hat R\) up to 1.03 and does not count by the protocol. The script now samples the exponents of the devices directly. With Student errors 497 of its 16000 steps diverge,
-\(\hat R\) reaches 1.024 and only 265 draws are effective, so it does not count either. Its medians are near those of `student` all the same: degrees of freedom 5.29 against 5.30, power -0.691 against -0.689,
-scatter of discharges 0.0906 and 0.091, of rows 0.0577 and 0.058, every exponent within 0.15 of its standard deviation. The case `student-t` removes the weights and the deviations of the discharges by
-their exact integral, which the script checks by quadrature.
+With `student` the weight of each discharge is one more parameter, here 519 of them. MILCA draws the weights by turns with the other parameters instead.
+On 666 rows, at most 60 of each device:
+
+| Median (95 %) | NumPyro | MILCA |
+|---|---|---|
+| degrees of freedom | 3.47 (2.45 to 5.23) | 3.44 (2.45 to 5.34) |
+| exponent of the power | -0.672 (-0.766 to -0.576) | -0.672 (-0.769 to -0.570) |
+| major radius | 1.929 (1.607 to 2.246) | 1.931 (1.603 to 2.251) |
+| scatter of discharges | 0.0819 (0.0691 to 0.0954) | 0.082 (0.069 to 0.096) |
+| scatter of rows | 0.0404 (0.0321 to 0.0508) | 0.040 (0.032 to 0.051) |
+| ITER, conventional class | 3.84 s (2.00 to 7.23) | 3.83 (2.01 to 7.31) |
+| divergent steps, largest \(\hat R\), smallest effective size | 0 of 12000, 1.0096, 700 | 0 of 16000, 1.0042, 1502 |
+| effective draws per second | 2.4 on 32 threads | 26 on 8 |
+
+All nine exponents agree within 0.004, a fiftieth of their standard deviation. On all 6228 rows MILCA takes 55 s on 8 threads for 3554 effective draws.
+Sampling the deviations of all groups too gives divergent steps in NumPyro.
 
 ## Coverage
 

@@ -495,7 +495,7 @@ contains
         character(*), intent(in) :: name
         character(:), allocatable :: text
         integer :: k
-        text = 'its prefactor only'
+        text = '[its prefactor, a ratio or printed exponents](../../../docs/confinement-laws.md#each-law-against-its-source)'
         do k = 1, size(tables%printed)
             if (tables%printed(k)%relation == name .or. any(tables%printed(k)%part == name)) &
                 text = 'printed values'

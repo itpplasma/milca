@@ -238,6 +238,9 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 | density of all parameters = marginal times conditional density | 7e-13 |
 | limit of wide priors against the restricted likelihood (2), exponents | 2e-9 |
 | Gaussian process against [scikit-learn](https://scikit-learn.org) on twelve rows: marginal likelihood, mean, variance | 4e-10, 1e-10, 5e-12 |
+| the same with all levels and discharges against [SciPy](https://scipy.org) with the covariance of 240 rows: marginal likelihood, its gradient against differences | 6e-11, 3e-7 |
+| process without features in NumPy, 666 rows, 16 devices left out ([script](../benchmarks/scaling-physics/process_rows.py)) | medians within 0.008, half widths within 0.011, score -0.112 and here -0.113 |
+| Student errors, NumPyro with the weights of the discharges as parameters, 666 rows ([table](../benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro)) | degrees of freedom 3.47, here 3.44, exponents within 0.004 |
 | marginal likelihood against quadrature in two dimensions | 0.004, 1.2 of its error |
 | new device by update: weights against the full covariance matrix of its rows | 2e-12 |
 | the same, exponents against a fit of all data | within the error of the draws |
@@ -380,20 +383,22 @@ $$
 | calculated, only \(c\) fitted | -0.51 ± 0.28 | -0.54 ± 0.34 | 14, 14 | 4016.0 | 2.2 | 1.0 to 4.6 |
 | with \(\theta\) | -0.45 ± 0.20 | -0.48 ± 0.27 | 13, 15 | 4144.8 | 2.1 | 1.0 to 4.4 |
 | with \(\theta\) and linear \(\delta\) | -0.42 ± 0.17 | -0.45 ± 0.15 | 13, 14 | 4189.3 | 2.5 | 0.7 to 5.7 |
-| with \(\theta\) and Gaussian process | -0.36 ± 0.22 | -0.39 ± 0.28 | 10, 15 | 4777.6 | 1.8 | 0.8 to 4.0 |
+| with \(\theta\) and Gaussian process | -0.34 ± 0.24 | -0.37 ± 0.29 | 10, 15 | 4897.6 | 1.9 | 0.9 to 4.1 |
 
 - Without the fit of \(c\), measured times are 0.83 of the calculated ones in the mean, rms 0.37 in \(\ln\tau\) over all rows. The devices lie between 0.3 (TFTR, 2 rows) and 1.4 (PBX-M, indented plasma).
   ITER gets 3.0 s, the power law with its data 4.1 s.
-- The marginal likelihood prefers the Gaussian process to the power law by 648. It rates rows of known devices, of which it describes the trends, and says nothing about a new device.
-  Its best amplitude and length, 0.3 and 1, lie at the edge of the grid that was fixed before. With amplitude 1 it is lower by at least 239. With length 0.5 the 500 features leave 56 % of the variance of the process, and the value
-  for amplitude 0.1 equals that of 0.3 and 1. So short a process returns to the calculation half a standard deviation from the rows and does not change the prediction of a new device.
+- The marginal likelihood prefers the Gaussian process to the power law by 768. It rates rows of known devices, of which it describes the trends, and says nothing about a new device.
+  Its best amplitude and length, 0.3 and 1, lie at the edge of the grid that was fixed before. With amplitude 1 it is lower by at least 239. Amplitude 0.2 and length 0.5 raise it by another 285, and no shortest length was found.
+  So short a process describes neighbouring rows, returns to the calculation half a standard deviation from them, and predicts a device left out no better: score -0.33 ± 0.24.
+- The process is a sum of 58 to 712 features that leave 1 % of its variance at the rows. With 5 % the marginal likelihood is lower by up to 120, the score by 0.015, and the medians of the devices move by up to 0.05.
 - Numerical error: 60 cells change \(\ln\tau\) against 240 by 2.0e-5 in the rms of the 6228 rows and by 2.9e-4 at most. 30 and 120 cells show second order. Differences between laws are 1000 times larger.
 - Most of the loss of score comes from TFTR and PBX-M (without them it is 0.17 instead of 0.54), with the linear \(\delta\) from DIII-D instead. The power law fails for TCV, the calculation does not.
 - The rows push some of the eleven inputs far out of their assumed errors: the density peaking by 3.7 ± 0.7 errors and the width of the heating by 3.0 ± 0.9 without \(\delta\). There \(\theta\) stands in for physics that
   the calculation lacks. It is not a measurement of these inputs.
 - The linear \(\delta\) finds \(\beta^{-0.58\pm0.16}\) and \(q^{-1.00\pm0.13}\). The closed turbulent laws contain neither electromagnetic effects nor the strong dependence of measured confinement on the current.
 - On synthetic devices with a known bias of the calculation the process recovers it inside the data, with a stated error of at most 0.042 of \(\ln\tau\) and true deviations of half the stated error, and returns to the calculation outside (`test/test_smooth_discrepancy.f90`).
-- Cost: the calculation of all rows with derivatives takes 6 s on 16 threads, the Gaussian process with all left-out devices 2.3 h on 48, the other laws minutes.
+- Cost: the calculation of all rows with derivatives takes 6 s on 16 threads, the Gaussian process with all left-out devices 5 min on 14. Its coefficients are common to all groups, so that their block of the normal
+  equations needs the sums over all rows and not one matrix for each configuration. Designs whose marginal likelihood at the maximum is smaller by \(e^{-30}\) get no draws.
 - EP5 had a Gaussian process about the power law and found no gain either.
 
 ### Other transport for the same plasmas

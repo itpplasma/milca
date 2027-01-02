@@ -338,11 +338,19 @@ sum_s Z n (Z/T phi - int J0 H F_M d^3v) = 0,
 (2/beta) k_perp^2 A - sum_s Z n int v_par J0 H F_M d^3v = 0,   beta = 2 mu_0 n_e T_ref/B_ref^2.   (I4)
 ```
 
+With `compression` the fluctuation of the field strength `S = dB_par/B` takes part as a third field. It adds
+`(T/Z) E (1 - xi^2) L S` to `J0 (phi - v_par A)` in (I1), with `L = 2 J1(x)/x` for `J0 = J0(x)`, and obeys the balance of the perpendicular pressure,
+
+```
+-(2/beta) B^2 S - sum_s n T int E (1 - xi^2) L H F_M d^3v = 0.                          (I4b)
+```
+
 `c` and `g` are the curvature and grad-B drifts per `k_y`, `C` scatters averages `<H>` in pitch. The line is cut into parts of about one turn. An average
 covers one pitch cell on one part, for trapped particles in both directions, for passing ones in one. `Omega` is the angular velocity of a toroidal rotation, and
-`v_par` and `g_p` are in units of the reference speed. `A = e v_ref A_par/T_ref` is the fluctuation of the field direction, without `beta` it is zero. Dropped: the
-fluctuation of `|B|`, energy scattering, momentum conservation of collisions, Coriolis and centrifugal force of the rotation. Without the fluctuation of `|B|` the
-grad-B drift is replaced by the curvature drift, which contains the pressure gradient that the fluctuation would cancel.
+`v_par` and `g_p` are in units of the reference speed. `A = e v_ref A_par/T_ref` is the fluctuation of the field direction, without `beta` it is zero. Dropped:
+energy scattering, momentum conservation of collisions, Coriolis and centrifugal force of the rotation. Without `compression`, the default, the
+grad-B drift is replaced by the curvature drift, which contains the pressure gradient that the fluctuation of the field strength would cancel.
+Test `gk_line` compares the matrix of the three fields with the direct integral over both velocities for a wave along which nothing varies, `gk_line_gradient` its derivatives with differences.
 
 - `E` and `lambda` are constant along an orbit, so (I1) has no mirror force and is solved by an integrating factor. With `u = |v_par|` and
   `a = i (omega_d - omega) dl/u` over a step, `J0 phi` linear in time,
@@ -359,10 +367,17 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
   of the electrons left a remainder and modes grew at up to 60 times the sound rate.
 - A cell of `lambda` holds the exact share of the Maxwellian, the difference of `xi` between its edges, also at the turning points.
 - (I4) becomes `M(omega) phi = 0`, a matrix of the size of the line. Two-sided inverse iteration with the exact `M'` finds a root in 4 to 7 steps.
-  A contour integral gives start values for all roots in a region.
+  A contour integral gives start values for all roots in a region. They need no accuracy and come from fewer pitch cells and energies. The search refines them by
+  falling growth rate and ends when the modes asked for grow 1.3 times faster than every start value left.
 - An electron that leaves the trapped region keeps its `H` over several turns, since a transit is short against `1/omega`, and returns to a well.
   With `H = 0` for passing particles in `C` the growth rate at `nu = 0.1` was 12 % too low.
 - The flux of each species splits into the parts of `omega Z/T`, `f` and `t`: convection, diffusion and thermodiffusion.
+
+- The response of a point to sources behind it is a product of a factor of the point and one of the source, summed over the orbits. Blocks of 16 points take all
+  sources outside the block by one matrix product over pitch cells and energies, and follow (I5) step by step inside it.
+- Collisions couple the averages of a well to those of the next deeper and the next shallower cell alone. The wells form a tree, which the elimination of
+  `1 - <unit> nu C` climbs from the deepest cells to the passing ones at a cost linear in the number of averages. The matrix for two species, collisions and electrostatic
+  modes takes 0.03 s with 188 points (W7-X, two turns) and 0.3 s with 834 (LHD at 3.60 m) on one core, 3 and 8 times less than orbit by orbit with a dense closure.
 
 | Test `gk_line` | Reference | Deviation |
 |---|---|---|
@@ -374,9 +389,16 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | `M'` with sheared flow `g_p` | differences | as without |
 | straight field line, `g_p` alone | integral over the Maxwellian | 1.9e-3 |
 | `g_p` with `beta` = 0.002, `k_y rho` = 0.1 | 14 against 28 trapped pitch cells | 0.6 % |
+| W7-X at `r/a` = 0.7, `a/L_T` = 4, `a/L_n` = 1, Boltzmann electrons, `k_y rho` = 0.65 to 1.05 | GX on the same 192 points | 0.07 to 0.18 % (complex `omega`) |
 | particle flux of ions and electrons | equal by (I4) | 3e-16, with `A` 3e-15 |
 | kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 1.1, 0.8, 0.9 % (complex `omega`) |
 | maxima of `B` apart by rounding | equal maxima | 2e-8 |
+| collisions with 9 wells and `A`: moments of a given field | matrix times this field | 1e-15 |
+
+- W7-X with kinetic electrons, 384 points, `k_y rho` = 0.4, 0.8, 1.2: 1.3, 1.1 and 1.3 % from GX at `beta` = 1e-4, with 42 trapped and 18 passing cells and 24 energies. The grid of the flux rule (14, 6, 10)
+  adds up to 2 %. GX moves by 1 to 2 % from 32 to 64 Hermite moments, and MILCA by up to 1.7 % on a line twice as long.
+- Modes as long as the line depend on its ends, where (I5) lets no `H` enter and GX damps an eighth of a periodic line on each side. Without this damping the growth rate of GX at `k_y rho` = 0.35 in
+  W7-X rises from 0.080 to 0.101 on one turn, with twice its width it is 0.085. MILCA has 0.082. From `k_y rho` = 0.65 the ends do not matter with Boltzmann electrons.
 
 <a id="derivatives-on-the-line"></a>**Derivatives on the line.** [gk_line_gradient.f90](../src/continuum/gk_line_gradient.f90) gives the derivatives of a root `omega` and of any sum
 `W = sum_s (a_s Gamma_s + b_s Q_s)` of the quasilinear fluxes in all inputs `p`: `B`, `|grad y|^2/B^2`, curvature and grad-B drift at every point, step of the
@@ -533,7 +555,14 @@ here, because curvature and grad-B drift are then equal and both codes solve the
 - The deviations of 2.0 and 2.5 % at 11.5 and 19 `T_e` stand out. There the values of CGYRO scatter about a smooth curve in `T_f`, those of MILCA do not, and GS2 gives 0.1652 at 11.5 `T_e` on 5 turns. This points to
   the 16 energies of CGYRO, too few for the narrow resonance as 24 Gauss points are in MILCA, but no run has shown it.
 - With magnetic fluctuations and no fast ions (`beta = 0.33 %`, `k_y rho_s` 0.2 to 0.6) the growth rate of MILCA on 5 turns is 2.2 to 3.6 % higher, the frequency agrees within 0.7 %. CGYRO contains the fluctuation of
-  `|B|` here, MILCA the curvature drift in its place, so that this also measures that approximation.
+  `|B|` here, MILCA the curvature drift in its place.
+- The curvature drift is a good replacement at this `beta` (set `strength`, 9 turns). Equation (I4b) raises the growth rate by 0.6 to 0.9 % without fast ions at `k_y rho_s` 0.2 to 0.6 and by 2 to 2.5 % with fast
+  helium 3 at 0.2 to 0.5, and lowers the frequency by 1 %.
+- Points along the line limit the comparison of frequencies. From 32 to 64 points per turn CGYRO changes at `k_y rho_s = 0.5` without fast ions by 0.2 %. At 64 points its electrostatic frequency is 0.540 and its growth rate 0.292,
+  MILCA has 0.539 and 0.295 at 96. With magnetic fluctuations CGYRO has 0.521 and 0.202, MILCA 0.517 and 0.209 with (I4b), 0.522 and 0.208 with the curvature drift. The growth rates of MILCA stay 1 and 3 % higher.
+- The fluctuation of `|B|` matters for the kinetic ballooning mode. At `beta = 1 %`, `k_y rho_s = 0.3` and no fast ions, CGYRO has the frequency 1.006 and the growth rate 0.205 without it, 0.934 and 0.296 with it.
+  MILCA gives 0.932 and 0.302 with (I4b), 0.939 and 0.311 with the curvature drift (13 turns, 32 points per turn). Close to the smallest growth rate, at `beta = 0.66 %`, MILCA has 0.096 with (I4b) and CGYRO 0.075
+  with 12 energies and 32 pitch angles. **Undecided**: neither number is converged there.
 - GS2 and CGYRO both give the electrostatic growth rates of MILCA for this input. Relative to no fast ions CGYRO has 0.58, 0.54 and 0.57 at 9, 11.5 and 14 `T_e`, MILCA 0.59, 0.56 and 0.58 on 5 turns, GENE
   0.68, 0.64 and 0.64. The electrostatic difference to GENE therefore comes from the input that the paper does not state, or from GENE, and not from the equations or the numerics of MILCA.
 
@@ -563,7 +592,7 @@ effect on the line is small and of opposite sign.
 - With magnetic fluctuations the rule fails. GENE falls to about 0.73 from 6.9 to 12 `T_e`, as without them, and to about 0.52 with `q` = 1 and `R/L_Tf` = 33
   (read from figure 5 by eye). The rule rises by a factor of 12 on the circle, falls to 0.43 with elongation 1.3 and to 0.23 in the case of `q` = 1.
   Over `n_e T_e c_s (rho_s/a)^2` the flux of the rule on the circle is 27.9 without fast ions, 3.3 at 6.9 `T_e` and 143 at 24 `T_e`, where the fast ions drive a mode of their own.
-  With elongation the minimum lies at 9 `T_e`. Nonlinear runs of JET discharges find that magnetic fluctuations reduce the flux by significantly more than the growth rate, and
+  With elongation the minimum lies at 9 `T_e`. The fluctuation of `|B|` is not the cause: with (I4b) the rule gives 28.5 and 3.3 (set `transport-strength`). Nonlinear runs of JET discharges find that magnetic fluctuations reduce the flux by significantly more than the growth rate, and
   that fast ions add to it ([Citrin et al.](https://arxiv.org/abs/1303.2217), section 3.6.1). The rule has no mechanism for this part. Fluxes at finite `beta` with fast ions need nonlinear runs.
 
 **Nonlinear runs of GX** for the same circle ([nonlinear.py](../benchmarks/fast-ions/nonlinear.py), `results/gx_nonlinear.csv`), all species kinetic, no collisions,
@@ -594,7 +623,7 @@ effect on the line is small and of opposite sign.
 - GX gives 0.81 ± 0.05, 0.70 ± 0.06 and 0.77 ± 0.05 for the table against GENE above, GENE 0.73, 0.67 and 0.61 ± 0.04. At 24 `T_e` the two codes differ by more than their errors. The shape of the surface in GENE is unknown.
 - Limits: the finer grid, 160 x 96 in the same box, gives an ion flux 7 % lower at 12 `T_e`, within the statistical error. Points along the line, moments and the size of the box were not varied.
 
-**Not contained**: anisotropic distributions of beams and of ion cyclotron heating, collisions of fast ions in energy, and the fluctuation of `|B|`.
+**Not contained**: anisotropic distributions of beams and of ion cyclotron heating, and collisions of fast ions in energy.
 
 Cost: 6 minutes on 24 cores for the 88 growth rates of set `helium`, 12 minutes for the 36 flux spectra of set `transport`.
 
@@ -616,9 +645,13 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
 - `x = a sqrt(s)` with the toroidal flux `pi x^2 B_ref` in every device. With the half width as radius the flux of elongated plasmas is low by the elongation.
 - 11 values of `k_y rho_i` from 0.05 to 1.4 and 5 of `k_x/k_y` from 0 to 2, with a sheared flow also from 0 to -2. Zonal flows are left out.
 - A contour integral misses modes that grow slowly. A search therefore takes a second region of height `k_y`, starts at gradients 1.5 times as large and
-  follows the modes down in three steps, also between neighbouring wave numbers. Without the second region a weakly driven tokamak case (`a/L_T = 1.66`)
+  follows the modes down in three steps, also between neighbouring wave numbers. The contour integral at the full gradients counts the modes
+  found so as known and refines only start values that could outgrow them. Without the second region a weakly driven tokamak case (`a/L_T = 1.66`)
   gave 0.6 of the heat flux, with jumps of 30 % for 1 % of the gradient. With it searched and followed modes agree within 5 %.
-- With two kinetic species and magnetic fluctuations a search takes about 700 processor seconds and following the modes of a near state 20.
+- Against a search with twice the nodes and the full velocity grid, the fastest, second and third mode of a wave number grow more than 1 % too slowly in 2, 8 and 17 %
+  of the cases on 27 lines of W7-X. This scatters the fluxes of ions and electrons by 2 %. The 43 tokamak cases change by 0.1 %.
+- All wave numbers of a line take 250 processor seconds in W7-X and 700 in LHD with two kinetic species and collisions.
+  Following the modes of a near state costs a small part of it.
 
 | Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
 |---|---|---|---|---|
@@ -1041,8 +1074,11 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
 | `k_y rho = 0.3` | 0.134, 0.136, 0.131, 0.124, 0.126 | 0.125, 0.134, 0.128, 0.126, 0.126 |
 | `k_y rho = 0.5` | 0.161, 0.161, 0.146, 0.133, 0.138 | 0.147, 0.158, 0.139, 0.141, 0.137 |
 
-- On a Tesla T4 the 8 x 4 case takes 15.5 min, with GX 52.0 min. A node of sCluster takes 0.087 s per step at its best thread count, 48, measured over 520 steps, which makes
-  57 min for the run. MILCA uses 249 MB of the card.
+- On a Tesla T4 the 8 x 4 case takes 15.5 min, with GX 52.0 min. MILCA uses 249 MB of the card.
+- On the processor a step of the 8 x 4 case takes 0.033 s with 32 threads of an EPYC 9455 (sCluster) and one of the 16 x 8 case 0.11 s, which makes 22 min and 2.0 h for the runs.
+  The transforms take 16 velocities or 16 points at a time with split real and imaginary parts
+  ([fourier_batch.f90](../src/core/fourier_batch.f90)), the terms at a point are generated loops over `v_par`, and every linked chain and every pair of `mu` and `z` is the work
+  of one thread in arrays that stay in its cache. 80 steps of 64 x 32 x 24 points and 16 x 8 velocities with collisions take 23 s on one thread and 2.3 s on 16 threads.
 
 - The rate `damp_ends/dt` of the damping at the ends uses the step that the stability limit allows, also where the step is cut to end at an output.
 - The adjoint over a long run grows exponentially. Derivatives of time averages come from [independent runs](#derivatives-of-time-averages).
@@ -1071,7 +1107,8 @@ The change of the slope against the quadratic fit is reported as truncation. It 
 tube and `k_x = i/x0`, as in the runs of GX for [random and optimised stellarators](https://arxiv.org/abs/2502.11657). The card takes the
 Dougherty operator of GK1. It acts on `h` and is symmetric in (T1), so that (T2) gains the term `(h, C h) <= 0` and the adjoint uses the same operator.
 Card and CPU agree with collisions and periodic modes to 6e-15 in double and 5e-7 in single precision (CTest `gk_tube_gpu`).
-The comparison with the published heat fluxes is open. Input and scripts: [benchmarks/gk3-stellarator-gx](../benchmarks/gk3-stellarator-gx/README.md).
+The comparison with the published heat fluxes is open. Erratum of the published data set: its standard deviations `Q_stds`
+are a copy of the means `Q_avgs`, so that the statistical error of a published value does not follow from it. The [true values](../benchmarks/gk3-stellarator-gx/README.md) are in the archive of the same record. Input and scripts: [benchmarks/gk3-stellarator-gx](../benchmarks/gk3-stellarator-gx/README.md).
 
 <a id="flux-tube-electrons"></a>**Kinetic electrons and magnetic fluctuations.** [gk_tube_species.f90](../src/continuum/gk_tube_species.f90) couples any number of
 flux tubes of one species by common fields. With `n`, `T`, `m`, `Z` over the reference, `v_par` over `(T_ref/m_ref)^(1/2)` and `beta = 2 mu_0 n_ref T_ref/B_ref^2`
@@ -1094,6 +1131,7 @@ form, and the gradients of every species enter the derivatives. The change of `|
 | complex frequency against the line, `k_y rho = 0.3`, `m_e/m_i = 0.04`, `beta` = 0, 0.002, 0.015, 16 x 8 velocities, 7 turns | 0.56, 0.70, 0.35 % |
 | the same with 24 x 8 and 16 x 12 velocities | 0.98, 0.97, 0.41 % and 0.51, 0.66, 0.36 % |
 | with fast helium 3 as third species, 3 % of the density, `T_f = 9 T_e`, `beta = 0.002`, 9 turns and 7 turns | 0.32 and 1.20 % |
+| zonal potential of an ion density `cos(8 theta)` after the electron transit, over its start, where 16 points make it alternate and where 32 resolve it | 0.0003, 0.004 |
 | card against CPU, right-hand side, tangent, adjoint and ten steps, double and single precision | 5e-15, 6e-7 |
 | particle fluxes of ions and electrons on the card in single precision, full Cyclone box | equal to 1.1e-7 of the largest flux, the rounding of single precision |
 
@@ -1103,7 +1141,12 @@ form, and the gradients of every species enter the derivatives. The change of `|
 - The damping at the ends acts on `h`, which amplifies it in `phi` by `sum_s n Z^2/T` over the left side of (T4). In boxes whose chains end at small `k_perp` this exceeds
   the limit of RK4, and `gk_plasma_init` returns status 2. The Cyclone box with 192 x 64 points stays a factor of 7 below it.
 
-The nonlinear Cyclone case against the published runs of GX is open. Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
+- On `k_y = 0` the mode that alternates from point to point takes the derivative `i k` for `k_x > 0` and `-i k` for `k_x < 0`. Without a derivative electrons cannot stream along
+  it, and 0.44 of the potential above stays.
+
+The nonlinear Cyclone case against the published runs of GX is open. A run to `t = 520` without that derivative gave `Q_i = 6.5` and `Q_e = 1.6` as means after `t = 200`, GX gives 23.6 +- 3.2 and
+7.3 +- 0.9. With it, from the same input and initial state, the means over `t` from 50 to 100 are 23.4 and 7.5, without it 15.8 and 4.5 there. This window is too short for a statistical error,
+so agreement is not yet shown. Input: [benchmarks/gk4-electrons-gx](../benchmarks/gk4-electrons-gx/README.md).
 
 <a id="nonlinear-flux-tube-gpu"></a>**Flux tube with kinetic electrons and magnetic fluctuations on one GPU, implicit design.** Two kernels are
 [timed](../benchmarks/gk-gpu/README.md), the explicit code of the [section above](#flux-tube-electrons) exists, the implicit one does not. Explicit codes resolve the electron transit: GX takes steps of 0.0012 `a/v_i` with kinetic and 0.041 with

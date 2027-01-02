@@ -1,6 +1,7 @@
 !> Flux tube with kinetic ions and electrons and with fluctuations of phi and A (milca_gk_tube_species):
 !! the derivatives of the nonlinear right-hand side, tangent against central differences and adjoint
-!! against the pairing, the free energy that the bracket, streaming and drifts may not change, and the
+!! against the pairing, the free energy that the bracket, streaming and drifts may not change, the screening of a
+!! potential that alternates from point to point against a finer line, and the
 !! complex frequency of the Cyclone case against the roots of the integral equation on the line
 !! (milca_gk_line), without magnetic fluctuations, with them, and as a kinetic ballooning mode. Electrons
 !! have 1/25 of the ion mass in both, which an explicit step can follow. The same with fast helium 3, 3 % of
@@ -38,6 +39,8 @@ program test_gk_tube_species
     end if
     call derivatives()
     if (bad) error stop 'FAIL: derivatives or free energy'
+    call alternating()
+    if (bad) error stop 'FAIL: density that alternates from point to point'
     x = gk_eik_extend(e, links/2, 1)
     w = (0.2_dp, 0.2_dp)
     call frequency(0.3_dp, 0.0_dp, 2, w)
@@ -112,6 +115,66 @@ contains
         print '(a, es9.2)', 'free energy made by streaming, drifts and bracket', abs(drift)/size_r
         if (abs(drift) > 1e-12_dp*size_r) bad = .true.
     end subroutine derivatives
+
+    !> Ion density cos(8 theta) on k_y = 0, which electrons screen along the line. On 16 points it is the mode that
+    !> alternates from point to point, on 32 points it is resolved. The time average leaves the electrostatic limit of
+    !> the Alfven wave out, which the start excites.
+    subroutine alternating()
+        real(dp) :: size_phi(2, 2)
+        size_phi(:, 1) = screened(1); size_phi(:, 2) = screened(2)
+        print '(2(a, 2es10.2))', 'phi of cos(8 theta) at the start and its time average after the electron transit, 32 points', size_phi(:, 1), &
+            '   16 points', size_phi(:, 2)
+        if (any(size_phi(2, :) > 0.05_dp*size_phi(1, :))) bad = .true.
+    end subroutine alternating
+
+    function screened(every) result(r)
+        integer, intent(in) :: every
+        real(dp) :: r(2), dt, t
+        type(gk_nl_geometry_t) :: full
+        type(gk_plasma_t) :: p
+        type(gk_state_t) :: a(2)
+        complex(dp), allocatable :: mean(:)
+        integer :: n, i, k, samples
+        full = g
+        g%z = full%z(::every); g%bmag = full%bmag(::every); g%dbdz = full%dbdz(::every); g%grho = full%grho(::every)
+        g%gds2 = full%gds2(::every); g%gds21 = full%gds21(::every); g%gds22 = full%gds22(::every)
+        g%cvdrift = full%cvdrift(::every); g%gbdrift = full%gbdrift(::every)
+        g%cvdrift0 = full%cvdrift0(::every); g%gbdrift0 = full%gbdrift0(::every)
+        call plasma(p, 0.0_dp, 16, 4, 4, 4, 10.0_dp, 0.0_dp, .false.)
+        g = full
+        do n = 1, 2
+            allocate (a(n)%q(p%s(n)%nv, p%s(n)%nmu, p%s(n)%nz, p%s(n)%nkx, p%s(n)%nky))
+            a(n)%q = 0
+        end do
+        do i = 2, p%s(1)%nkx
+            do k = 1, p%s(1)%nz
+                a(1)%q(:, :, k, i, 1) = p%s(1)%sf(:, :, k)*cos(8*full%z(1 + (k - 1)*every))
+            end do
+        end do
+        call gk_plasma_fields(p, a)
+        r(1) = norm2(abs(component(p)))
+        dt = 1.0_dp/maxval(p%s%rate_lin); t = 0; samples = 0
+        allocate (mean(p%s(1)%nkx)); mean = 0
+        do while (t < 3.0_dp)
+            call gk_plasma_step(p, a, dt)
+            t = t + dt
+            if (t < 0.5_dp) cycle
+            call gk_plasma_fields(p, a)
+            samples = samples + 1
+            mean = mean + component(p)
+        end do
+        r(2) = norm2(abs(mean))/samples
+    end function screened
+
+    !> Part cos(8 theta) of phi per k_x. Its mean along the line is not screened
+    function component(p) result(c)
+        type(gk_plasma_t), intent(in) :: p
+        complex(dp) :: c(p%s(1)%nkx)
+        real(dp) :: wave(p%s(1)%nz)
+        integer :: k
+        wave = [(cos(8*(-1 + 2.0_dp*(k - 1)/p%s(1)%nz)*acos(-1.0_dp)), k=1, p%s(1)%nz)]
+        c = matmul(wave, p%s(1)%phi(:, :, 1))/sum(wave**2)
+    end function component
 
     !> Smooth state of every mode that belongs to real fields
     subroutine noise(p, a, seed)

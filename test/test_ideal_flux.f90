@@ -57,7 +57,7 @@ program test_ideal_flux
     use fortnum_special_bessel, only: bessel_in, bessel_kn
     use round_torus, only: round_t
     use ideal_flux_charts, only: cylinder_t, relabeled_t, rippled_t, twisted_t, torus_t
-    use milca_ideal_flux_leaves, only: flux_jets_array, flux_form_matrix_array, &
+    use milca_ideal_flux_leaves, only: flux_jets_array, flux_aligned_array, flux_form_matrix_array, &
         flux_coupling_array
     implicit none
     interface
@@ -214,6 +214,7 @@ contains
             q(3), t(12, 12), bref(3), dual(3, 3), bp(3), bm(3), du(3, 3), gfd(3, 3), &
             h, psi1, psi2, iota, iota1, xp(3), xm(3), afd(3, 3), jets(12), d(3), &
             c(12, 12), hb(12, 3), vb(12, 3), along(12), slope(3)
+        real(dp) :: map(5, 4)
         integer :: k, s
         h = 1e-5_dp
         do s = 1, 4
@@ -234,6 +235,14 @@ contains
             do k = 1, 3
                 bp = field(u + h*unit(k)); bm = field(u - h*unit(k))
                 du(:, k) = (bp - bm)/(2*h)
+            end do
+            ! Map from the aligned unknowns to the densities and its derivatives.
+            call flux_aligned_array(xu, xuu, psi1, psi2, iota, iota1, lam, map)
+            if (maxval(abs(map(:, 1)/aligned_entries(u) - 1)) > 1e-12_dp) error stop 'aligned map'
+            do k = 1, 3
+                if (maxval(abs(map(:, 1 + k) - (aligned_entries(u + h*unit(k)) &
+                    - aligned_entries(u - h*unit(k)))/(2*h))) > 1e-8_dp*maxval(abs(map))) &
+                    error stop 'derivatives of the aligned map differ from central differences'
             end do
             gfd = matmul(du, transpose(dual))
             if (maxval(abs(g - gfd)) > 1e-7_dp*maxval(abs(g))) &
@@ -275,6 +284,18 @@ contains
         end do
         print '(a)', 'leaves: B, grad B, xi and grad xi agree; div B = 0'
     end subroutine leaves
+
+    function aligned_entries(u) result(m)
+        ! 1/B^2, sqrt(g) B . grad theta, sqrt(g) B . grad zeta, B . x_zeta/B^2, -B . x_theta/B^2
+        real(dp), intent(in) :: u(3)
+        real(dp) :: m(5), xu(3, 3), xuu(3, 3, 3), psi1, psi2, iota, iota1, lam(7), b(3), dual(3, 3), volume
+        call chart(u, xu, xuu, psi1, psi2, iota, iota1, lam)
+        b = field(u); dual = transpose(inverse(xu))
+        volume = dot_product(xu(:, 1), cross(xu(:, 2), xu(:, 3)))
+        m = [1.0_dp, volume*dot_product(b, dual(:, 2))*dot_product(b, b), &
+            volume*dot_product(b, dual(:, 3))*dot_product(b, b), dot_product(b, xu(:, 3)), &
+            -dot_product(b, xu(:, 2))]/dot_product(b, b)
+    end function aligned_entries
 
     function field(u) result(bv)
         real(dp), intent(in) :: u(3)

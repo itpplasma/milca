@@ -11,6 +11,8 @@ Rule and results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#turbulent-fl
 | `line_cases.py` | field lines and heat fluxes of nonlinear GX runs with Boltzmann electrons, 800 in each of five classes of stellarators | Landreman et al. 2025, [Zenodo 14867777](https://zenodo.org/records/14867777), CC BY 4.0 |
 | `line_modes.f90` | all linear modes of such lines: growth rate, frequency, fluxes and averages over the mode | |
 | `saturation.py` | rules for stellarators against the GX and stella runs, each set with the constant of the others | |
+| `channel_fluxes.py` | fluxes at the measured gradients of nine discharges against the power balance | two DIII-D discharges of [GACODE](https://github.com/gafusion/gacode), ITPA profile database as in [profile-transport](../profile-transport/README.md) |
+| `tglf.py` | the same plasmas and the CGYRO runs with TGLF | GACODE, commit 3d6931b0c2c7e6e92f848e31f482fdbc6fa4925e, GPL-3.0, run only |
 
 Reading error of `stella.csv`: 0.01 in the gradients and 0.5 % of the axis in the fluxes.
 
@@ -35,9 +37,20 @@ build/benchmark_turbulent_flux electron benchmarks/turbulent-flux/electron_scale
 python benchmarks/turbulent-flux/compare.py cgyro.out cbc.out w7x.out etg.out
 ```
 
-About 3 processor minutes per case. `compare.py` prints the table of the documentation, without values below 0.3.
+About 4 processor minutes per case. `compare.py` prints the table of the documentation, without values below 0.3.
 
-Modes of many lines and comparison of rules, about 6 processor minutes per line with Boltzmann electrons:
+Discharges against the power balance, 1.5 processor hours per surface for MILCA and seconds for TGLF:
+
+```sh
+python benchmarks/turbulent-flux/channel_fluxes.py decks GACODE DATABASE > all.nml
+build/benchmark_fast_ions all.nml > milca.csv
+python benchmarks/turbulent-flux/tglf.py decks all.nml sat2 2
+for c in $(ls sat2); do tglf -e $c -p sat2; done
+python benchmarks/turbulent-flux/tglf.py collect sat2 > tglf-sat2.csv
+python benchmarks/turbulent-flux/channel_fluxes.py compare GACODE DATABASE milca.csv tglf-sat2.csv
+```
+
+Modes of many lines and comparison of rules, about 2 processor minutes per line with Boltzmann electrons:
 
 ```sh
 ninja -C build benchmark_line_modes

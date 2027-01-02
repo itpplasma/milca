@@ -37,6 +37,8 @@ module milca_bootstrap_current
         integer :: helicity = 0
         real(dp) :: ions = 0 !! 1/z unless positive
         real(dp) :: ions_slope = 0 !! of ions in s, where the mixture changes with the radius
+        !> Instead of ions: the density of all thermal ions over n_e and its slope in s on knots
+        real(dp), allocatable :: ion_share(:), ion_slopes(:)
         !> Instead of the coefficients: (n_e, T_e, T_i) and their slopes in s on knots
         real(dp), allocatable :: knots(:), values(:, :), slopes(:, :)
     contains
@@ -261,7 +263,7 @@ contains
         type(bootstrap_surface_t), intent(in) :: surface
         type(bootstrap_plasma_t), intent(in) :: plasma
         integer, intent(in) :: nfp
-        real(dp) :: n, te, ti, dn, dte, dti, ni, qr, nue, nui, l31, l32, alpha, m, lni
+        real(dp) :: n, te, ti, dn, dte, dti, ni, qr, nue, nui, l31, l32, alpha, m, lni, share, steeper
         jb = 0
         call plasma%at(surface%s, n, te, ti, dn, dte, dti)
         if (.not. (n > 0 .and. te > 0 .and. ti > 0)) return
@@ -279,9 +281,11 @@ contains
             nui = 4.90e-18_dp*qr*ni*plasma%z**4*lni/ti**2
         end if
         call bootstrap_coefficients(surface%trapped, nue, nui, plasma%z, l31, l32, alpha)
-        ni = n*plasma%share()
+        call plasma%share(surface%s, share, steeper)
+        ni = n*share
+        ! l31 multiplies the slope of the whole pressure, so a change of n_i/n_e counts with it
         jb = -(surface%g + m*surface%i)/(surface%iota - m)/surface%psi_s*elementary &
-            *(l31*((n*te + ni*ti)*dn/n + n*ti*plasma%ions_slope) + n*(l31 + l32)*dte + ni*l31*(1 + alpha)*dti)
+            *(l31*((n*te + ni*ti)*dn/n + n*ti*steeper) + n*(l31 + l32)*dte + ni*l31*(1 + alpha)*dti)
     end function bootstrap_parallel
 
     elemental real(dp) function banana_width(surface, plasma, nfp, mass) result(width)
@@ -332,11 +336,16 @@ contains
         end associate
     end subroutine bootstrap_plasma_at
 
-    pure real(dp) function bootstrap_plasma_share(self) result(share)
+    pure subroutine bootstrap_plasma_share(self, s, share, slope)
+        !! Density of the thermal ions over n_e and its slope in s
         class(bootstrap_plasma_t), intent(in) :: self
-        share = 1/self%z
+        real(dp), intent(in) :: s
+        real(dp), intent(out) :: share, slope
+        share = 1/self%z; slope = self%ions_slope
         if (self%ions > 0) share = self%ions
-    end function bootstrap_plasma_share
+        if (allocated(self%ion_share)) call hermite_profile_evaluate(self%knots, self%ion_share, &
+            self%ion_slopes, s, share, slope=slope)
+    end subroutine bootstrap_plasma_share
 
     elemental real(dp) function bootstrap_ratio(surface, plasma, nfp) result(c)
         !! c = <j . B>/(<B^2> dp/ds) [1/T], zero where the pressure is flat. The current
@@ -344,10 +353,10 @@ contains
         type(bootstrap_surface_t), intent(in) :: surface
         type(bootstrap_plasma_t), intent(in) :: plasma
         integer, intent(in) :: nfp
-        real(dp) :: n, te, ti, dn, dte, dti, slope
+        real(dp) :: n, te, ti, dn, dte, dti, slope, share, steeper
         call plasma%at(surface%s, n, te, ti, dn, dte, dti)
-        slope = elementary*(dn*(te + ti*plasma%share()) + n*(dte + dti*plasma%share() &
-            + ti*plasma%ions_slope))
+        call plasma%share(surface%s, share, steeper)
+        slope = elementary*(dn*(te + ti*share) + n*(dte + dti*share + ti*steeper))
         c = 0
         if (slope /= 0) c = bootstrap_parallel(surface, plasma, nfp)/(surface%b2*slope)
     end function bootstrap_ratio

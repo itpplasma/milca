@@ -430,4 +430,36 @@ pure elemental subroutine boozer_rates_adjoint(co, si, r, u, w, km, b, b_r, b_t,
 
 end subroutine boozer_rates_adjoint
 
+
+pure elemental subroutine orbit_turn(v, along, across, drag, par, perp, h, n1, n2, n3, v_new, &
+        along_new)
+    real(dp), intent(in) :: v, along, across, drag, par, perp, h, n1, n2, n3
+    real(dp), intent(out) :: v_new, along_new
+    real(dp) :: inv_v, total, h_perp, along_new_sqrt_val, along_new_inv_v_along_new_sqrt_val
+
+    inv_v = 1.0_dp/v
+    total = v + h*(drag + inv_v*perp) + n1*sqrt(h*par)
+    h_perp = h*perp
+    along_new_sqrt_val = sqrt(h_perp*(n2**2 + n3**2))
+    along_new_inv_v_along_new_sqrt_val = inv_v*along_new_sqrt_val
+    v_new = total
+    along_new = -inv_v*total*(across*n2*sin(along_new_inv_v_along_new_sqrt_val)*sqrt(h_perp)/ &
+        along_new_sqrt_val - along*cos(along_new_inv_v_along_new_sqrt_val))
+
+end subroutine orbit_turn
+
+
+pure elemental subroutine orbit_kick(v, along, across, drag, par, perp, h, n1, n2, n3, v_new, &
+        along_new)
+    real(dp), intent(in) :: v, along, across, drag, par, perp, h, n1, n2, n3
+    real(dp), intent(out) :: v_new, along_new
+    real(dp) :: total, h_perp
+
+    total = v + drag*h + n1*sqrt(h*par)
+    h_perp = h*perp
+    v_new = sqrt(total**2 + h_perp*(n2**2 + n3**2))
+    along_new = -(across*n2*sqrt(h_perp) - total*along)/v
+
+end subroutine orbit_kick
+
 end module milca_boozer_orbit_leaves
