@@ -77,7 +77,7 @@ contains
         call prove(par*diff(exp(0 - r*v**2/vb**2), v) + fr*exp(0 - r*v**2/vb**2), &
             'no flux of a Maxwellian at the temperature of the background')
         call w%emit('ic_collision', [character(3) :: 'gam', 'v', 'vb', 'r', 'er'], &
-            [character(8) :: 'energy', 'friction', 'scatter'], [par, fr, sc])
+            [character(8) :: 'energy', 'friction', 'scatter'], [par, fr, sc], ad=.true.)
     end subroutine emit_collisions
 
     subroutine emit_segment()
