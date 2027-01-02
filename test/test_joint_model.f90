@@ -119,7 +119,8 @@ program test_joint_model
     call world%density(x, best, good)
     ! The exact numbers replace the surfaces and their error, against the normal distribution of the first device
     call world%solve(x, solved, good)
-    call check('exact numbers', maxval(abs(solved - exact(:measured, :))), 1e-7_dp)
+    ! The correction of the feedback is of second order in the error of the surfaces
+    call check('exact numbers', maxval(abs(solved - exact(:measured, :))), maxval(model%rms(:measured, :))**2)
     call world%density(x, by, good, exact=solved)
     do i = 1, CENTRE_I
         do j = 1, CENTRE_I
@@ -127,8 +128,8 @@ program test_joint_model
         end do
         covariance(i, i) = covariance(i, i) + 0.1_dp**2*merge(1.0_dp, exp(2*x(ERROR_SCALE)), i == ENERGY)
     end do
-    call gaussian_logpdf(world%row(1)%y(:CENTRE_I), exact(:CENTRE_I, 1), covariance, worst, status)
-    call check('density with exact numbers', abs(by(1) - worst), 1e-5_dp)
+    call gaussian_logpdf(world%row(1)%y(:CENTRE_I), solved(:CENTRE_I, 1), covariance, worst, status)
+    call check('density with exact numbers', abs(by(1) - worst), 1e-9_dp)
     call check('which differs from the surfaces', 1e-3_dp/abs(best(1) - worst), 1.0_dp)
     world%row(2)%counts = .false.
     call world%density(x, by, good)

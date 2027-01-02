@@ -286,7 +286,7 @@ contains
         end do
     end subroutine joint_points
 
-    subroutine joint_rows(self, x, mean, row, row_variance, group, group_variance, variance, good, full)
+    subroutine joint_rows(self, x, mean, row, row_variance, group, group_variance, variance, good, full, factors, found)
         !! Expected logarithms (measured, row) and the loadings (measured, deviation, row) of everything that is
         !! integrated out, for the quantities with a measurement or for all with `full`
         class(joint_model_t), intent(in) :: self
@@ -294,6 +294,8 @@ contains
         real(dp), intent(out) :: mean(:, :), row(:, :, :), row_variance(:, :), group(:, :, :), group_variance(:), variance(:, :)
         logical, intent(out) :: good
         logical, intent(in), optional :: full
+        real(dp), intent(out), optional :: factors(:, :) !! ln of the factors on turbulence and barrier (2, row)
+        real(dp), intent(in), optional :: found(:, :) !! exact responses (response, row) at these factors, which then replace the surfaces
         integer, parameter :: nodes = (degree + 1)*(degree + 2)/2
         !> Nodes (i, j) with i + j <= 3 at first + space*(i, j), along the factors on the turbulence and on the pressure of the
         !! barrier. They fix a surface of degree 3 in both
@@ -374,6 +376,8 @@ contains
             end if
             mean(:, k) = matmul(weight(:, 0), line(:, :measured))
             along = matmul(weight(:, 1), line); edged = matmul(weight(:, 2), line)
+            if (present(factors)) factors(:, k) = z + [self%offset(k), self%height(k)]
+            if (present(found)) mean(:, k) = mean(:, k) + total(found(:, k) - matmul(weight(:, 0), line), 0.0_dp)
             ! A push changes the plasma, and the plasma the factors on turbulence and barrier
             row(:, 1, k) = total(along, 0.0_dp); group(:, 1, k) = row(:, 1, k)
             row(:, 2, k) = total(edged, 0.0_dp); group(:, 2, k) = row(:, 2, k)
@@ -460,26 +464,33 @@ contains
     end function moved
 
     subroutine joint_solve(self, x, y, good)
-        !! ln of the numbers of each plasma without deviations from the exact equations
+        !! ln of the numbers of each plasma without deviations from the exact equations, solved once at the factors on
+        !! turbulence and barrier that the surfaces give. Their Newton step removes the rest of the feedback to second order
         class(joint_model_t), intent(in) :: self
         real(dp), intent(in) :: x(unknowns)
         real(dp), intent(out) :: y(:, :)
         logical, intent(out) :: good
-        real(dp) :: value(responses), change(changes)
-        type(size_law_t) :: law
-        type(barrier_law_t) :: top
-        integer :: k
+        real(dp), allocatable :: row(:, :, :), row_variance(:, :), group(:, :, :), variance(:, :), factors(:, :), found(:, :)
+        real(dp) :: group_variance(per_device), value(responses), change(changes)
+        integer :: k, n
         logical :: fine, failed
-        law = self%law(x); top = self%barrier_law(x); failed = .false.
+        n = size(self%row)
+        allocate (row(measured, per_row, n), row_variance(per_row, n), group(measured, per_device, n), variance(measured, n), &
+            factors(2, n), found(kept, n))
+        call self%rows(x, y, row, row_variance, group, group_variance, variance, good, full=.true., factors=factors)
+        if (.not. good) return
+        failed = .false.
         !$omp parallel do schedule(dynamic) private(value, change, fine) shared(failed)
-        do k = 1, size(self%row)
+        do k = 1, n
             if (failed) cycle
             change = self%shift(x, self%row(k)%class, self%row(k)%border_known)
-            call plasma_response(self%row(k)%plasma, change, law, value, fine, top=top)
-            y(:, k) = value(:measured)
+            change(:inputs) = moved(change(:inputs), factors(1, k), factors(2, k))
+            call plasma_response(self%row(k)%plasma, change, size_law_t(), value, fine)
+            found(:, k) = value(:kept)
             if (.not. fine) failed = .true.
         end do
-        good = .not. failed
+        good = .not. failed; if (failed) return
+        call self%rows(x, y, row, row_variance, group, group_variance, variance, good, full=.true., found=found)
     end subroutine joint_solve
 
     subroutine joint_posterior_density(n, u, f, context, status)
