@@ -344,7 +344,7 @@ foreach(check conservation exchange_place derivative two_point line order pollut
         coupled refactor flute sonic potential sheath conductivity spreading
         diamagnetic closed_surface rotation response drift drift_wall drift_sheath
         viscosity wall_viscosity charge_states charge_drifts limits low_collisionality mixture impurity_radius closure
-        ripple atoms atom_line atoms_kinetic detachment inner_surface inner_drift)
+        ripple atoms atom_line atoms_kinetic detachment cold_node inner_surface inner_drift)
     milca_test_labels(heat_3d_${check} fast CLASSES continuum TARGETS test_heat_3d)
 endforeach()
 if(MILCA_FORTSYM_BUILD)

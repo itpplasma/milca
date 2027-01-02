@@ -154,11 +154,17 @@ A field that is symmetric in \(\varphi\) needs one plane, whose lines return to 
 
 Unknowns per node are \(\ln T_e,\ln T_i,\ln n,u\). Between the node \(a\) and the far end \(b\) of a leg with the areas \(A_a,A_b\)
 
-$$\Gamma=\tfrac12(A_an_au_a+A_bn_bu_b)+\tfrac{A_a+A_b}4\,\frac{\sqrt{c^2+u^2}}{m_ic^2}\,(p_a-p_b),\qquad c^2=\frac{T_e+T_i}{m_i}, \tag{12}$$
+$$\Gamma=\tfrac12(A_an_au_a+A_bn_bu_b)+\tfrac{A_a+A_b}4\,\frac{\lambda_a^4+\lambda_b^4}{\lambda_a^3+\lambda_b^3}\,(p_a-p_b),\qquad
+\lambda=\frac{\sqrt{c^2+\bar u^2}}{m_ic^2},\quad c^2=\frac{T_e+T_i}{m_i},\quad\bar u=\frac{u_a+u_b}2, \tag{12}$$
 
 carries \(m_iu\) and \(\frac52T\) of the upstream end. The second term couples neighbours, vanishes with the pressure gradient and is an error of
-first order in the step. The work \(u\nabla_\parallel p\) uses the force of (2). The kinetic energy that upstream values, viscosity and new ions
+first order in the step. The mean of \(\lambda\) turns to the larger one, because \(\Gamma\) from an empty end must not be positive at a flow up to \(c\) at the other one. With \(\lambda\) of a mean
+\(c\) an end that is hotter, or holds more [carbon](#carbon-of-the-wall), loses particles that it does not have. The work \(u\nabla_\parallel p\) uses the force of (2). The kinetic energy that upstream values, viscosity and new ions
 at rest take out of the flow heats the ions, so that the wall receives the power given.
+
+Diffusion \(\Gamma_{ij}\propto D(n_i-n_j)\) between neighbours in the plane carries \(\frac52\,(n_iT_i+n_jT_j)/(n_i+n_j)\). The plain mean of both temperatures, of the same
+second order, draws \(\frac54T_jD(n_i-n_j)\) from a cold node \(i\) beside a hot and thin one. Conduction returns \(\chi n_jT_j\), less once \(n_i/n_j>1+\frac45\chi/D\), and
+\(\ln T_i\) of the node then falls without end. With the weights the heat returns at every ratio of the densities if \(\chi\ge\frac52D\).
 
 Particles are deposited with the weights of the interpolation. Near open lines only the positive weights of \(2\times2\) nodes keep \(n>0\). A leg
 alone would diffuse what it carries across the field with up to
@@ -340,6 +346,8 @@ nothing changes. Released atoms per second:
 All leave with a cosine distribution and fly until they are ionised. Carbon that meets the wall stays there. (18) then has the drifts of the charges: E x B of (17) and
 \(\nabla\cdot(\mathbf b\times\nabla G_k/(keB))\) with \(G_k=n_k(T_i+m_zu^2/2)\). Exchange as for the fuel keeps \(n_k>0\), here with the weight \(\delta^2\) and iterated until \(n_k\) changes by less than \(10^{-3}\).
 
+Without a potential \(E_\parallel\) balances the pressure of all electrons, \(r_en\). With that of the fuel alone a place poor in fuel would attract the charges, whose pressure drives out the rest of it.
+
 With \(n\) the density of the fuel, \(r_e=1+\sum kn_k/n\) electrons and \(r_i=1+\sum n_k/n\) ions per ion of the fuel, held within a round:
 
 | Term | With carbon |
@@ -501,6 +509,8 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | \(T_e+T_i\) between axis and edge against a cylinder | 1.000 in 2D, 0.981 in 1D |
 | derivatives (23) in six coefficients against plasmas solved with others, plasma and ions on the wall | \(10^{-4}\) |
 | Jacobian, derivative in \(\chi\) | \(2\cdot10^{-9}\), \(4\cdot10^{-9}\) against differences |
+| ions that an empty end of a leg gives to a flow of \(0.9\,c_s\) at the other one, ends equal, 10 times as hot, or with 40 times the pressure and 100 times the mass per ion (`cold_node`) | none |
+| heat from a node of \(10^{-3}\) eV beside one of 100 eV, densities 2 to 4096 times as high, \(\chi=3D\), and the carried heat on exponential profiles (`cold_node`) | none leaves, order 2 |
 | isothermal flow between two plates, exact solution, 45 planes | \(T\) 0.2 %, \(n\) 2.4 %, Mach number 0.029, orders 1.0, 0.8, 0.75 |
 | the same, power on the wall | \(<10^{-8}\) |
 | uniform plasma at rest in a varying field, change of \(n\) and \(u\) | \(2\cdot10^{-14}\) |
@@ -526,6 +536,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | Coulomb logarithm of the NRL formulary at two states, by hand | 12.03 and 9.68 |
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
 | charge 1 from the axis of a torus, \(d_k\) limited by \(L_c=10\) m at 1 keV, \(D=1\) m²/s, slope of the density over the radius, 24 and 48 cells | 1.0003 and 1.0000 of the exact one. With \(d_k\) on \(2\times2\) nodes 1/290 and 1/72 |
+| charge 1 and 2 that stream freely, electrons of the fuel against the same number with up to \(e^2\) from an impurity (`charge_states`) | \(10^{-4}\) |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
 | drifts of charge 1 with the mass of the fuel against those of the fuel, 16 and 32 cells (`charge_drifts`) | 0.033 and 0.002 % |
 | \(\kappa_e\) and \(\sigma_\parallel\) for \(Z=2\dots4\) against the coefficients of Braginskii (`mixture`) | 2.0 and 1.4 % |

@@ -100,22 +100,26 @@ program gen_edge_transport
 
     ! Mean of the fluxes of both ends plus the pressure difference in units of m c^2 with
     ! the sound speed c, times the fastest speed (c^2 + u^2)^(1/2) of a signal. It couples
-    ! neighbours and vanishes with the pressure gradient. Momentum and energy travel with
-    ! the state up a + (1 - up) b upstream.
+    ! neighbours and vanishes with the pressure gradient. Of the two factors, one with c and
+    ! the mass of each end, the mean turns to the larger one. The one of a mean c would let
+    ! a flow up to the speed of sound draw particles out of an empty end that is hotter or
+    ! holds more impurity than the other. Momentum and energy travel with the state
+    ! up a + (1 - up) b upstream.
     ea = sym('ea'); eb = sym('eb'); ia = sym('ia'); ib = sym('ib')
     ga = sym('ga'); gb = sym('gb'); eta0 = sym('eta0')
     ua = sym('ua'); ub = sym('ub'); aa = sym('aa'); ab = sym('ab')
     gas = qe*((exp(ea) + exp(ia))*exp(la) - (exp(eb) + exp(ib))*exp(lb))*(aa + ab)/2
-    c = sqrt(qe*(exp(ea) + exp(ia) + exp(eb) + exp(ib))/(2*mi))
-    v = sqrt(c**2 + (ua + ub)**2/4)
-    n = (aa*exp(la)*ua + ab*exp(lb)*ub + gas*v/(mi*c**2))/2
+    pa = qe*(exp(ea) + exp(ia)); pb = qe*(exp(eb) + exp(ib))
+    fa = sqrt(pa/sym('ma') + (ua + ub)**2/4)/pa
+    fb = sqrt(pb/sym('mb') + (ua + ub)**2/4)/pb
+    n = (aa*exp(la)*ua + ab*exp(lb)*ub + gas*(fa**4 + fb**4)/(fa**3 + fb**3))/2
     u = up*ua + (1 - up)*ub
     te = up*exp(ea) + (1 - up)*exp(eb)
     ti = up*exp(ia) + (1 - up)*exp(ib)
     fa = aa*qe*(exp(lb)*(exp(eb) + exp(ib)) - exp(la)*(exp(ea) + exp(ia)))
     fb = aa*ua*qe*(exp(lb + eb) - exp(la + ea))
     call emit_all('leg_flow', [character(3) :: 'la', 'lb', 'ea', 'eb', 'ia', 'ib', 'ua', 'ub'], &
-        [character(3) :: 'aa', 'ab', 'mi', 'qe', 'up'], &
+        [character(3) :: 'aa', 'ab', 'mi', 'ma', 'mb', 'qe', 'up'], &
         [character(3) :: 'n', 'm', 'e', 'i', 'f', 'w', 'v'], [n, mi*n*u, &
         rat(5_8, 2_8)*qe*te*n, rat(5_8, 2_8)*qe*ti*n, fa, fb, &
         aa*ua*qe*(exp(lb + ib) - exp(la + ia)) + &
@@ -152,14 +156,17 @@ program gen_edge_transport
         [rat(8_8, 5_8)*d*sqrt(d)/c, 1/((1 + 1/(d*sqrt(d)*u))*(1 + 1/u)), rat(8_8, 15_8)*(lam - 1)])
 
     ! Flux from the node i to its neighbour a, with the neighbour b in the other direction,
-    ! and the heat h of the viscosity.
+    ! and the heat h of the viscosity. The particles carry the temperature that the density
+    ! weights. The plain mean lets a cold node beside a hot and thin one lose heat that it
+    ! does not have, and no temperature then solves its balance.
     ei = sym('ei'); ii = sym('ii'); ui = sym('ui'); d = sym('d'); eta = sym('eta')
     n = d*(caa*(exp(li) - exp(la)) + cab*(exp(li) - exp(lb)))
     call emit_all('cross_flow', [character(3) :: 'li', 'la', 'lb', 'ei', 'ea', 'ii', 'ia', &
         'ui', 'ua', 'ub'], [character(3) :: 'd', 'eta', 'caa', 'cab', 'mi', 'qe'], &
         [character(3) :: 'n', 'm', 'e', 'i', 'h'], &
         [n, mi*(n*(ui + ua)/2 + eta*exp(li)*(caa*(ui - ua) + cab*(ui - ub))), &
-        rat(5_8, 4_8)*qe*(exp(ei) + exp(ea))*n, rat(5_8, 4_8)*qe*(exp(ii) + exp(ia))*n, &
+        rat(5_8, 2_8)*qe*(exp(li + ei) + exp(la + ea))/(exp(li) + exp(la))*n, &
+        rat(5_8, 2_8)*qe*(exp(li + ii) + exp(la + ia))/(exp(li) + exp(la))*n, &
         mi*eta*exp(li)*(caa*(ui - ua) + cab*(ui - ub))*(ui - ua)])
 
     ! The total pressure of the node is 2 n (Te + Ti) at the wall. The pressure of both

@@ -47,17 +47,31 @@ for name in fluid particles; do "$1" --config $dir/$name.nml > $dir/$name.log; d
 awk -F, '
   FNR == 1 {f++}
   f < 3 && /^[a-z]/ {v[f, $1] = $2}
-  f == 3 && /^ / && $5 < v[2, "inner_rho"] && $6 == 0 {
+  # Plasma at rest behind the strip has one density and one temperature per species.
+  f == 3 && /^ / && $5 < v[2, "inner_rho"] && $6 == 0 && $12 == 0 {
     n++
-    if ($9 < 2.999e19 || $9 > 3.001e19 || $12 != 0) bad++
-    if (n == 1) {te = $10; ti = $11}
-    if ($10 != te || $11 != ti) bad++
+    if (n == 1) {held_n = $9; held_e = $10; held_i = $11}
+    if ($9 != held_n || $10 != held_e || $11 != held_i) bad++
+  }
+  # Straight line through ln n around the inner surface, whose value there is that asked for.
+  f == 3 && /^ / && $6 == 0 && ($5 - v[2, "inner_rho"])^2 < 0.03^2 {
+    x = $5 - v[2, "inner_rho"]; y = log($9/3e19)
+    s0++; sx += x; sxx += x*x; sy += y; sxy += x*y; te += $10; ti += $11
   }
   END {
+    te /= s0; ti /= s0
+    at = (sxx*sy - sx*sxy)/(s0*sxx - sx*sx)
+    print "ln of the density at the inner surface over that asked for", at, s0
+    if (!(s0 > 20 && at*at < 0.01^2)) exit 1
     for (k = 1; k <= 2; k++) {
       print v[k, "power_balance"], v[k, "particle_balance"], v[k, "ions_inner_s"]
       if (!(v[k, "power_balance"]^2 < (k == 1 ? 1e-3 : 0.03)^2)) exit 1
-      if (!(v[k, "power_W_electrons_inner"] > 1.9e5 && v[k, "power_W_ions_inner"] > 2.9e5)) exit 1
+      # What enters differs from the powers given by T per particle of E x B
+      # (docs/transport-3d.md), and E x B carries no more particles than enter in all.
+      ev = 1.602e-19*v[k, "ions_inner_s"]
+      e = v[k, "power_W_electrons_inner"] - 2e5; i = v[k, "power_W_ions_inner"] - 3e5
+      print "power beside that given", e, i, "bound", ev*te, ev*ti
+      if (!(e*e < (k == 1 ? 1e4 : ev*te)^2 && i*i < (k == 1 ? 1e4 : ev*ti)^2)) exit 1
     }
     a = v[1, "ions_inner_s"]/v[1, "atoms_pumped_s"] - 1
     b = v[2, "ions_inner_s"]/((1 - v[2, "share_ionised_particles"])* \
