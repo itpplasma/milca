@@ -1130,10 +1130,12 @@ Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single pr
 - Collisions remove the dependence on the grid. With `nu = 0.05 v_t/a` the growth rates change by less than 0.1 % from 16 x 8 to 16 x 16 velocities for `k_y rho` from 0.1 to 0.5, and both
   codes agree within 0.1 % on either grid ([growth_nu005.csv](../benchmarks/gk2-cbc-gx/growth_nu005.csv)). The heat fluxes
   agree as well, see the small case below.
-- Without collisions a difference stays. At 16 x 8 velocities, from `t = 300` to 3900 or 5000, three runs of MILCA give 6.58 +- 0.07 and two runs of GX to 3750 give 6.84 +- 0.09
-  ([data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)). These runs of MILCA predate the change of the alternating mode, too. The cause is open. The growth rates of this grid differ by up to 5 % at `k_y rho = 0.5`.
-  The equations agree, see [below](#flux-tube-same-state). The damping at the ends is not the cause: its rate was 8 % lower in MILCA, and in the small case the heat flux is 6.12 +- 0.11, 6.25 +- 0.12 and 6.40 +- 0.08
-  at `ends_step` = 0.0161, 0.0322 and 0.0644 with 24 initial states each, which makes 0.3 % for 8 %. Statistics (2.3 standard errors), structures in velocity that this grid does not resolve and the older MILCA are left.
+- Without collisions, at 16 x 8 velocities from `t = 300` to 3900 or 5000, three runs of MILCA give 6.58 +- 0.07 and two runs of GX to 3750 give 6.84 +- 0.09
+  ([data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)), 3.9 % apart with a statistical error of 1.7 %. The equations agree, see [below](#flux-tube-same-state), but this grid does not resolve
+  the velocities: in the [small case without collisions](#flux-tube-velocities) the heat flux falls by 11 % from 16 x 8 to 24 x 16 velocities, and the growth rates of the two codes differ by up to 5 % at `k_y rho = 0.5`.
+  The codes represent the perpendicular velocity by different functions, so that their errors on a coarse grid differ. That both reach one value on a finer grid is not yet shown for the heat flux of GX.
+  The damping at the ends is not the cause: its rate was 8 % lower in MILCA, and in the small case with collisions the heat flux is 6.12 +- 0.11, 6.25 +- 0.12 and 6.40 +- 0.08
+  at `ends_step` = 0.0161, 0.0322 and 0.0644 with 24 initial states each, which makes 0.3 % for 8 %. These runs of MILCA predate the change of the alternating mode.
 
 <a id="flux-tube-card-time"></a>**Time on the card.** A profile of a stage of RK4 at 16 x 8 velocities with collisions gave 36 % to the bracket, 33 % to mirror force, collisions and the sum of the terms, 20 % to
 the streaming, 7 % to the update of the state. Wall time on one RTX PRO 6000:
@@ -1203,6 +1205,20 @@ electrons of `m_e/m_i = 2.7e-4` at `beta = 0.001`
 | GX | 6.40 +- 0.09 | 27 | 131 s |
 
 The means are 0.8 % apart, with a statistical error of the difference of 1.7 %.
+
+<a id="flux-tube-velocities"></a>The same box without collisions, `ends_step = 0.0203`, the step of GX (`NU=0.0 ENDS=0.0203 GRID="16 8" bash seeds.sh ...`):
+
+| velocities | `Q_i` of MILCA | initial states | time per run | GX |
+|---|---|---|---|---|
+| 16 x 8 | 6.34 +- 0.05 | 80 | 25 s | 6.39 +- 0.06, 48 states, 206 s |
+| 24 x 8 | 6.08 +- 0.05 | 32 | 48 s | |
+| 16 x 16 | 5.89 +- 0.06 | 32 | 60 s | |
+| 24 x 16 | 5.66 +- 0.07 | 31 | 115 s | |
+| 32 x 24 | 5.63 +- 0.11 | 5 | 332 s | |
+
+- At 16 x 8 velocities the codes are 0.7 % apart, with a statistical error of 1.2 %. MILCA takes an eighth of the time of GX on the same card.
+- 16 x 8 velocities do not resolve the case without collisions. Either direction alone lowers the heat flux by 4 and 7 %, both by 11 %,
+  and 32 x 24 change it by less than 1 % from there, with a statistical error of 2 %.
 
 - On a Tesla T4 the 8 x 4 case takes 15.5 min, with GX 52.0 min. MILCA uses 249 MB of the card.
 - On the processor a step of the 8 x 4 case takes 0.033 s with 32 threads of an EPYC 9455 (sCluster) and one of the 16 x 8 case 0.11 s, which makes 22 min and 2.0 h for the runs.

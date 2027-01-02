@@ -8,7 +8,7 @@ Results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#nonlinear-flux-tube-c
 | `cyclone.sbatch` | three random initial states at 8 x 4, 8 x 8 and 16 x 8 velocities with both codes on one card |
 | `heat_flux.py`, `heat_flux.csv` | mean heat flux, its standard error and the free-energy account of each run |
 | `small.in`, `gx_init.py`, `same_state.sh`, `compare.py` | both codes from one initial state of finite amplitude with fixed steps, mode by mode, with Boltzmann or kinetic electrons: `bash same_state.sh REPOSITORY BUILD_FOLDER GX PYTHON electrons "8 4" "16 8" "16 16"`. Through saturation: `DAMP=0.1 DT=0.02 END=60 bash same_state.sh ... ions "16 16"` and `DAMP=0.1 DT=0.005 END=20 MASS=0.01 NUS=0.01,0.05 bash same_state.sh ... electrons "16 16"` |
-| `seeds.sh` | the small case with collisions: 64 x 32 x 24 points, `y0 = 14.1`, 8 x 8 velocities, `nu = 0.05`, `t = 600`, many initial states in both codes |
+| `seeds.sh` | the small case with collisions: 64 x 32 x 24 points, `y0 = 14.1`, 8 x 8 velocities, `nu = 0.05`, `t = 600`, many initial states in both codes. `NU=0.0 GRID="16 8"` of the environment: without collisions, other velocities |
 | `growth.sbatch`, `growth.py`, `growth.csv` | its growth rate and frequency per `k_y` without the bracket at five velocity grids |
 | `growth_nu005.csv`, `collisions.sbatch` | the same with `nu = 0.05` (`growth.sbatch ... 0.05 "8 4" "8 8" "16 8" "16 16"`), and the nonlinear case with it to `t = 3000` at 16 x 8 velocities |
 
