@@ -313,6 +313,16 @@ phase come from Poincaré sections at $\varphi=0$.
 | M4 | W7-X, free boundary, N = 3, stepped pressure at $\langle\beta\rangle=10^{-3}$ | as M2, island width within 2 % of SPECTRE at its finest converged resolution |
 | M5 | LHD with island divertor coils, full torus | as M3 in vacuum and M4 at finite pressure, wall time and peak memory at most those of SPECTRE at the same island width |
 
+**Width of an island.** `mrx_eq_islands` takes the O lines that close after one turn on the symmetry line from Greene's residue and
+measures the edges with `neo_island_measure` of [libneo](https://github.com/itpplasma/libneo) (MIT licence). Lines are followed in the
+coordinates of the region, drawn as polar coordinates of a plane, so no point has to be located in the map. The magnetic axis closes
+after one field period and is left out. In a torus of one period no island next to the axis is therefore found. Test
+`mrx_island_width`: a vacuum field between a circle and a surface with the ripple $\cos(2\theta-2\varphi)$ against the helical flux of the
+cylinder, 0.21 % at $R_0/a=10$ and 0.06 % at 20.
+
+M3 is met in width and phase with the island [inside and at the edge](../benchmarks/mrxmhd/README.md#island-at-and-inside-a-free-boundary)
+(0.2 %, 5e-4 rad), and in the field with the island outside. Beside the island the field error is 2e-4 to 4e-4, and LHD is open.
+
 W7-X W3 does not meet the M2 resolution criterion. Its interfaces lie next
 to the 5/5 island in low shear, at rotational transform 0.96 and 1.02. Their
 displacements in the (5, −1) family are almost unconstrained

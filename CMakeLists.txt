@@ -770,7 +770,7 @@ target_sources(milca_mhd PRIVATE src/generated/milca_ideal_map_leaves.f90
     src/mhd/spline_fourier_relaxed.f90
     src/mhd/flux_surface_boundary.f90
     src/generated/milca_mrx_beltrami_leaves.f90 src/mhd/mrx_beltrami.f90 src/mhd/mrx_equilibrium.f90
-    src/mhd/mrx_coils.f90 src/mhd/mrx_exterior.f90
+    src/mhd/mrx_coils.f90 src/mhd/mrx_exterior.f90 src/mhd/mrx_island.f90
     src/generated/milca_toroidal_profile_leaves.f90
     src/generated/milca_winslow_seed_leaves.f90 src/mhd/winslow_seed.f90 src/mhd/toroidal_profile.f90
     src/mhd/spline_fourier_start.f90
@@ -896,6 +896,10 @@ add_executable(test_mrx_traced_start test/test_mrx_traced_start.f90)
 target_link_libraries(test_mrx_traced_start PRIVATE milca)
 add_test(NAME mrx_traced_start COMMAND test_mrx_traced_start)
 milca_test_labels(mrx_traced_start fast CLASSES mhd TARGETS test_mrx_traced_start)
+add_executable(test_mrx_island test/test_mrx_island.f90)
+target_link_libraries(test_mrx_island PRIVATE milca)
+add_test(NAME mrx_island_width COMMAND test_mrx_island)
+milca_test_labels(mrx_island_width fast CLASSES mhd TARGETS test_mrx_island)
 # Boundary and coils of the precise QA case, downloaded from simsopt and
 # converted by benchmarks/nn1_qa/qa_data.py.
 find_package(Python3 COMPONENTS Interpreter REQUIRED)

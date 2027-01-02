@@ -107,18 +107,58 @@ This meets the limit of 1e-4 for the field of [gate M3](../../docs/equilibrium-m
 The interfaces are in
 [milca-benchmark-data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/mrxmhd).
 
+## Island at and inside a free boundary
+
+With $-0.10$ times the non-planar current in the planar coils the 5/5 island lies between R = 6.142 and 6.188 m on the outboard
+midplane. Two cases, whose interfaces start at flux surfaces of the coil field (`start_surfaces.py` of the
+[benchmark data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/mrxmhd/island)):
+
+- **inside:** interfaces at R = 6.07 and 6.198 m, the second is the plasma boundary in the unbounded exterior (`x2`),
+- **at the edge:** plasma boundary at 6.10 m, the island in region 3 up to a computational boundary at 6.198 m.
+
+```sh
+milca_mrxmhd inside.toml 20 15 8 5 0 coils.txt currents.txt mint=17 noband swept x2 island=100
+milca_mrxmhd at.toml 20 15 8 5 0 coils.txt currents.txt mint=17 noband swept island=100
+python3 benchmarks/mrxmhd/island_of_coil_field.py --fraction -0.1 --steps 80 --start 6.12 6.167 6.20
+```
+
+`island=T` measures the island from lines of T turns. `island_of_coil_field.py` follows the lines of the coils themselves with RK4:
+width 45.525 mm, the same with 80 and 120 steps per field period. The phase is 5 times the poloidal angle of the O line about the axis
+in the second and third field period, on the midplane it is fixed by the symmetry. Field error rms / max:
+
+| Case | Modes m, n, elements, degree, `mint` | width | phase (rad) | field around the island | next region inside | wall time, 32 to 48 cores (s) |
+|---|---|---|---|---|---|---|
+| inside | 14, 12, 8, 5, 11 | -1.6 % | 0.012 | | | 90 |
+| inside | 16, 14, 8, 5, 13 | -0.5 % | 0.005 | 1.6e-3 / 7.0e-3 | 8.7e-5 / 3.8e-4 | 180 |
+| inside | 18, 15, 8, 5, 15 | -1.1 % | 0.0014 | 5.3e-4 / 1.8e-3 | 5.1e-5 / 2.0e-4 | 290 |
+| inside | 20, 15, 8, 5, 17 | -0.3 % | 0.0002 | 3.8e-4 / 1.2e-3 | 5.2e-5 / 3.1e-4 | 390 |
+| inside | 20, 15, 12, 5, 17 | 0.2 % | 0.0005 | 4.8e-4 / 1.6e-3 | 4.2e-5 / 2.9e-4 | 320 |
+| inside | 24, 15, 8, 5, 21 | -0.8 % | 0.0004 | 2.2e-4 / 1.2e-3 | 5.1e-5 / 2.7e-4 | 640 |
+| at the edge | 18, 15, 8, 5, 15 | -0.4 % | 0.0003 | 4.6e-4 / 1.5e-3 | 1.4e-4 / 7.6e-4 | 480 |
+| at the edge | 20, 15, 8, 5, 17 | 0.2 % | 0.0005 | 3.9e-4 / 1.5e-3 | 1.4e-4 / 7.1e-4 | 370 |
+
+- Width and phase meet [gate M3](../../docs/equilibrium-mrxmhd.md#gates) from 20 modes. In the low shear the width scatters by 1 % at a
+  field error of 4e-4, with 22 modes and 8 elements it is -1.4 %, of which 1 % is the error of the traces.
+- The field in the region of the island does not reach the limit of 1e-4. It falls with the poloidal modes, n up to 20 instead of 15 and 12
+  instead of 8 elements do not help: its boundaries run 10 to 70 mm beside a separatrix, whose corners need high m.
+- With the plasma boundary at 6.132 m, 10 mm from the separatrix, the width is -1.7 % with 20 and -1.6 % with 22 modes.
+- The start surfaces are those of the coil field, so the runs show that the solve keeps them and what its resolution costs, not that it
+  finds them. From the surfaces of a VMEC++ equilibrium the width was 21 % too small with 14 modes, and a start 12 cm off folded.
+- Start surfaces in an angle of their own converge to a state with O and X lines exchanged, because harmonics beyond `mint` keep
+  their start. The angle of `w7x_island.toml` is the right one.
+
 ## Tests
 
 ```sh
 ctest --test-dir build -R '^mrx_'
 ```
 
-They cover exact Beltrami fields, two regions, and the vacuum field of the
+They cover exact Beltrami fields, two regions, the width of an island against the helical flux of a cylinder, and the vacuum field of the
 [precise QA coils](../nn1_qa/README.md).
 
 ## Open
 
-- W7-X with the 5/5 island at and inside a free plasma boundary, with island width and phase against the coil field.
+- Field error below 1e-4 beside the 5/5 island, and LHD without island divertor coils ([gate M3](../../docs/equilibrium-mrxmhd.md#gates)).
 - The LHD input is not published, because its field parameters derive from
   experiment data.
 - SPECTRE has not been run on its test input
