@@ -20,7 +20,16 @@ Data: M. Landreman, J. Y. Choi, C. Alves, P. Balaprakash, R. M. Churchill, R. Co
 | `a/L_T`, `a/L_n` | of each tube | same |
 | electrons, collisions | Boltzmann, Dougherty operator with `nu = 0.01` | same |
 | time | to `t = 800`, average over `t > 150` | same |
-| filter along the field, hyperviscosity | `nu_v = 1`, `p_v = 4`, `d_perp = 0.05` | not stated in the paper: open |
+| filter along the field | `nu_v_kpar`, `nu_v = 1`, `p_v = 4` | `hypercollisions` with its defaults: the same formula and numbers |
+| hyperviscosity | `d_perp = 0.05`, fourth power | `D_hyper = 0.05`, default `p_hyper = 2`: same |
+| time step | RK4, `cfl = 0.9` | `rk3`, `cfl = 0.9`, at most 0.1 |
+
+The settings of GX are those of `gx.in` of the runs with varied gradients, in the archive `20250119-01-gyrokinetics_machine_learning_zenodo.20250213.tar` of the same record.
+The file is the same for the ellipses, the QUASR configurations and the random boundaries with 4 and 5 field periods. Those with 2 and 3 periods were not looked up. Defaults are those of GX 3865a53.
+
+**Erratum of the data set.** `Q_stds` in `data.h5` is a copy of `Q_avgs`, in all 100705 tubes and for fixed and varied gradients. The script `20250102-01-020_create_hdf5_dataset.py` of the archive writes
+`Q_avgs_without_FSA_grad_x` under both names, and likewise for `Q_stds_divided_by_FSA_grad_x`. The true values are in `20250102-01-GX_results_for_random_gradients_allConfigs_filtered.pkl` of the archive, in the
+same order, as `Q_stds_without_FSA_grad_x`. Where the heat flux exceeds 1 the standard deviation in time is 18 % of the mean in the median tube and above 53 % in one of twenty.
 
 ```sh
 uv run --no-project --with numpy,h5py python -I benchmarks/gk3-stellarator-gx/tubes.py data.h5 4 tubes
