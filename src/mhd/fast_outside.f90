@@ -55,12 +55,14 @@ contains
         class(fast_outside_t), intent(inout) :: self
         integer, intent(in) :: nfp
         integer, intent(out) :: status
-        integer, parameter :: nt = 128, fine = 1024, planes = 4
+        integer, parameter :: nt = 256, fine = 1024, planes = 4
         real(dp), allocatable :: x(:, :, :), tri(:, :, :)
         type(flux_point_t) :: p
         real(dp) :: c, s, q(3, 4), middle(3), way(0:fine), theta(nt + 1), last(3)
-        integer :: i, j, k, nz, one
-        one = max(192/nfp, 24); nz = one*nfp
+        integer :: i, j, k, nz, one, periods
+        ! an axisymmetric plasma is the same after any turn
+        periods = merge(32, nfp, self%space%axisymmetric)
+        one = max(768/periods, 24); nz = one*periods
         allocate (x(3, nt, 0:nz), tri(3, 3, 2*nt*nz))
         self%surfaces%label = self%space%label; self%surfaces%axisymmetric = self%space%axisymmetric
         select type (eq => self%space%label%eq)
@@ -72,7 +74,7 @@ contains
             way = 0
             do j = 0, planes - 1
                 do i = 0, fine
-                    call eq%evaluate(1.0_dp, 2*pi*i/fine, 2*pi*j/(planes*nfp), p)
+                    call eq%evaluate(1.0_dp, 2*pi*i/fine, 2*pi*j/(planes*periods), p)
                     if (i > 0) way(i) = way(i) + norm2(p%x - last)
                     last = p%x
                 end do
@@ -97,7 +99,7 @@ contains
             end do
             !$omp end parallel do
             do j = one, nz
-                c = cos(2*pi*(j/one)/nfp); s = sin(2*pi*(j/one)/nfp)
+                c = cos(2*pi*(j/one)/periods); s = sin(2*pi*(j/one)/periods)
                 do i = 1, nt
                     associate (a => x(:, i, mod(j, one)))
                         x(:, i, j) = [c*a(1) - s*a(2), s*a(1) + c*a(2), a(3)]
