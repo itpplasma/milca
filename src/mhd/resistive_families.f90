@@ -133,6 +133,10 @@ contains
                         status = EIGEN_OK
                 end if
                 if (status /= EIGEN_NOT_CONVERGED) exit
+                ! Gradients a = grad chi, which do not change the field, all have gamma = 0 and
+                ! keep a stable plasma from converging. A mode nearer to sigma would stand out by now.
+                if (all(abs(inverse%sigma*growth) < 1.01_dp)) status = EIGEN_OK
+                if (status == EIGEN_OK) exit
             end do
             call sparse_destroy(inverse%factor)
             if (status == EIGEN_OK .and. .not. inverse%failed) exit
