@@ -554,6 +554,17 @@ here, because curvature and grad-B drift are then equal and both codes solve the
 - Error of CGYRO: at 9 `T_e` its growth rate is 0.1540, 0.1664 and 0.1685 with 24, 48 and 72 pitch angles, so that about 1 % is left. Its energies were not varied.
 - The deviations of 2.0 and 2.5 % at 11.5 and 19 `T_e` stand out. There the values of CGYRO scatter about a smooth curve in `T_f`, those of MILCA do not, and GS2 gives 0.1652 at 11.5 `T_e` on 5 turns. This points to
   the 16 energies of CGYRO, too few for the narrow resonance as 24 Gauss points are in MILCA, but no run has shown it.
+- With magnetic fluctuations and fast helium 3 at 6.9 `T_e` (`beta = 0.33 %`, both with the fluctuation of `|B|`), omega, gamma. The spread of CGYRO is that of its last 40 outputs:
+
+  | `k_y rho_s` | 0.3 | 0.4 | 0.5 | 0.6 |
+  |---|---|---|---|---|
+  | CGYRO, 12 turns | 0.3798, 0.0925 ± 0.0007 | 0.4891, 0.1012 | 0.5884, 0.0878 ± 0.0001 | 0.677, 0.060 ± 0.003 |
+  | MILCA, 9 turns | 0.3759, 0.0980 | 0.4838, 0.1048 | 0.5828, 0.0885 | 0.6682, 0.0599 |
+  | MILCA, 13 turns | 0.3764, 0.0962 | 0.4844, 0.1026 | 0.5836, 0.0859 | |
+  | MILCA, 9 turns, 64 points per turn | 0.3757, 0.0967 | 0.4837, 0.1033 | 0.5821, 0.0871 | |
+
+  Over `|omega|` the codes differ by 1.3, 1.0 and 0.9 % with 13 turns. Length and points each lower the growth rate of MILCA by 1 to 3 %, which takes it to 3 % above, 0 % and 4 % below CGYRO. CGYRO gains 3 % in growth
+  rate at 0.5 from 48 to 72 pitch angles.
 - With magnetic fluctuations and no fast ions (`beta = 0.33 %`, `k_y rho_s` 0.2 to 0.6) the growth rate of MILCA on 5 turns is 2.2 to 3.6 % higher, the frequency agrees within 0.7 %. CGYRO contains the fluctuation of
   `|B|` here, MILCA the curvature drift in its place.
 - The curvature drift is a good replacement at this `beta` (set `strength`, 9 turns). Equation (I4b) raises the growth rate by 0.6 to 0.9 % without fast ions at `k_y rho_s` 0.2 to 0.6 and by 2 to 2.5 % with fast

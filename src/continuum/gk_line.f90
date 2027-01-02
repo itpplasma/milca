@@ -1331,8 +1331,8 @@ contains
         end do
     contains
         subroutine integrate()
-            integer :: part
-            integer, parameter :: parts = 8
+            integer :: part, parts
+            parts = (nodes + 1)/2 ! shares of two nodes keep the work arrays once
             !$omp taskloop grainsize(1) default(shared) private(part)
             do part = 1, parts
                 call nodes_of(part, parts)

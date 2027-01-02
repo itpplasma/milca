@@ -140,7 +140,7 @@ contains
         g%gds2 = full%gds2(::every); g%gds21 = full%gds21(::every); g%gds22 = full%gds22(::every)
         g%cvdrift = full%cvdrift(::every); g%gbdrift = full%gbdrift(::every)
         g%cvdrift0 = full%cvdrift0(::every); g%gbdrift0 = full%gbdrift0(::every)
-        call plasma(p, 0.0_dp, 16, 4, 4, 4, 10.0_dp, 0.0_dp, .false.)
+        call plasma(p, 0.0_dp, 2, 16, 4, 4, 4, 10.0_dp, 0.0_dp, .false.)
         g = full
         do n = 1, 2
             allocate (a(n)%q(p%s(n)%nv, p%s(n)%nmu, p%s(n)%nz, p%s(n)%nkx, p%s(n)%nky))
