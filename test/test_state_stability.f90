@@ -8,6 +8,8 @@ program test_state_stability
     !   which the external kink vanishes. States next to the factor are stable on one side and unstable on the other,
     !   and its derivatives are those of the factors found from other states and obey the scaling of
     !   ideal MHD with the field.
+    ! passive: with a resistive wall the limit is that without a wall. Next to it the mode of the independent
+    !   search with the wall grows on one side alone, and there on the time of the wall.
     ! vertical: n = 0 mode of an ellipse with uniform current without a wall. gamma = iota sqrt(1 - 1/b) v_A/R_0
     !   in the limit of a straight plasma, and gamma scales with the current at fixed density alone.
     ! surfaces: derivatives of the position of rational surfaces against re-solved states, and positions
@@ -16,6 +18,7 @@ program test_state_stability
     ! sequence: surfaces of iota = f (a + b s - c s^2) for growing f, where each one enters in a pair at
     !   the maximum and leaves through the axis or the edge, against the roots of the quadratic.
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_spline_fourier_free_boundary, only: sf_vacuum_t
     use milca_hot_pressure, only: hot_pressure_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_profiles, &
         sf_map_set_boundary, sf_map_centroid_axis, sf_map_initial, sf_map_solve, sf_map_report_t
@@ -59,6 +62,8 @@ program test_state_stability
         call slopes([character(11) :: 'pressure', 'current', 'flux', 'density'], 1.0e-4_dp)
     case ('margin')
         call margins()
+    case ('passive')
+        call passive()
     case ('vertical')
         call vertical()
     case ('surfaces')
@@ -69,7 +74,7 @@ program test_state_stability
         call sequence()
     case default
         error stop 'usage: test_state_stability kink|hot|wall|tearing|ballooning|margin|' &
-            //'vertical|surfaces|islands|sequence'
+            //'passive|vertical|surfaces|islands|sequence'
     end select
     print '(2a)', 'PASS stability of the state, ', trim(mode)
 contains
@@ -168,6 +173,36 @@ contains
             if (.not. abs(margin%slope%density) < 1e-3_dp) error stop 'margin and density'
         end do
     end subroutine margins
+
+    subroutine passive()
+        type(state_margin_t) :: margin
+        type(state_mode_t) :: near
+        character(:), allocatable :: reason
+        type(sf_map_t) :: map
+        character(*), parameter :: conductance(2) = ['1e3', '1e4']
+        real(dp) :: rates(2, 2), factor(2)
+        integer :: i, k
+        peaking = 1.5_dp; pascal = 0.03_dp; amperes = 5.5e5_dp
+        do i = 1, 2
+            settings = family//"free = T, wall = 1.25, wall_conductance = "//conductance(i)
+            pascal = 0.03_dp
+            map = state('', 0.0_dp)
+            call write_input('', 0.0_dp)
+            call state_margin(map, 'state.nml', MARGIN_PRESSURE, again, margin, reason)
+            if (len(reason) > 0) print '(a)', reason
+            if (len(reason) > 0 .or. margin%open) error stop 'margin with a wall'
+            factor(i) = margin%factor
+            do k = 1, 2
+                near = studied(state('pressure', margin%factor*(1 + (2*k - 3)*0.03_dp) - 1), '', 0.0_dp)
+                rates(k, i) = near%rate
+            end do
+            print '(3a,f10.6,a,2es12.4)', 'conductance ', conductance(i), ' S: factor', factor(i), &
+                ', rates below and above [1/s]', rates(:, i)
+        end do
+        if (.not. maxval(rates(1, :)) <= 0) error stop 'unstable below the limit'
+        if (.not. minval(rates(2, :)) > 0) error stop 'stable above the limit'
+        if (.not. abs(rates(2, 1)/rates(2, 2)/10 - 1) < 0.05_dp) error stop 'not on the time of the wall'
+    end subroutine passive
 
     subroutine vertical()
         type(state_mode_t) :: found
@@ -419,10 +454,12 @@ contains
         if (ok /= 0) error stop 'equilibrium'
     end function state
 
-    subroutine again(map, status)
+    subroutine again(map, status, vac)
         type(sf_map_t), intent(inout) :: map
         integer, intent(out) :: status
+        type(sf_vacuum_t), intent(inout), optional :: vac
         type(sf_map_report_t) :: report
+        if (present(vac)) error stop 'the edge is fixed here'
         ! Every solve ends at the gradient of the first one
         if (gradient > 0) then
             call sf_map_solve(map, 1e-11_dp, 100, report, status, gradient_scale=gradient)
