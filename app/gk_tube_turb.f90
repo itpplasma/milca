@@ -7,7 +7,8 @@
 !! from t = 0 on), and the
 !! time average of Q_i over t >= t_avg with its standard error from the
 !! integrated autocorrelation time.
-!! device = 'gpu' takes the steps on the card (MILCA_ENABLE_CUDA), in precision = 'single' or 'double'. It
+!! precision = 'single' or 'double' of the steps, by default single on the card and double on the processor.
+!! device = 'gpu' takes the steps on the card (MILCA_ENABLE_CUDA). It
 !! also writes OUT.balance.dat: t, W, dW/dt from the right-hand side and its parts drive, filter, viscosity,
 !! ends and collisions, and OUT.qky.dat: t and the heat flux per k_y.
 !! ends_step > 0 fixes the rate damp_ends/ends_step of the damping at the ends of the chains, else the rate goes with the step as in GX,
@@ -23,10 +24,11 @@ program gk_tube_turb
     use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_t, gk_nl_init, gk_nl_segment, gk_nl_line, gk_nl_step, gk_nl_measure_rate, &
         gk_nl_dt, gk_nl_fields, gk_nl_heat_flux, gk_nl_energy, gk_nl_spectra, gk_nl_random_state
     use milca_gk_tube_gpu, only: gk_gpu_t, gk_gpu_init, gk_gpu_put, gk_gpu_get, gk_gpu_advance, gk_gpu_diagnose, gk_gpu_free, gk_gpu_sums_t
+    use milca_gk_tube_single, only: gk_nl_single_t, gk_nl_single_init, gk_nl_single_rk4, gk_nl_single_dt
     use milca_series_statistics, only: series_autocorrelation
     implicit none
     character(512) :: eik = '', line = '', out = 'gk2', path
-    character(8) :: device = 'cpu', precision = 'single'
+    character(8) :: device = 'cpu', precision = ''
     integer :: nx = 192, ny = 64, nv = 8, nmu = 4, jtwist = 0, p_perp = 2, p_v = 4, p_mu = 6, seed = 1, &
         rkc_stages = 0, checkpoint = 0
     real(dp) :: y0 = 28.2_dp, fprim = 0.8_dp, tprim = 2.49_dp, tau_ie = 1, d_perp = 0.05_dp, nu_v = 1, &
@@ -39,9 +41,10 @@ program gk_tube_turb
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     type(gk_nl_t) :: s
+    type(gk_nl_single_t) :: f
     type(gk_gpu_t) :: card
     type(gk_gpu_sums_t) :: sums
-    logical :: gpu, resumed = .false.
+    logical :: gpu, single, resumed = .false.
     real(dp), allocatable :: qt(:), tt(:), p2y(:), p2x(:)
     real(dp) :: dt, dt_cfl, t_next, qi, wg, wphi, mean, err, tau, ess, row(3)
     integer :: u, uq, up, uf, ub, uk, st, nstep = 0, nout = 0, steps, first
@@ -69,6 +72,9 @@ program gk_tube_turb
     if (ends_step > 0) call gk_nl_measure_rate(s, st)
     call gk_nl_random_state(s, init_amp, seed)
     gpu = device == 'gpu'
+    if (precision == '') precision = merge('single', 'double', gpu)
+    if (precision /= 'single' .and. precision /= 'double') error stop "gk_tube_turb: precision is 'single' or 'double'"
+    single = precision == 'single' .and. .not. gpu
     t_next = dt_out
     if (checkpoint > 0) then
         inquire (file=trim(out)//'.restart', exist=resumed)
@@ -88,6 +94,10 @@ program gk_tube_turb
         if (.not. resumed) write (uk, '(a)') '# t Q_i(k_y)'
     end if
     allocate (p2y(s%nky), p2x(s%nkx), qt(0), tt(0))
+    if (single) then
+        call gk_nl_single_init(f, s, st)
+        if (st /= 0) error stop 'gk_tube_turb: split collisions have no steps in single precision'
+    end if
     call open_rows(uq, '.q.dat')
     call open_rows(up, '.phi2.dat')
     if (.not. resumed) then
@@ -114,6 +124,12 @@ program gk_tube_turb
             call gk_gpu_advance(card, s%t, t_next, steps, dt_cfl, st)
             if (st /= 0) error stop 'gk_gpu_advance'
             nstep = nstep + steps
+        else if (single) then
+            dt_cfl = gk_nl_single_dt(f)
+            dt = min(dt_cfl, t_next - s%t)
+            call gk_nl_single_rk4(f, real(dt, kind(f%t)), real(dt_cfl, kind(f%t)))
+            s%t = s%t + dt
+            nstep = nstep + 1
         else
             dt_cfl = gk_nl_dt(s)
             dt = min(dt_cfl, t_next - s%t)
@@ -129,6 +145,7 @@ program gk_tube_turb
                 write (ub, '(f12.4, 7es16.8)') s%t, wg + wphi, sums%total, sums%drive, sums%filter, sums%viscosity, sums%ends, sums%collisions
                 write (uk, '(f12.4, *(es12.4))') s%t, sums%q_ky
             else
+                if (single) s%q = f%q
                 qi = gk_nl_heat_flux(s)
                 call gk_nl_energy(s, s%q, wg, wphi)
                 call gk_nl_spectra(s, p2y, p2x)
