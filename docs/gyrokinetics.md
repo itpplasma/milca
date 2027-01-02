@@ -395,6 +395,11 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | maxima of `B` apart by rounding | equal maxima | 2e-8 |
 | collisions with 9 wells and `A`: moments of a given field | matrix times this field | 1e-15 |
 
+- W7-X with kinetic electrons, 384 points, `k_y rho` = 0.4, 0.8, 1.2: 1.3, 1.1 and 1.3 % from GX at `beta` = 1e-4, with 42 trapped and 18 passing cells and 24 energies. The grid of the flux rule (14, 6, 10)
+  adds up to 2 %. GX moves by 1 to 2 % from 32 to 64 Hermite moments, and MILCA by up to 1.7 % on a line twice as long.
+- Modes as long as the line depend on its ends, where (I5) lets no `H` enter and GX damps an eighth of a periodic line on each side. Without this damping the growth rate of GX at `k_y rho` = 0.35 in
+  W7-X rises from 0.080 to 0.101 on one turn, with twice its width it is 0.085. MILCA has 0.082. From `k_y rho` = 0.65 the ends do not matter with Boltzmann electrons.
+
 <a id="derivatives-on-the-line"></a>**Derivatives on the line.** [gk_line_gradient.f90](../src/continuum/gk_line_gradient.f90) gives the derivatives of a root `omega` and of any sum
 `W = sum_s (a_s Gamma_s + b_s Q_s)` of the quasilinear fluxes in all inputs `p`: `B`, `|grad y|^2/B^2`, curvature and grad-B drift at every point, step of the
 line, `beta`, and density, temperature, `f`, `t`, `nu`, `Z_eff` and `g_p` of every species. With the left vector `psi^T M = 0`,
