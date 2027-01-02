@@ -517,8 +517,10 @@ contains
         type(sf_map_t), intent(in) :: map
         type(vmec_flux_t), intent(out) :: state
         character(32) :: reason
-        character(*), parameter :: path = 'wout_map_spectrum.nc'
+        character(:), allocatable :: path
         integer :: status, unit
+        ! The cases run at the same time in one directory
+        path = 'wout_map_spectrum_'//trim(case)//'.nc'
         call sf_write_wout(map, path, 801, status)
         if (status /= 0) error stop 'wout: write'
         call vmec_flux_read(path, 1.0_dp, state, status, reason, anisotropic=.true.)

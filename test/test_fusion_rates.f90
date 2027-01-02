@@ -1,21 +1,46 @@
+module fusion_factors
+    !! S factors for the average. Internal procedures of the program would need trampolines as arguments.
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_fusion_channels, only: channels, channel_product
+    implicit none
+    !> Bosch and Hale (1992), Table IV: B_G [keV^1/2]
+    real(dp), parameter :: gamow(channels) = [34.3827_dp, 31.3970_dp, 31.3970_dp, 68.7508_dp]
+    integer :: channel
+contains
+    !> S factor [keV b] of the present channel
+    real(dp) function s_factor(e)
+        real(dp), intent(in) :: e
+        real(dp) :: product, slope
+        s_factor = 0
+        ! No weight in the average, and the exponential leaves the range of numbers
+        if (gamow(channel)/sqrt(e) > 600) return
+        call channel_product(channel, e, product, slope)
+        s_factor = 1.0e-3_dp*product*exp(gamow(channel)/sqrt(e))
+    end function s_factor
+
+    real(dp) function unity(e)
+        real(dp), intent(in) :: e
+        unity = merge(1.0_dp, 0.0_dp, e > 0)
+    end function unity
+end module fusion_factors
+
 program test_fusion_rates
     !! Cross sections and reactivities of Bosch and Hale against the closed form at low temperature,
     !! a newer evaluation with its errors and the measured S factors
     !! (benchmarks/fusion-rates/README.md): test_fusion_rates SOURCE_DIR
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fusion_factors, only: channel, gamow, s_factor, unity
     use milca_fusion_channels, only: channels, channel_name, channel_product
     use milca_fusion_reactivity, only: maxwellian_reactivity
     use milca_fusion_reactivity_leaves, only: channel_rates, channel_rates_jvp
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), light = 2.99792458e10_dp, barn = 1.0e-24_dp
-    !> Bosch and Hale (1992), Tables IV and VII: B_G [keV^1/2] and reduced mass [keV]
-    real(dp), parameter :: gamow(channels) = [34.3827_dp, 31.3970_dp, 31.3970_dp, 68.7508_dp]
+    !> Bosch and Hale (1992), Table VII: reduced mass [keV]
     real(dp), parameter :: mass(channels) = [1124656.0_dp, 937814.0_dp, 937814.0_dp, 1124572.0_dp]
     !> Their largest deviations from their own R matrix: cross section, reactivity
     real(dp), parameter :: section_error = 0.025_dp
     real(dp), parameter :: fit_error(channels) = [0.0025_dp, 0.003_dp, 0.0035_dp, 0.025_dp]
     character(256) :: root
-    integer :: channel
     logical :: failed = .false.
 
     call get_command_argument(1, root)
@@ -33,22 +58,6 @@ contains
         if (.not. ok) print '(a)', 'FAILED: '//what
         failed = failed .or. .not. ok
     end subroutine require
-
-    !> S factor [keV b] of the present channel
-    real(dp) function s_factor(e)
-        real(dp), intent(in) :: e
-        real(dp) :: product, slope
-        s_factor = 0
-        ! No weight in the average, and the exponential leaves the range of numbers
-        if (gamow(channel)/sqrt(e) > 600) return
-        call channel_product(channel, e, product, slope)
-        s_factor = 1.0e-3_dp*product*exp(gamow(channel)/sqrt(e))
-    end function s_factor
-
-    real(dp) function unity(e)
-        real(dp), intent(in) :: e
-        unity = merge(1.0_dp, 0.0_dp, e > 0)
-    end function unity
 
     real(dp) function peak(k, t) result(rate)
         !! Average of exp(-B/sqrt(E))/E [cm^3/s keV^-1 b^-1] without the series in 1/tau
