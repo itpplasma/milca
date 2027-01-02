@@ -117,6 +117,7 @@ Overview with programs, comparisons and open problems:
 - [Neutral beams: births, heating, current and torque](neutral-beams.md)
 - [Fast ions: deposition, pressure, current and losses for the transport](fast-ions.md)
 - [Loads of beams and lost fast ions on the wall](beam-loads.md)
+- [Guiding centres on the CPU and on the GPU, with derivatives](markers.md)
 
 ## Nonlinear MHD, walls and vacuum response
 

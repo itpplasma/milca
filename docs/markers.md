@@ -1,0 +1,129 @@
+# Guiding centres on the CPU and on the GPU
+
+One pusher follows fast ions in Boozer angles, on the CPU with OpenMP and on one NVIDIA card. Both use the same generated equations, the same field and the same steps.
+`alpha_orbits` takes `device = 'cpu'` (default), `'gpu'` (rates in single precision) or `'gpu-double'`, [model and input](wall-loads.md#confined-region).
+
+| Place | Content |
+|---|---|
+| `gen/gen_boozer_orbit.f90` | equations, tangent and adjoint for Fortran and CUDA |
+| `src/mhd/boozer_mc.f90` | field, births, orbits with collisions, CPU |
+| `src/mhd/boozer_mc_path.f90` | orbits with fixed steps and their derivatives, CPU, tables of the field for the card |
+| `src/mhd/boozer_mc_gpu.cu`, `.f90` | both on the card. CUDA is switched on with `-DMILCA_ENABLE_CUDA=ON` |
+
+## Equations
+
+With \(r=\sqrt s\), \(u=mv_\parallel/(ZeB)\), \(w=\mu/(Ze)\) and the Lagrangian (11) of [wall loads](wall-loads.md#confined-region), the state is
+\(\mathbf y=(r\cos\theta,\,r\sin\theta,\,\zeta,\,u)\), regular at the axis, and
+
+$$
+\dot{\mathbf y}=\mathbf f(\mathbf y;w,k),\qquad k=\frac m{Ze},\qquad H=\frac{u^2B^2}{2k}+wB=\text{const}. \tag{1}
+$$
+
+The same bracket, for any Hamiltonian in the place of \(H\), moves the markers in Alfvén waves (`boozer_motion`, [Alfvén eigenmodes](alfven.md)). FortSym proves \(\dot H=0\).
+Markers of the edge move in space or in a torus without Boozer angles and keep their own equations.
+
+## Derivatives of an orbit
+
+`boozer_mc_path_jvp` and `boozer_mc_gpu_jvp` integrate the variational equation with the stages and weights of the orbit itself,
+
+$$
+\dot{\delta\mathbf y}=\frac{\partial\mathbf f}{\partial\mathbf y}\delta\mathbf y+\frac{\partial\mathbf f}{\partial w}\delta w+\frac{\partial\mathbf f}{\partial k}\delta k, \tag{2}
+$$
+
+and are the derivative of the discrete orbit with fixed steps. The VJP is its transpose, from the last step to the first, and stores 32 bytes per orbit and step.
+
+- Inputs are the birth, \(w\) and \(k\). Derivatives with respect to the field are missing.
+- \(\delta\mathbf y\) of a chaotic orbit grows exponentially. The number of lost particles is a sum of steps, whose derivative this is not.
+
+## Work on the card
+
+- \(B\) and \(B_r/r\) are one quintic spline. Its evaluation takes 90 % of the time of the orbits on the CPU, the equations 3 %. The card evaluates the same spline from polynomials in each cell.
+- Every thread follows one particle and takes the next one when its own has ended, up to 262144 at once.
+- Place and time are double. Field and rates are single with `'gpu'`: an increment of a step is added with a relative error of \(6\times10^{-8}\), and the place does not lose digits.
+- Two measures keep the energy: coefficients of the splines times 120 are whole numbers, exact in single precision, and the error of a step is summed from differences of the rates.
+
+## Errors
+
+| Error | Statement |
+|---|---|
+| step | error per step below `control%tolerance` in the norm of the controller. The change of \(H\) is given for every particle. Neither bounds the error of the place |
+| single precision | measured against double, below |
+| share of losses | standard error from the number of births, `alpha_orbits` |
+| field | deviation of the chart from Boozer angles, printed by `alpha_orbits`. The error of the spline is not estimated |
+
+Precise QA of Landreman and Paul (2022) at the size of a reactor, 2048 alpha particles born at \(s=0.5\), 3 ms, field on \(32\times64\times32\) points, RTX 5060 Ti:
+
+| Tolerance | \(H\), rms, single | double | Lost, single | double | Time (s), single | double |
+|---|---|---|---|---|---|---|
+| \(10^{-7}\) | 1.3e-5 | 1.5e-5 | 137 | 137 | 1.1 | 5.6 |
+| \(10^{-8}\) | 7.7e-7 | 1.5e-6 | 139 | 140 | 1.7 | 9.0 |
+| \(10^{-9}\) | 6.3e-8 | 6.1e-8 | 138 | 138 | 4.3 | 14.0 |
+
+On a finer grid double precision gains more than single. The same births, 1 ms, all runs lose the same 128 of 2048, RTX PRO 6000:
+
+| Grid | Tolerance | \(H\), rms, single | double | Steps, single | double |
+|---|---|---|---|---|---|
+| \(32\times64\times32\) | \(10^{-8}\) | 3.5e-7 | 5.2e-7 | 1.24e7 | 1.23e7 |
+| | \(10^{-9}\) | 4.6e-8 | 2.5e-8 | 2.78e7 | 1.96e7 |
+| | \(10^{-10}\) | 3.6e-8 | 4.0e-9 | 2.24e8 | 3.11e7 |
+| \(64\times128\times128\) | \(10^{-8}\) | 1.1e-6 | 2.7e-8 | 1.24e7 | 1.23e7 |
+| | \(10^{-9}\) | 5.8e-8 | 7.8e-9 | 2.80e7 | 1.96e7 |
+| | \(10^{-10}\) | 3.7e-8 | 3.4e-9 | 2.25e8 | 3.11e7 |
+
+- Below a tolerance of \(10^{-8}\) rounding disturbs the choice of the steps. At \(10^{-10}\) single precision takes 7 times as many and is slower than double, and its energy error stays near 4e-8.
+- At \(10^{-8}\) on the fine grid the energy error of single precision is 40 times that of double. Within 1 ms this changes no loss.
+- Over 1 s it does not show: in W7-X the energy error is 3.5e-4 in single on the card and 4.3e-4 in double on the CPU, in a quasi-helical field 8.6e-4 in both.
+
+Use `'gpu'` with a tolerance of \(10^{-8}\) or \(10^{-9}\) for losses, and `'gpu-double'` where a single orbit counts.
+
+## Time and losses
+
+[One script](../benchmarks/alpha-loss/gpu.py) runs the same 2048 births in MILCA and [SIMPLE](https://github.com/itpplasma/SIMPLE) 2.2.0, 10 ms without collisions, in files of VMEC at the size of a reactor
+([all runs](../benchmarks/alpha-loss/gpu.csv)). For many particles the births are repeated. The card is an RTX PRO 6000 Blackwell Max-Q (single precision), the node has two AMD EPYC 9455 with 96 cores (double).
+Times are those of the orbits, per particle. The rest of a run of MILCA, equilibrium, field and files, takes 9 to 14 s for 2048 and 21 to 29 s for 65536 particles with the card and 8 threads, and 2 to 6 s on the node.
+
+| Equilibrium | Code | Energy error, card / node | Card, 65536 particles (ms) | Node, 16384 particles (ms) | Lost of 2048, card / node |
+|---|---|---|---|---|---|
+| LP-QA | MILCA, \(10^{-8}\) | 6.0e-6 / 1.1e-7 | 0.41 | 2.5 | 151 / 158 |
+| | MILCA, \(10^{-6}\) | 2.1e-4 / 2.1e-4 | 0.16 | 1.0 | 151 / 154 |
+| | SIMPLE, midpoint | not given | 0.042 | 0.095 | 153 / 155 |
+| N3ARE | MILCA, \(10^{-8}\) | 2.8e-6 / 1.7e-6 | 1.1 | 6.8 | 433 / 431 |
+| | MILCA, \(10^{-6}\) | 1.4e-3 / 1.4e-3 | 0.43 | 2.8 | 435 / 443 |
+| | SIMPLE, midpoint | not given | 0.16 | 0.17 | 439 / 435 |
+| W7-X | MILCA, \(10^{-8}\) | 3.6e-6 / 4.3e-6 | 1.7 | 10.4 | 529 / 527 |
+| | MILCA, \(10^{-6}\) | 1.6e-3 / 1.6e-3 | 0.67 | 4.3 | 524 / 525 |
+| | SIMPLE, midpoint | not given | 0.16 | 0.18 | 542 / 542 |
+
+- With many particles one card is 6 times as fast as one node of 96 cores. For 2048 particles both take about the same time, and with the rest of the run the node is faster.
+- SIMPLE is faster than MILCA, 3 to 11 times on the card and 11 to 57 times on the node. It prints no energy error, so this is not yet a comparison at equal error.
+- Against MILCA on the node at \(10^{-8}\), the numbers lost differ by at most 1.8 standard errors, from the births that only one of both runs loses. Those are 0.5 to 1 % of the births in LP-QA, 3 to 4 % in W7-X and 5 to 7 % in N3ARE. Another tolerance alone changes as many.
+
+## Checks
+
+Tests `boozer_mc_path_*`, in a stellarator with 31 of 96 particles lost:
+
+| Check | Result |
+|---|---|
+| polynomials of the cells against the splines of the CPU | 2e-15 |
+| error of the place at half the step | order 4.8 (5) |
+| JVP against differences of fourth order in the step | 3e-8 |
+| \(\delta H\) from the JVP constant along the orbit | 9e-7, error of the steps |
+| VJP against JVP | 7e-13 |
+| card in double against the CPU, 200 steps: place, JVP, VJP | 1e-13, 1e-12, 8e-13 |
+| card in single | 6e-6, 9e-5, 1e-4 |
+| all particles to their end, card in double | same fate for all 96, median difference of \(r\) 6e-11 |
+| card in single | another fate for 1 of 96, as from twice the tolerance. Median difference of \(r\) 3e-4 to 5e-4 on two cards, 5e-4 from twice the tolerance |
+| births with their own energies and weights, 15 % lost, losses on the card against the CPU | 1e-8 in both precisions |
+
+After some hundred transits two orbits with different rounding differ by more than the tolerance, and only numbers of losses can be compared.
+
+## Limits
+
+No collisions, tallies, charge exchange or wall on the card. `alpha_orbits` refuses them there.
+
+## Sources
+
+- R. G. Littlejohn, J. Plasma Phys. 29, 111 (1983): Lagrangian of the guiding centre.
+- R. B. White and M. S. Chance, Phys. Fluids 27, 2455 (1984): orbits in Boozer angles.
+- J. R. Dormand and P. J. Prince, J. Comput. Appl. Math. 6, 19 (1980): steps.
+- M. Landreman and E. Paul, Phys. Rev. Lett. 128, 035001 (2022): equilibrium of the table.
