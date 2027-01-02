@@ -23,15 +23,11 @@
 !! (k) ions of ever higher energy only dilute the others: the growth rate without them within their
 !!     density over their temperature, for both distributions.
 !! (l) fast Maxwellian ions in resonance with their drift, in a uniform field and potential, against the
-<<<<<<< HEAD
 !!     integral over both velocities. Limit: error of the rule in ln E, 5e-4, and of the pitch cells;
-!! (m) the same with the responses to A and dB_par, their field equations included
-=======
-!!     integral over both velocities. Limit: error of the rule in ln E, 5e-4, and of the pitch cells
-!! (m) collisions on a line with many wells, magnetic fluctuations and three parts: moments of a given
+!! (m) the same with the responses to A and dB_par, their field equations included;
+!! (n) collisions on a line with many wells, magnetic fluctuations and three parts: moments of a given
 !!     field against the matrix times this field, which share the orbits but not their sums, the
 !!     heat at a single energy E against E times the density, and M'(omega) against differences
->>>>>>> origin/main
 !! usage: test_gk_line CBC32_EIK
 program test_gk_line
     use, intrinsic :: iso_fortran_env, only: dp => real64
