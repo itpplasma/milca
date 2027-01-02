@@ -10,6 +10,7 @@ program device_engineering
     use milca_conductor_field
     use milca_superconductor
     use milca_coil_stress
+    use milca_power_ledger, only: reaction_energy, neutron_energy, CHANNEL_DT
     use milca_power_plant
     use milca_neutron_shield
     use milca_pulse_length
@@ -500,8 +501,7 @@ contains
         real(dp) :: heating(5), relative(plant_inputs), error, mean, overnight, spread, price(3)
         integer :: stage, i
         if (p_fusion > 0 .and. .not. p_neutron > 0) then
-            ! D-T reaction: 14.07 of 17.59 MeV
-            p_neutron = 14.07_dp/17.59_dp*p_fusion; p_charged = p_fusion - p_neutron
+            p_neutron = neutron_energy(CHANNEL_DT)/reaction_energy(CHANNEL_DT)*p_fusion; p_charged = p_fusion - p_neutron
         end if
         if (.not. min(p_neutron, p_charged, efficiency) > 0) &
             call fail('p_fusion, or p_neutron and p_charged, and efficiency are needed')
@@ -613,7 +613,7 @@ contains
             return
         end if
         ! The error of the margin is absolute: 1 K of 1 K
-        error = norm2([dt(3)*operating*error, dt(1)*db])
+        error = norm2([dt(3)*operating*[error, field_error, 2*size_error], dt(1)*db])
         print '(2x, a44, es12.4, a, f6.2)', 'temperature margin [K]                      ', t - temperature, ' +- ', error
         if (conductor == 'Nb3Sn') then
             call critical_strain(s, b, temperature, operating, limits)

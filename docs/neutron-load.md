@@ -18,7 +18,7 @@ $$\boldsymbol\Omega\cdot\nabla\psi + \Sigma_t\psi = \int\Sigma_s\psi\,d\Omega'dE
 
 - $\Sigma_t = \Sigma_s = 0$ inside of the wall: the mean free path in the plasma is about 1e8 m.
 - Nothing returns from the wall. This drops the scattered neutrons, which are counted [below](#comparison-with-monte-carlo).
-- Isotropic emission at $E_n = 14.08$ MeV. Thermal motion spreads the energy by 2 % (standard deviation at 20 keV). Beams that drive reactions are not included.
+- Isotropic emission at $E_n = 14.07$ MeV of 17.59 MeV per reaction, as in the [power ledger](power-ledger.md). Thermal motion spreads the energy by 2 % (standard deviation at 20 keV). Beams that drive reactions are not included.
 
 What remains is the integral along straight lines. A wall cell with centre $\mathbf c$ and unit normal $\mathbf n$ receives
 
