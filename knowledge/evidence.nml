@@ -338,4 +338,5 @@
 &evidence rung = 'confinement_posterior', step = 'measurements', against = '10 stellarators, each left out', quantity = 'share inside the 68 % interval', deviation = 0.17, error = 0.22, 0.0,
     cause = 'sampling error of 8 of 10', link = 'docs/scaling-laws.md#outside-of-the-set' /
 &evidence rung = 'profile_limit', step = 'codes', against = 'open transport code', needed = 'density ramp with equal cooling factor and transport up to the loss of the steady state' /
-&evidence rung = 'profile_limit', step = 'measurements', against = 'limits of tokamaks and stellarators', needed = 'impurity content and edge temperature of each discharge at the limit' /
+&evidence rung = 'profile_limit', step = 'measurements', against = 'W7-X, 15 collapses with boron on the wall', quantity = 'line-averaged density in the heating power, impurity in coronal equilibrium', deviation = 0.46,
+    cause = 'impurity content known only as a bound and charge states out of equilibrium. Ions that stay 10 ms give a limit up to 40 % below the measured one', link = 'docs/density-limit.md#collapses-of-w7-x' /

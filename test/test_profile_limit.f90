@@ -26,7 +26,10 @@ program test_profile_limit
     case ('heated'); call heated()
     case ('layer'); call layer()
     case ('none'); call none()
-    case ('derivatives'); call derivatives()
+    case ('derivatives')
+        call derivatives(0.0_dp)
+        ! Ions that leave before coronal equilibrium, whose radiation depends on the density
+        call derivatives(5.0e-3_dp)
     case ('passage'); call passage()
     case default; error stop 'unknown case'
     end select
@@ -123,18 +126,40 @@ contains
     end subroutine cylinder
 
     subroutine heated()
-        !! Uniform heating and carbon. The reference integrates from the axis outwards
+        !! Uniform heating and carbon. The reference integrates from the axis outwards. The density has
+        !! a maximum over T_e(0) for the hot plasma and a larger one for a plasma near the edge
+        !! temperature, which the hot one becomes in a jump
         real(dp), parameter :: density = 2.0e19_dp
         type(profile_geometry_t) :: g
         type(profile_model_t) :: model
         type(profile_input_t) :: input
         type(profile_limit_t) :: limit
-        real(dp) :: exact, error(3), x(4), y(4)
-        real(dp), parameter :: golden = (sqrt(5.0_dp) - 1)/2
+        real(dp) :: hot, cool, error(2, 3)
         integer :: k, status
         call cooling_species('C', carbon, status)
-        ! Largest density over the temperature on the axis
-        x = log(100.0_dp) + [0.0_dp, 1 - golden, golden, 1.0_dp]*log(30.0_dp)
+        hot = largest(100.0_dp, 3.0e3_dp); cool = largest(35.0_dp, 60.0_dp)
+        print '(a, 2es13.5)', 'integration from the axis: ', hot, cool
+        model = quiet(); model%chi_e = chi; model%chi_i = chi
+        do k = 1, 3
+            call plasma(50*2**k, density, heat, edge, carbon, f, g, input)
+            call profile_limit(g, model, input, 2.0e3_dp, limit)
+            call report(limit, LIMIT_FOUND)
+            error(:, k) = [limit%first*density/hot, limit%factor*density/cool] - 1
+            print '(i5, 2es13.5, f9.2, i5, 2es11.2)', g%n, limit%first*density, limit%factor*density, &
+                exp(limit%state%u(1, 0)), limit%steps, error(:, k)
+        end do
+        ! Half of the steps of the reference change it by less than 1e-7
+        if (.not. (all(abs(error(1, :)) < [1.0e-5_dp, 1.0e-6_dp, 1.0e-6_dp]) .and. &
+            all(abs(error(2, :)) < [3.0e-5_dp, 1.0e-5_dp, 3.0e-6_dp]))) error stop 'heated'
+    end subroutine heated
+
+    real(dp) function largest(coldest, hottest)
+        !! Largest density over the temperature on the axis between both, by the golden section
+        real(dp), intent(in) :: coldest, hottest
+        real(dp), parameter :: golden = (sqrt(5.0_dp) - 1)/2
+        real(dp) :: x(4), y(4)
+        integer :: k
+        x = log(coldest) + [0.0_dp, 1 - golden, golden, 1.0_dp]*log(hottest/coldest)
         y = [density_of(exp(x(1))), density_of(exp(x(2))), density_of(exp(x(3))), density_of(exp(x(4)))]
         do k = 1, 32
             if (y(2) > y(3)) then
@@ -145,20 +170,8 @@ contains
                 y = [y(2), y(3), density_of(exp(x(3))), y(4)]
             end if
         end do
-        exact = maxval(y)
-        print '(a, es13.5, a, f8.2)', 'integration from the axis: ', exact, ' at T_e(0) = ', exp(x(2))
-        model = quiet(); model%chi_e = chi; model%chi_i = chi
-        do k = 1, 3
-            call plasma(50*2**k, density, heat, edge, carbon, f, g, input)
-            call profile_limit(g, model, input, 2.0e3_dp, limit)
-            call report(limit, LIMIT_FOUND)
-            error(k) = limit%factor*density/exact - 1
-            print '(i5, es13.5, f9.2, i5, es11.2)', g%n, limit%factor*density, &
-                exp(limit%state%u(1, 0)), limit%steps, error(k)
-        end do
-        ! Half of the steps of the reference change it by less than 1e-7
-        if (.not. (abs(error(1)) < 1.0e-5_dp .and. maxval(abs(error(2:))) < 1.0e-6_dp)) error stop 'heated'
-    end subroutine heated
+        largest = maxval(y)
+    end function largest
 
     real(dp) function density_of(centre)
         !! Density with which the temperature falls from centre to that of the edge at rho = 1
@@ -273,8 +286,9 @@ contains
         model%mass = 1; model%width = 0.5_dp
     end subroutine reference
 
-    subroutine derivatives()
+    subroutine derivatives(residence)
         !! Derivatives of the limit against limits at changed inputs
+        real(dp), intent(in) :: residence !! of carbon [s]
         type(profile_geometry_t) :: g
         type(profile_model_t) :: model, m
         type(profile_input_t) :: input, d
@@ -284,6 +298,7 @@ contains
         real(dp) :: top(2), f, error, worst
         integer :: i, j, k
         call reference(60, g, model, input)
+        input%impurity%residence = residence
         call profile_limit(g, model, input, 2.0e3_dp, limit)
         call report(limit, LIMIT_FOUND)
         print '(a, f9.5, a, es10.3)', 'factor ', limit%factor, ', passage [s] ', limit%passage

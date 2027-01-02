@@ -110,7 +110,7 @@
 &rung name = 'profile_exact', field = 'burn', level = 'exact', configuration = 'both', label = 'profiles of constant conductivity' /
 &rung name = 'profile_solver', field = 'burn', level = 'reduced', chain = 'transport', configuration = 'both', label = 'steady profiles of temperature and density', milca = 'profile_transport' /
 &rung name = 'profile_evolution', field = 'burn', level = 'reduced', chain = 'transport', configuration = 'both', label = 'profiles of temperature and density in time', milca = 'profile_evolution', gap = 'species and equilibrium in time' /
-&rung name = 'profile_limit', field = 'burn', level = 'reduced', chain = 'transport', configuration = 'both', label = 'largest density with steady profiles', confidence = 'density limit', milca = 'density_limit', gap = 'measured limits' /
+&rung name = 'profile_limit', field = 'burn', level = 'reduced', chain = 'transport', configuration = 'both', label = 'largest density with steady profiles', confidence = 'density limit', milca = 'density_limit', gap = 'transport of the charge states of the impurity' /
 &rung name = 'radiating_cylinder', field = 'burn', level = 'exact', configuration = 'both', label = 'radiating plasma as an initial value problem' /
 &rung name = 'zero_d', field = 'burn', level = 'empirical', chain = 'fusion', configuration = 'both', label = '0-D power balance', milca = 'operating_map, plasma_chain' /
 &rung name = 'reaction_rates', field = 'burn', level = 'principles', chain = 'fusion', configuration = 'both', label = 'fusion cross sections averaged over energies', confidence = 'nuclear reaction rates', milca = 'fusion_reactivity' /

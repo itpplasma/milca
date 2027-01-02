@@ -97,7 +97,7 @@ module milca_profile_transport
         real(dp), allocatable :: unit(:) !! V'/(a^3 B_r^2) [T^-2]
     end type profile_turbulence_t
 
-    !> Trace impurity in coronal equilibrium at the nodes 0:n: density over n_e and mean charge,
+    !> Trace impurity at the nodes 0:n: density over n_e and mean charge,
     !! held by the solver, which takes the radiation with its slope in T_e. pick: temperatures
     !! [eV] that choose the range of the fitted cooling factor, which jumps between its ranges.
     !! Without pick one range turns into the next, as a path through many states needs it
@@ -105,6 +105,8 @@ module milca_profile_transport
         type(cooling_t) :: atom
         real(dp) :: mass = 0 !! atomic units
         real(dp), allocatable :: fraction(:), charge(:), pick(:)
+        !> Time [s] that an ion stays before a neutral atom replaces it. Coronal equilibrium if 0
+        real(dp) :: residence = 0
     end type profile_impurity_t
 
     !> Hydrogen or helium-3 ions of one energy that slow down where they are born. They heat, react
@@ -469,7 +471,7 @@ contains
         type(fast_yield_t), intent(in), optional :: yields(:)
         real(dp) :: into(2), dinto(2)
         real(dp) :: c(4), dc(4), p(4), dp_(4), main, ions, pair, ratio, lne, dlne, unused
-        real(dp) :: zeff, seen, cooling, slope, heat(2), dheat(2), share(2), dshare(2), born, dborn, &
+        real(dp) :: zeff, seen, cooling, slope, dwell, heat(2), dheat(2), share(2), dshare(2), born, dborn, &
             born_rate(channels), dborn_rate(channels)
         type(fast_slowing_t) :: o
         type(composition_t) :: d
@@ -499,15 +501,18 @@ contains
         end if
         dc(1) = c(1)*(dk(EXCHANGE) + d%pair/pair)
         if (allocated(input%impurity)) then
+            dwell = 0
             associate (heavy => input%impurity)
                 if (allocated(heavy%pick)) then
                     call cooling_rate(heavy%atom, s(1), heavy%pick(k), COOLING_CORONAL, cooling, &
                         slope, unused)
                 else
-                    call cooling_rate_smooth(heavy%atom, s(1), COOLING_CORONAL, cooling, slope)
+                    call cooling_rate_smooth(heavy%atom, s(1), merge(s(3)*heavy%residence, &
+                        COOLING_CORONAL, heavy%residence > 0), cooling, slope, dwell)
+                    if (.not. heavy%residence > 0) dwell = 0
                 end if
                 c(3) = c(3) + heavy%fraction(k)*cooling
-                dc(3) = heavy%fraction(k)*slope*ds(1)
+                dc(3) = heavy%fraction(k)*(slope*ds(1) + dwell*ds(3)/s(3))
             end associate
         end if
         dc(2:3) = dc(2:3) + c(2:3)*dk(RADIATION)
