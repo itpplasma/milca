@@ -1,6 +1,6 @@
 #!/bin/sh
-# Check after a merge: check build | check test [K/N]
-# The workflow keeps build/ and the list of passed tests between runs.
+# Check after a merge: check build | check test
+# The workflow keeps build/ between runs, and with it the list of passed tests.
 # Tests labelled slow run at night.
 set -eu
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}" MPLBACKEND=Agg
@@ -25,5 +25,5 @@ build)
     mv build/ci-files.now build/ci-files
     git rev-parse HEAD > build/ci-commit ;;
 test)
-    ./.github/ci/affected -p "${2:-1/1}" build/ci-passed -LE slow ;;
+    ./.github/ci/affected build/ci-passed -LE slow ;;
 esac

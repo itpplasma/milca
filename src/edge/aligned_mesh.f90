@@ -7,7 +7,7 @@ module milca_aligned_mesh
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_span, FA_OK, FA_BAD_INPUT, FA_FIELD
     use milca_edge_cells, only: quad_ring
     use milca_edge_fieldline, only: fieldline_follow, LINE_HIT
-    use milca_edge_targets, only: edge_mesh_t, mesh_nearest
+    use milca_edge_targets, only: edge_mesh_t, mesh_inside, mesh_nearest
     implicit none
     private
     public :: aligned_cells_t, aligned_build, aligned_onto, aligned_open, aligned_rims, &
@@ -155,8 +155,9 @@ contains
     end subroutine aligned_build
 
     !> Triangles of the wall that the legs at the plates end on, what a line from the centre of the cell
-    !> meets or else the nearest one. FA_BAD_INPUT where the wall is not at the plate, farther
-    !> from the middle of its side than aligned_corners reaches.
+    !> meets or else the nearest one. A plate may lie behind the wall by less than half of its cell.
+    !> FA_BAD_INPUT beyond that, or where it lies in front of the wall by more than
+    !> aligned_corners reaches.
     subroutine aligned_onto(m, field, wall, status)
         type(fa_mesh_t), intent(inout) :: m
         class(edge_field_t), intent(in) :: field
@@ -168,8 +169,10 @@ contains
         do l = 1, m%nlegs
             if (m%tri(l) == 0) cycle
             a = m%from(l)
-            call mesh_nearest(wall, m%xend(:, l), 2*beyond_plate* &
-                norm2(m%xend([1, 3], l) - m%x([1, 3], a)), xe, near)
+            associate (away => norm2(m%xend([1, 3], l) - m%x([1, 3], a)))
+                call mesh_nearest(wall, m%xend(:, l), merge(2*beyond_plate, 1.0_dp, &
+                    mesh_inside(wall, m%xend(:, l)))*away, xe, near)
+            end associate
             if (near == 0) return
             call fieldline_follow(field, wall, [m%x(1, a), 0.0_dp, m%x(3, a)], &
                 m%dir(l)*nint(sign(1.0_dp, m%b(2, a))), m%length(l)/(20*m%x(1, a)), &

@@ -1,6 +1,6 @@
-# Merges land at once, without a required check. After a merge to main the build
-# job builds what changed, and six check jobs share the tests that read anything
-# that changed (.github/ci/affected). The nightly run does the whole suite with the slow
+# Merges land at once, without a required check. After a merge to main the check
+# job builds what changed and runs the tests that read anything that changed
+# (.github/ci/affected). The nightly run does the whole suite with the slow
 # tests. A nightly run of an unchanged main is skipped, except on Sundays.
 # Everything runs in the gcc:16 image (GNU Fortran 16 on Debian), with the Debian
 # packages that .github/ci/apt-packages lists, one per line.
@@ -20,7 +20,7 @@ concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  build:
+  check:
     if: github.event_name == 'push' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     container: gcc:16
@@ -28,8 +28,6 @@ jobs:
     permissions:
       contents: read
       actions: write # to delete the builds before the last two
-    outputs:
-      key: build-${{ env.SYSTEM }}-${{ github.run_id }}-${{ github.run_attempt }}
     env:
       GIT_TERMINAL_PROMPT: 0
       MPLBACKEND: Agg
@@ -59,13 +57,14 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           echo "SYSTEM=$( (gfortran -v 2>&1; dpkg-query -W) | sha256sum | cut -c1-16)" >> "$GITHUB_ENV"
-      - name: Last build
+      - name: Last build and passed tests
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
           key: build-${{ env.SYSTEM }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: build-${{ env.SYSTEM }}-
       - name: Build
+        id: build
         run: |
           # Tests of permission errors need a user that file modes bind, so
           # they do not run as the container's root.
@@ -74,13 +73,19 @@ jobs:
           git config --system --add safe.directory "$GITHUB_WORKSPACE"
           exec setpriv --reuid=ci --regid=ci --init-groups env HOME=/home/ci \
             ./.github/ci/check build
-      - name: Keep the build
+      - name: Tests
+        run: |
+          exec setpriv --reuid=ci --regid=ci --init-groups env HOME=/home/ci \
+            ./.github/ci/check test
+      - name: Keep the build and the passed tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
           key: build-${{ env.SYSTEM }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Delete the builds before the last two
         # One takes 1 GB of the 10 GB that the repository has for all caches
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -88,86 +93,6 @@ jobs:
           caches=$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/caches
           api "$caches?key=build-&sort=created_at&direction=desc&per_page=100" |
             jq -r '.actions_caches[2:][].id' | while read -r id; do api -X DELETE "$caches/$id"; done
-  check:
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4, 5, 6]
-    runs-on: ubuntu-latest
-    container: gcc:16
-    timeout-minutes: 360
-    permissions:
-      contents: read
-    env:
-      GIT_TERMINAL_PROMPT: 0
-      MPLBACKEND: Agg
-      DEBIAN_FRONTEND: noninteractive
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Base packages
-        run: |
-          apt-get update -qq
-          apt-get install -y -qq --no-install-recommends cmake ninja-build curl ca-certificates jq python3 zstd > /dev/null
-          # The image installs GCC under /usr/local; tests that run with a
-          # minimal PATH expect a distribution's /usr/bin.
-          for t in gcc g++ gfortran cpp gcc-ar gcc-nm gcc-ranlib gcov; do
-            ln -sf "/usr/local/bin/$t" "/usr/bin/$t"
-          done
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 50
-          persist-credentials: false
-      - name: Repository packages
-        if: hashFiles('.github/ci/apt-packages') != ''
-        run: grep -v '^#' .github/ci/apt-packages | xargs apt-get install -y -qq --no-install-recommends > /dev/null
-      - name: The build
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build
-          key: ${{ needs.build.outputs.key }}
-          fail-on-cache-miss: true
-      - name: Tests passed before
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ci-passed
-          key: check-passed-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: check-passed-
-      - name: Tests
-        run: |
-          # Tests of permission errors need a user that file modes bind, so
-          # they do not run as the container's root.
-          useradd -u 1001 -m ci 2> /dev/null || true
-          [ ! -f ci-passed ] || mv ci-passed build/ci-passed
-          chown -R ci "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
-          git config --system --add safe.directory "$GITHUB_WORKSPACE"
-          exec setpriv --reuid=ci --regid=ci --init-groups env HOME=/home/ci \
-            ./.github/ci/check test ${{ matrix.part }}/6
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: passed-${{ matrix.part }}
-          path: build/ci-passed
-          if-no-files-found: ignore
-          retention-days: 1
-  passed:
-    # The tests that passed in any part need no second run
-    needs: check
-    if: ${{ !cancelled() && needs.check.result != 'skipped' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: passed-*
-      - run: sort -u passed-*/ci-passed > ci-passed
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ci-passed
-          key: check-passed-${{ github.run_id }}-${{ github.run_attempt }}
   nightly-checked:
     # Fast tests built with -fcheck=all and signalling-NaN initialisation
     # (debug preset): unallocated arrays, out-of-bounds indices and

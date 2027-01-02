@@ -4028,12 +4028,18 @@ contains
             xl = m%xend([1, 3], l) + 0.05_dp*2*(m%xend([1, 3], l) - m%x([1, 3], m%from(l)))
             call require(cell_of(tiles, [xl(1), 0.0_dp, xl(2)]) == m%from(l), 'cell beyond a plate')
         end do
-        call mesh_add_revolution(far, 1, reshape([1.0_dp, floor_z - 0.01_dp, 2.35_dp, floor_z - 0.01_dp, &
-            2.35_dp, 1.1_dp, 1.0_dp, 1.1_dp, 1.0_dp, floor_z - 0.01_dp], [2, 5]), 0.0_dp, 2*pi, 360)
-        call mesh_finalize(far, 64)
-        m2 = m
-        call aligned_onto(m2, sv, far, st)
-        call require(st /= FA_OK, 'plates apart from the wall')
+        ! Cells may reach through the wall, here by a fifth of their length, but not end that far from
+        ! it or have their centres behind it.
+        do i = 1, 3
+            line(1) = floor_z + 1e-3_dp*merge(4, merge(-4, 12, i == 2), i == 1)
+            far = edge_mesh_t()
+            call mesh_add_revolution(far, 1, reshape([1.0_dp, line(1), 2.35_dp, line(1), &
+                2.35_dp, 1.1_dp, 1.0_dp, 1.1_dp, 1.0_dp, line(1)], [2, 5]), 0.0_dp, 2*pi, 360)
+            call mesh_finalize(far, 64)
+            m2 = m
+            call aligned_onto(m2, sv, far, st)
+            call require((st == FA_OK) .eqv. i == 1, 'plates at a moved wall')
+        end do
         m%grid%planes = 16; m%grid%substeps = 4
         allocate (power(1, m%nlegs), load(1, wall%ntri))
         power(1, :) = merge(real([(l, l=1, m%nlegs)], dp), 0.0_dp, m%tri > 0)
