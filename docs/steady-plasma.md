@@ -230,7 +230,8 @@ the states at 0.9 to 1.1 times the limit. $\beta_N=\beta aB/I$ with the volume a
 - At 440 kA $\partial\ln p_0/\partial\ln I=-18$, so the difference of 3 % is 0.2 % in the current.
 - With $q$ just below 5 at the edge, at 0.9 times the limit of 260 kA, GPEC.jl finds a weakly unstable mode of the edge, and stability again at 0.97. The table holds the last change to unstable.
 - At 200 kA $\iota=0.5$ lies outside of the plasma and no cells are packed. With 192 or 384 cells packed at $\iota=0.2$, 1/4 and 1/3, 0.9 $p_0$ stays stable with $\delta=10^{-6}$, and $\gamma^2$ at 1.1 $p_0$ changes by less than 1e-3.
-  On 1601 instead of 401 surfaces and 384 packed cells one mode (3, -1) at $\iota=1/3$ remains at 0.9 $p_0$, with $\gamma^2$ just above $\delta$. Its cause is open.
+  Cells packed at $\iota=1/3$ alone leave a mode (3, -1) with $\gamma^2=$ 1.9e-7, 8.1e-7 and 3.3e-6 $v_A^2/R_0^2$ for 192, 384 and 768 cells. It is the [round-off of the continuum at zero](stability-flux-coordinates.md#family-spectrum): four times
+  larger for half the cell width, and the same within 15 % at 0.5 $p_0$, with a fixed edge, twice the radial elements of the state or 401 to 3201 surfaces.
 - Energies of GPEC.jl with 12 or 16 harmonics beyond the resonant ones, an accuracy of 1e-3 or 1e-4 and the edge at a flux of 0.9999 or 0.999 move its limit by 2e-4, at 440 kA by 1 %.
 
 **The limit with fast ions.** 40 % of the pressure belong to fast ions with $T_\perp/T_\parallel$ at $B_c=1$ T, the field on the axis. $P$ is the volume average of
