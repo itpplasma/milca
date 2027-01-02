@@ -18,12 +18,13 @@ module milca_joint_model
     !> Unknowns. The transfer is the spread between the classes, the next three are the deviations of the classes in
     !! its units. The spreads are those between devices and between plasmas of a device
     integer, parameter, public :: LEVEL = 1, ELECTRONS = 2, RESIDUAL = 3, LIMIT_I = 4, LIMIT_E = 5, LOSSES = 6, &
-        EXPONENT_Q = 7, BARRIER = 8, BARRIER_SPHERICAL = 9, BORDER = 10, EXPONENT_SIZE = 11, CRITICAL = 12, &
-        EXPONENT_BETA = 13, EXPONENT_COLLISIONS = 14, TRANSFER = 15, CLASS_1 = 16, SPREAD_FLUX = 19, &
-        SPREAD_BARRIER = 20, ROW_FLUX = 21, ROW_BARRIER = 22, ERROR_SCALE = 23, unknowns = 23
+        EXPONENT_Q = 7, BARRIER = 8, BARRIER_SPHERICAL = 9, BARRIER_Q = 10, BARRIER_DENSITY = 11, BARRIER_BETA = 12, &
+        BORDER = 13, EXPONENT_SIZE = 14, CRITICAL = 15, EXPONENT_BETA = 16, EXPONENT_COLLISIONS = 17, TRANSFER = 18, &
+        CLASS_1 = 19, SPREAD_FLUX = 22, SPREAD_BARRIER = 23, ROW_FLUX = 24, ROW_BARRIER = 25, ERROR_SCALE = 26, &
+        unknowns = 26
     character(24), parameter, public :: unknown_name(unknowns) = [character(24) :: 'turbulence', 'electrons_over_ions', &
         'residual_over_ions', 'threshold_ions', 'threshold_electrons', 'collisions', 'q_exponent', 'barrier', &
-        'barrier_spherical', 'border_stellarator', 'size_exponent', 'critical_size', 'beta_exponent', &
+        'barrier_spherical', 'barrier_q', 'barrier_density', 'barrier_beta', 'border_stellarator', 'size_exponent', 'critical_size', 'beta_exponent', &
         'collision_exponent', 'transfer', 'class_conventional', 'class_spherical', 'class_stellarator', 'device_flux', &
         'device_barrier', 'plasma_flux', 'plasma_barrier', 'temperature_errors']
     !> Measured quantities that count
@@ -31,9 +32,11 @@ module milca_joint_model
 
     !> Centres and widths of the normal priors. The spreads and the transfer are positive halves of them
     type :: joint_prior_t
-        real(dp) :: centre(unknowns) = 0
-        real(dp) :: width(unknowns) = [1.0_dp, 0.92_dp, 0.69_dp, 0.3_dp, 0.25_dp, 0.2_dp, 0.3_dp, 0.18_dp, 1.0_dp, 0.69_dp, &
-            0.15_dp, 0.41_dp, 0.3_dp, 0.3_dp, 0.5_dp, 1.0_dp, 1.0_dp, 1.0_dp, 0.3_dp, 0.3_dp, 0.3_dp, 0.3_dp, 0.5_dp]
+        real(dp) :: centre(unknowns) = [0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.8_dp, &
+            0.0_dp, 0.3_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+            0.0_dp, 0.0_dp]
+        real(dp) :: width(unknowns) = [1.0_dp, 0.92_dp, 0.69_dp, 0.3_dp, 0.25_dp, 0.2_dp, 0.3_dp, 0.18_dp, 1.0_dp, 0.4_dp, &
+            0.3_dp, 0.15_dp, 0.69_dp, 0.15_dp, 0.41_dp, 0.3_dp, 0.3_dp, 0.5_dp, 1.0_dp, 1.0_dp, 1.0_dp, 0.3_dp, 0.3_dp, 0.3_dp, 0.3_dp, 0.5_dp]
     end type joint_prior_t
 
     !> One measured plasma. y: logarithms, error: their standard deviations, 0 without a measurement
@@ -46,6 +49,8 @@ module milca_joint_model
         logical :: counts = .true. !! in the likelihood
     end type joint_plasma_t
 
+    !> Kinds of plasmas: classes, and stellarators with a measured temperature at the boundary
+    integer, parameter :: kinds = classes + 1
     !> Inputs of the surfaces: the first nine changes of milca_plasma_response
     integer, parameter :: inputs = EDGE, degree = 3, kept = COLLISIONALITY
     !> Deviations of every plasma that are integrated out: share of the electrons, impurity, width of the heating, peaking
@@ -67,16 +72,20 @@ module milca_joint_model
         !> Responses of each plasma: (term, response, row), their errors (response, row) and their slopes in the quiet
         !! deviations (response, deviation, row)
         real(dp), allocatable :: surface(:, :, :), rms(:, :), slope(:, :, :)
-        real(dp) :: reference(3) = 0 !! of size_law_t
+        real(dp) :: reference(3) = 0 !! of size_law_t, fixed by the first surfaces
+        logical :: has_reference = .false.
+        real(dp) :: base(inputs, kinds) = 0 !! changes of each kind of plasma from which the surfaces count
         !> ln S of each plasma at the centre, from which its surfaces count the turbulence. They then hold in the
-        !! middle of the range that the plasma takes
-        real(dp), allocatable :: offset(:)
+        !! middle of the range that the plasma takes. height: the same for the factor on its barrier
+        real(dp), allocatable :: offset(:), height(:)
         logical, allocatable :: fine(:)
     contains
         procedure :: groups => joint_groups
         procedure :: learn => joint_learn
         procedure :: law => joint_law
+        procedure :: barrier_law => joint_barrier
         procedure :: shift => joint_shift
+        procedure :: widths => joint_widths
         procedure :: rows => joint_rows
         procedure :: density => joint_density
         procedure :: simulate => joint_simulate
@@ -116,19 +125,20 @@ contains
         end do
     end function joint_unknowns
 
-    subroutine joint_learn(self, centre, width, points, seed, status)
-        !! Surfaces through the exact responses at normal points around `centre` with `width`. The reference of the
-        !! size law is the mean of the local numbers of all plasmas at the centre without reduction in small devices
+    subroutine joint_learn(self, x0, width, points, seed, status)
+        !! Surfaces through the exact responses at normal points with `width` around the changes at the unknowns x0. The reference of the
+        !! size law is the mean of the local numbers of all plasmas at the first x0 without reduction in small devices
         class(joint_model_t), intent(inout) :: self
-        real(dp), intent(in) :: centre(inputs), width(inputs)
+        real(dp), intent(in) :: x0(unknowns), width(inputs)
         integer, intent(in) :: points
         integer(int64), intent(in) :: seed
         type(fortnum_status_t), intent(out) :: status
         type(rng_t) :: generator
         type(size_law_t), parameter :: plain = size_law_t()
-        real(dp) :: x(inputs, points), change(changes), value(responses), other(responses)
+        real(dp) :: centre(inputs), x(inputs, points), change(changes), value(responses), other(responses)
         real(dp), allocatable :: y(:, :), local(:, :)
         type(size_law_t) :: law
+        type(barrier_law_t) :: top
         integer :: n, k, i
         logical :: good
         n = size(self%row)
@@ -137,40 +147,45 @@ contains
             do i = 1, inputs
                 call rng_normal(generator, x(i, k))
             end do
-            x(:, k) = centre + width*x(:, k)
+            x(:, k) = width*x(:, k)
         end do
-        call self%basis%setup(centre, width, degree, x, status)
+        call self%basis%setup([(0.0_dp, i=1, inputs)], width, degree, x, status)
         if (status%code /= FORTNUM_OK) return
-        if (allocated(self%surface)) deallocate (self%surface, self%rms, self%slope, self%fine, self%offset)
+        if (allocated(self%surface)) deallocate (self%surface, self%rms, self%slope, self%fine, self%offset, self%height)
         allocate (self%surface(self%basis%terms, kept, n), self%rms(kept, n), self%slope(kept, quiet, n), self%fine(n), &
-            self%offset(n))
+            self%offset(n), self%height(n))
         allocate (y(points, kept), local(3, n)); self%fine = .true.; self%slope = 0
-        change = 0; change(:inputs) = centre
-        !$omp parallel do schedule(dynamic) private(value, good)
+        do i = 1, kinds
+            change = self%shift(x0, min(i, classes), i > classes); self%base(:, i) = change(:inputs)
+        end do
+        top = self%barrier_law(x0)
+        !$omp parallel do schedule(dynamic) private(change, value, good)
         do k = 1, n
-            call plasma_response(self%row(k)%plasma, change, plain, value, good)
+            change = 0; change(:inputs) = self%base(:, kind_of(self%row(k)))
+            call plasma_response(self%row(k)%plasma, change, plain, value, good, top=top)
             self%fine(k) = good; local(:, k) = value(GYRORADIUS:COLLISIONALITY)
         end do
         if (.not. all(self%fine)) then
             call status_set(status, FORTNUM_DOMAIN_ERROR, 'no steady state at the centre')
             return
         end if
-        self%reference = sum(local, 2)/n
-        law = size_law_t(critical=exp(self%prior%centre(CRITICAL))/120, reference=self%reference)
-        !$omp parallel do schedule(dynamic) private(i, change, value, other, good) firstprivate(y)
+        if (.not. self%has_reference) self%reference = sum(local, 2)/n
+        self%has_reference = .true.; law = self%law(x0)
+        !$omp parallel do schedule(dynamic) private(i, change, value, other, good, centre) firstprivate(y)
         do k = 1, n
+            centre = self%base(:, kind_of(self%row(k)))
             change = 0; change(:inputs) = centre
-            call plasma_response(self%row(k)%plasma, change, law, value, good, self%offset(k))
+            call plasma_response(self%row(k)%plasma, change, law, value, good, self%offset(k), top=top, height=self%height(k))
             self%fine(k) = good
             do i = 1, points
-                change = 0; change(:inputs) = moved(x(:, i), self%offset(k))
+                change = 0; change(:inputs) = moved(centre + x(:, i), self%offset(k), self%height(k))
                 call plasma_response(self%row(k)%plasma, change, plain, value, good)
                 self%fine(k) = self%fine(k) .and. good
                 y(i, :) = value(:kept)
             end do
             call self%basis%coefficients(y, self%surface(:, :, k), self%rms(:, k))
             do i = 1, quiet
-                change = 0; change(:inputs) = moved(centre, self%offset(k))
+                change = 0; change(:inputs) = moved(centre, self%offset(k), self%height(k))
                 change(EDGE + i) = step(i); call plasma_response(self%row(k)%plasma, change, plain, value, good)
                 self%fine(k) = self%fine(k) .and. good
                 change(EDGE + i) = -step(i); call plasma_response(self%row(k)%plasma, change, plain, other, good)
@@ -188,6 +203,15 @@ contains
         law = size_law_t(size=x(EXPONENT_SIZE), beta=x(EXPONENT_BETA), collisions=x(EXPONENT_COLLISIONS), &
             critical=exp(x(CRITICAL))/120, reference=self%reference)
     end function joint_law
+
+    pure function joint_barrier(self, x) result(top)
+        class(joint_model_t), intent(in) :: self
+        real(dp), intent(in) :: x(unknowns)
+        type(barrier_law_t) :: top
+        associate (unused => self%reference)
+        end associate
+        top = barrier_law_t(safety=x(BARRIER_Q), density=x(BARRIER_DENSITY), beta=x(BARRIER_BETA))
+    end function joint_barrier
 
     pure function joint_shift(self, x, class, border_known) result(change)
         !! Changes of the transport of a class of devices, without the deviation of one device
@@ -213,6 +237,31 @@ contains
         end select
     end function joint_shift
 
+    pure function joint_widths(self, x) result(width)
+        !! Widths for surfaces that cover the draws x(unknowns, draw) around their mean
+        class(joint_model_t), intent(in) :: self
+        real(dp), intent(in) :: x(:, :)
+        real(dp) :: width(inputs)
+        !> The points reach further than the draws. The factor on the turbulence and the deviations of single plasmas add to
+        !! the strengths, those of the barrier to the edge
+        real(dp), parameter :: wider = 1.5_dp, feedback = 0.3_dp, least = 0.03_dp
+        real(dp) :: mean(unknowns), centre(changes), change(changes), square(inputs)
+        integer :: c, k
+        mean = sum(x, 2)/size(x, 2); width = least
+        do c = 1, classes
+            if (.not. any(self%row%class == c)) cycle
+            centre = self%shift(mean, c, .false.); square = 0
+            do k = 1, size(x, 2)
+                change = self%shift(x(:, k), c, .false.)
+                square = square + (change(:inputs) - centre(:inputs))**2/size(x, 2)
+            end do
+            square([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL, EDGE]) = &
+                square([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL, EDGE]) + feedback**2
+            square(RIPPLE) = ripple_width**2
+            width = max(width, wider*sqrt(square))
+        end do
+    end function joint_widths
+
     subroutine joint_rows(self, x, mean, row, row_variance, group, group_variance, variance, good)
         !! Expected logarithms (measured, row) and the loadings (measured, deviation, row) of everything that is
         !! integrated out
@@ -220,17 +269,20 @@ contains
         real(dp), intent(in) :: x(unknowns)
         real(dp), intent(out) :: mean(:, :), row(:, :, :), row_variance(:, :), group(:, :, :), group_variance(:), variance(:, :)
         logical, intent(out) :: good
-        integer, parameter :: kinds = classes + 1
-        !> Nodes along the factor of the turbulence. A surface of degree 3 is a cubic along them
-        real(dp), parameter :: node(0:degree) = [-3.0_dp, -1.0_dp, 1.0_dp, 3.0_dp]
-        real(dp) :: change(changes), term(self%basis%terms, 0:degree, 2, kinds), slope(self%basis%terms, inputs), &
-            ripples(self%basis%terms, 0:degree, kinds)
-        real(dp) :: line(0:degree, kept), side(0:degree, kept), rip(0:degree, kept), weight(0:degree), dweight(0:degree)
-        real(dp) :: f, df, ds(3), local(3), force(kept), along(kept), edged(kept), z
+        integer, parameter :: nodes = (degree + 1)**2
+        !> Nodes along the factors on the turbulence and on the pressure of the barrier. A surface of degree 3 is a cubic
+        !! along each of them
+        real(dp), parameter :: node(0:degree) = [-3.0_dp, -1.0_dp, 1.0_dp, 3.0_dp], ledge(0:degree) = node/2
+        real(dp) :: change(changes), term(self%basis%terms, 0:degree, 0:degree, kinds), slope(self%basis%terms, inputs), &
+            ripples(self%basis%terms, 0:degree, kinds), spare(self%basis%terms)
+        real(dp) :: line(nodes, kept), rip(0:degree, kept), weight(nodes, 0:2), flux_weight(0:degree)
+        real(dp) :: f(2), jacobian(2, 2), determinant, ds(3), local(3), along(kept), edged(kept), z(2), move(2)
         type(size_law_t) :: law
-        integer :: k, i, j, kind
+        type(barrier_law_t) :: top
+        integer :: k, i, j, m, kind
         logical :: used(kinds)
-        law = self%law(x); good = .true.; mean = 0; row = 0; group = 0; variance = 1; row_variance = 0
+        law = self%law(x); top = self%barrier_law(x)
+        good = .true.; mean = 0; row = 0; group = 0; variance = 1; row_variance = 0
         used = .false.
         do k = 1, size(self%row)
             used(kind_of(self%row(k))) = .true.
@@ -238,40 +290,57 @@ contains
         do kind = 1, kinds
             if (.not. used(kind)) cycle
             change = self%shift(x, min(kind, classes), kind > classes)
+            change(:inputs) = change(:inputs) - self%base(:, kind)
             do j = 0, degree
-                call self%basis%evaluate(moved(change(:inputs), node(j)), term(:, j, 1, kind), slope)
-                term(:, j, 2, kind) = slope(:, EDGE); ripples(:, j, kind) = slope(:, RIPPLE)
+                do m = 0, degree
+                    call self%basis%evaluate(moved(change(:inputs), node(j), ledge(m)), term(:, j, m, kind), slope)
+                end do
+                if (kind < STELLARATOR) cycle
+                call self%basis%evaluate(moved(change(:inputs), node(j), 0.0_dp), spare, slope)
+                ripples(:, j, kind) = slope(:, RIPPLE)
             end do
         end do
         group_variance = [x(SPREAD_FLUX)**2, x(SPREAD_BARRIER)**2, quiet_device**2]
         do k = 1, size(self%row)
             kind = kind_of(self%row(k))
-            line = matmul(transpose(term(:, :, 1, kind)), self%surface(:, :, k))
-            side = matmul(transpose(term(:, :, 2, kind)), self%surface(:, :, k))
-            ! Newton's method for z = ln S - offset at the local numbers, which are cubics in z
+            do m = 0, degree
+                line(m*(degree + 1) + 1:(m + 1)*(degree + 1), :) = matmul(transpose(term(:, :, m, kind)), self%surface(:, :, k))
+            end do
+            ! Newton's method for z = (ln S - offset, ln of the factor on the barrier - height), which follow from the local
+            ! numbers and the energy, cubics in z
             z = 0
             do i = 1, 40
-                call cubic(z, weight, dweight)
-                local = matmul(weight, line(:, GYRORADIUS:COLLISIONALITY))
-                f = size_factor(law, local) - self%offset(k) - z
+                call cubics(z, weight)
+                local = matmul(weight(:, 0), line(:, GYRORADIUS:COLLISIONALITY))
+                f = [size_factor(law, local) - self%offset(k), 0.0_dp] - z
                 ds = [law%size - 3/(1 + (exp(local(1))/law%critical)**(-3)), law%beta, law%collisions]
-                df = dot_product(ds, matmul(dweight, line(:, GYRORADIUS:COLLISIONALITY))) - 1
-                if (abs(f) < 1e-9_dp) exit
+                jacobian(1, :) = matmul(matmul(ds, transpose(line(:, GYRORADIUS:COLLISIONALITY))), weight(:, 1:))
+                jacobian(2, :) = 0
+                if (self%row(k)%class /= STELLARATOR) then
+                    f(2) = barrier_factor(top, self%row(k)%plasma, dot_product(weight(:, 0), line(:, ENERGY)), 0.0_dp) &
+                        - self%height(k) - z(2)
+                    jacobian(2, :) = top%beta*matmul(line(:, ENERGY), weight(:, 1:))
+                end if
+                jacobian(1, 1) = jacobian(1, 1) - 1; jacobian(2, 2) = jacobian(2, 2) - 1
+                determinant = jacobian(1, 1)*jacobian(2, 2) - jacobian(1, 2)*jacobian(2, 1)
+                if (maxval(abs(f)) < 1e-9_dp) exit
+                move = f
+                if (stable()) move = -against(f)
                 ! Within the range of the surfaces
-                z = max(-5.0_dp, min(5.0_dp, z + max(-1.0_dp, min(1.0_dp, merge(-f/df, f, df < -0.05_dp)))))
+                z = max([-5.0_dp, -2.5_dp], min([5.0_dp, 2.5_dp], z + max(-1.0_dp, min(1.0_dp, move))))
             end do
-            if (.not. abs(f) < 1e-6_dp .or. .not. df < -0.05_dp) then
+            if (.not. maxval(abs(f)) < 1e-6_dp .or. .not. stable()) then
                 good = .false.
                 return
             end if
-            mean(:, k) = matmul(weight, line(:, :measured))
-            along = matmul(dweight, line); edged = matmul(weight, side)
-            ! A push changes the plasma, and the plasma the factor S. The factor df is that of this feedback
-            force = along; row(:, 1, k) = total(force); group(:, 1, k) = row(:, 1, k)
-            row(:, 2, k) = total(edged); group(:, 2, k) = row(:, 2, k)
+            mean(:, k) = matmul(weight(:, 0), line(:, :measured))
+            along = matmul(weight(:, 1), line); edged = matmul(weight(:, 2), line)
+            ! A push changes the plasma, and the plasma the factors on turbulence and barrier
+            row(:, 1, k) = total(along, 0.0_dp); group(:, 1, k) = row(:, 1, k)
+            row(:, 2, k) = total(edged, 0.0_dp); group(:, 2, k) = row(:, 2, k)
             row_variance(:, k) = [x(ROW_FLUX)**2, x(ROW_BARRIER)**2, quiet_row**2]
             do i = 1, quiet
-                row(:, 2 + i, k) = total(self%slope(:, i, k))
+                row(:, 2 + i, k) = total(self%slope(:, i, k), merge(top%density, 0.0_dp, EDGE + i == DENSITY))
                 if (i <= 4) group(:, 2 + i, k) = row(:, 2 + i, k)
             end do
             row(:, per_row, k) = 1
@@ -281,7 +350,8 @@ contains
                 group(:, 2, k) = 0
                 row_variance(2, k) = merge(known_border**2, x(ROW_BARRIER)**2, self%row(k)%border_known)
                 rip = matmul(transpose(ripples(:, :, kind)), self%surface(:, :, k))
-                group(:, 6, k) = 0; row(:, 6, k) = total(matmul(weight, rip)); row_variance(6, k) = ripple_width**2
+                call cubic(z(1), node, flux_weight)
+                group(:, 6, k) = 0; row(:, 6, k) = total(matmul(flux_weight, rip), 0.0_dp); row_variance(6, k) = ripple_width**2
                 group(:, 3, k) = 0; row(:, 3, k) = 0; group(:, 5, k) = 0; row(:, 5, k) = 0
             end if
             variance(:, k) = self%row(k)%error**2
@@ -290,25 +360,52 @@ contains
             variance(:, k) = variance(:, k) + self%rms(:measured, k)**2
         end do
     contains
-        pure integer function kind_of(p)
-            type(joint_plasma_t), intent(in) :: p
-            kind_of = merge(classes + 1, p%class, p%class == STELLARATOR .and. p%border_known)
-        end function kind_of
+        pure logical function stable()
+            !! The feedbacks do not run away
+            stable = jacobian(1, 1) < -0.05_dp .and. jacobian(2, 2) < -0.05_dp .and. determinant > 0.05_dp
+        end function stable
 
-        pure function total(push) result(y)
-            real(dp), intent(in) :: push(:)
-            real(dp) :: y(measured)
-            y = push(:measured) + along(:measured)*dot_product(ds, push(GYRORADIUS:COLLISIONALITY))/(-df)
+        pure function against(b) result(y)
+            !! Solution of jacobian y = b
+            real(dp), intent(in) :: b(2)
+            real(dp) :: y(2)
+            y = [jacobian(2, 2)*b(1) - jacobian(1, 2)*b(2), jacobian(1, 1)*b(2) - jacobian(2, 1)*b(1)]/determinant
+        end function against
+
+        pure function total(push, barrier) result(y)
+            !! barrier: direct effect of the push on the factor on the barrier
+            real(dp), intent(in) :: push(:), barrier
+            real(dp) :: y(measured), b(2)
+            b = [dot_product(ds, push(GYRORADIUS:COLLISIONALITY)), 0.0_dp]
+            if (self%row(k)%class /= STELLARATOR) b(2) = top%beta*push(ENERGY) + barrier
+            b = -against(b)
+            y = push(:measured) + along(:measured)*b(1) + edged(:measured)*b(2)
         end function total
 
-        pure subroutine cubic(z, weight, dweight)
-            !! Lagrange polynomials on the nodes and their derivatives
-            real(dp), intent(in) :: z
-            real(dp), intent(out) :: weight(0:degree), dweight(0:degree)
-            integer :: a, b, c
-            real(dp) :: part
-            weight = 1; dweight = 0
+        pure subroutine cubics(z, weight)
+            !! Products of Lagrange polynomials on the nodes and their derivatives to z(1) and z(2)
+            real(dp), intent(in) :: z(2)
+            real(dp), intent(out) :: weight(nodes, 0:2)
+            real(dp) :: w1(0:degree), d1(0:degree), w2(0:degree), d2(0:degree)
+            integer :: a
+            call cubic(z(1), node, w1, d1); call cubic(z(2), ledge, w2, d2)
             do a = 0, degree
+                associate (i => a*(degree + 1))
+                    weight(i + 1:i + degree + 1, 0) = w1*w2(a); weight(i + 1:i + degree + 1, 1) = d1*w2(a)
+                    weight(i + 1:i + degree + 1, 2) = w1*d2(a)
+                end associate
+            end do
+        end subroutine cubics
+
+        pure subroutine cubic(z, node, weight, slope)
+            !! Lagrange polynomials on the nodes and their derivatives
+            real(dp), intent(in) :: z, node(0:degree)
+            real(dp), intent(out) :: weight(0:degree)
+            real(dp), intent(out), optional :: slope(0:degree)
+            integer :: a, b, c
+            real(dp) :: part, sum_
+            do a = 0, degree
+                weight(a) = 1; sum_ = 0
                 do b = 0, degree
                     if (b == a) cycle
                     weight(a) = weight(a)*(z - node(b))/(node(a) - node(b))
@@ -316,18 +413,25 @@ contains
                     do c = 0, degree
                         if (c /= a .and. c /= b) part = part*(z - node(c))/(node(a) - node(c))
                     end do
-                    dweight(a) = dweight(a) + part
+                    sum_ = sum_ + part
                 end do
+                if (present(slope)) slope(a) = sum_
             end do
         end subroutine cubic
     end subroutine joint_rows
 
-    pure function moved(change, z) result(there)
-        !! exp(z) times the turbulence
-        real(dp), intent(in) :: change(inputs), z
+    pure integer function kind_of(p)
+        type(joint_plasma_t), intent(in) :: p
+        kind_of = merge(kinds, p%class, p%class == STELLARATOR .and. p%border_known)
+    end function kind_of
+
+    pure function moved(change, z, e) result(there)
+        !! exp(z) times the turbulence and exp(e) times the pressure at the edge
+        real(dp), intent(in) :: change(inputs), z, e
         real(dp) :: there(inputs)
         there = change
         there([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL]) = change([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL]) + z
+        there(EDGE) = change(EDGE) + e
     end function moved
 
     subroutine joint_density(self, x, by_device, good, deviation, covariance, expected)

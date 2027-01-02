@@ -8,11 +8,11 @@ program test_joint_model
     use milca_plasma_response
     implicit none
     integer, parameter :: n = 3
-    type(joint_model_t) :: model, world
+    type(joint_model_t) :: model, near, world
     type(joint_prior_t) :: prior
     type(fortnum_status_t) :: status
     type(rng_t) :: generator
-    real(dp) :: x(unknowns), change(changes), exact(responses, n), up(responses), down(responses), around(EDGE), within(EDGE)
+    real(dp) :: x(unknowns), change(changes), exact(responses, n), up(responses), down(responses), within(EDGE)
     real(dp) :: mean(measured, n), row(measured, 9, n), rv(9, n), group(measured, 9, n), gv(9), variance(measured, n), &
         sum_(measured, n), square(measured, n), by(n), best(n), worst
     real(dp), parameter :: h = 0.05_dp
@@ -33,12 +33,13 @@ program test_joint_model
         model%row(k)%error(ENERGY:CENTRE_I) = 0.1_dp
     end do
     call model%groups()
-    around = 0; within = [0.6_dp, 0.6_dp, 0.6_dp, 0.15_dp, 0.15_dp, 0.15_dp, 0.3_dp, 0.2_dp, 0.3_dp]
-    call model%learn(around, within, 700, 5_int64, status)
+    within = [0.6_dp, 0.6_dp, 0.6_dp, 0.15_dp, 0.15_dp, 0.15_dp, 0.3_dp, 0.2_dp, 0.3_dp]
+    call model%learn(prior%centre, within, 700, 5_int64, status)
     call check('surfaces', real(abs(status%code - FORTNUM_OK), dp), 0.5_dp)
     call check('error of the surfaces', maxval(model%rms(:measured, :)), 0.03_dp)
     x([LEVEL, ELECTRONS, RESIDUAL, LIMIT_I, EXPONENT_Q, BARRIER]) = [0.3_dp, -0.3_dp, 0.2_dp, -0.1_dp, 0.2_dp, 0.1_dp]
     x([EXPONENT_SIZE, EXPONENT_BETA, EXPONENT_COLLISIONS]) = [-0.1_dp, 0.2_dp, 0.1_dp]
+    x([BARRIER_Q, BARRIER_DENSITY, BARRIER_BETA]) = [1.1_dp, 0.3_dp, 0.45_dp]
     x([TRANSFER, CLASS_1, CLASS_1 + 1, BARRIER_SPHERICAL]) = [0.3_dp, 0.5_dp, -1.0_dp, -0.3_dp]
     call model%rows(x, mean, row, rv, group, gv, variance, good)
     call check('solved', merge(0.0_dp, 1.0_dp, good), 0.5_dp)
@@ -46,7 +47,7 @@ program test_joint_model
         change = model%shift(x, model%row(k)%class, .false.)
         call check('class of the device', abs(change(EDGE) - merge(-0.2_dp, 0.1_dp, k == 3)) + abs(change(STRENGTH_I) &
             - 0.3_dp - 0.3_dp*merge(-1.0_dp, 0.5_dp, k == 3)), 1e-14_dp)
-        call plasma_response(model%row(k)%plasma, change, model%law(x), exact(:, k), good)
+        call plasma_response(model%row(k)%plasma, change, model%law(x), exact(:, k), good, top=model%barrier_law(x))
         ! Feedback on the turbulence enlarges the error of a surface by less than 2, and 4 standard errors
         call check('expected logarithms', maxval(abs(exact(:measured, k) - mean(:, k))/model%rms(:measured, k)), 8.0_dp)
         call check('their size against the errors', maxval(model%rms(:measured, k))/0.3_dp, 0.1_dp)
@@ -56,14 +57,24 @@ program test_joint_model
                 change = model%shift(x, model%row(k)%class, .false.)
                 if (j == 1) change(:STRENGTH_RESIDUAL) = change(:STRENGTH_RESIDUAL) + i*h
                 if (j == 2) change(EDGE) = change(EDGE) + i*h
-                if (i < 0) call plasma_response(model%row(k)%plasma, change, model%law(x), down, good)
-                if (i > 0) call plasma_response(model%row(k)%plasma, change, model%law(x), up, good)
+                if (i < 0) call plasma_response(model%row(k)%plasma, change, model%law(x), down, good, &
+                    top=model%barrier_law(x))
+                if (i > 0) call plasma_response(model%row(k)%plasma, change, model%law(x), up, good, &
+                    top=model%barrier_law(x))
             end do
             worst = maxval(abs((up(:measured) - down(:measured))/(2*h) - group(:, j, k)))
             call check('effect of a deviation of the device', worst, 0.06_dp)
             call check('not zero', 0.02_dp/maxval(abs(group(:, j, k))), 0.5_dp)
         end do
     end do
+
+    ! Surfaces around another point hold there, with the same reference of the size law
+    near = model
+    call near%learn(x, 0.3_dp*within, 300, 6_int64, status)
+    call near%rows(x, mean, row, rv, group, gv, variance, good)
+    call check('surfaces around a point', maxval(abs(exact(:measured, :) - mean)), 2e-3_dp)
+    call check('their reference', maxval(abs(near%reference - model%reference)), 1e-14_dp)
+    call model%rows(x, mean, row, rv, group, gv, variance, good)
 
     ! The density is highest, on average, where the measurements come from
     call rng_seed(generator, 11_int64, status)

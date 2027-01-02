@@ -27,24 +27,39 @@ program joint_posterior
     type(fortnum_status_t) :: status
     character(1024) :: input, table, prefix
     character(32) :: left_out(most), prior_name(most)
-    real(dp) :: prior_scale(most), prior_centre(most), around(EDGE), within(EDGE), truth(unknowns)
+    real(dp) :: prior_scale(most), prior_centre(most), within(EDGE), truth(unknowns)
     integer :: points, exact, cells, seed, live, batch, slices, draws, synthetic
+    real(dp) :: alpha_effect !! width of the effect of alpha heating on turbulence, for which there is no measurement
     logical :: use_energy, use_temperature, use_centre, sample
     real(dp), allocatable :: x(:, :), weight(:)
+    integer :: k
     integer(int64) :: t0, t1, rate
-    namelist /run/ table, prefix, left_out, prior_name, prior_scale, prior_centre, around, within, points, exact, cells, seed, &
-        live, batch, slices, draws, synthetic, use_energy, use_temperature, use_centre, sample
+    namelist /run/ table, prefix, left_out, prior_name, prior_scale, prior_centre, within, points, exact, cells, seed, &
+        live, batch, slices, draws, synthetic, use_energy, use_temperature, use_centre, sample, alpha_effect
     call get_command_argument(1, input)
     call system_clock(t0, rate)
     call read_input()
     call model%groups()
     call stamp('read', size(model%row))
-    call model%learn(around, within, points, int(seed, int64), status)
+    call model%learn(model%prior%centre, within, points, int(seed, int64), status)
     if (status%code /= FORTNUM_OK) call fail(status%msg)
     call report_surfaces()
     call stamp('surfaces', points)
     if (synthetic > 0) call make_data()
     if (.not. sample) stop
+    ! A rough posterior shows where the surfaces have to be good
+    options = nested_options_t(live=100, batch=batch, slices=15, draws=500, seed=int(seed, int64) + 33_int64)
+    call nested_sample(unknowns, joint_likelihood, options, model, fit, status)
+    if (status%code /= FORTNUM_OK) call fail(status%msg)
+    allocate (x(unknowns, size(fit%u, 2)))
+    do k = 1, size(x, 2)
+        x(:, k) = joint_unknowns(model%prior, fit%u(:, k))
+    end do
+    call model%learn(sum(x, 2)/size(x, 2), model%widths(x), points, int(seed, int64) + 1_int64, status)
+    if (status%code /= FORTNUM_OK) call fail(status%msg)
+    call report_surfaces()
+    call stamp('surfaces around the posterior', points)
+    deallocate (x)
     options = nested_options_t(live=live, batch=batch, slices=slices, draws=draws, seed=int(seed, int64) + 77_int64)
     call nested_sample(unknowns, joint_likelihood, options, model, fit, status)
     if (status%code /= FORTNUM_OK) call fail(status%msg)
@@ -70,9 +85,9 @@ contains
         namelist /target/ name, class, case, external, current, field, density, major, elongation, aspect, mass, zeff, fuel, &
             share, peaking
         table = ''; prefix = 'joint'; left_out = ''; prior_name = ''; prior_scale = 1; prior_centre = 0
-        around = 0; within = [1.3_dp, 1.3_dp, 1.1_dp, 0.3_dp, 0.25_dp, 0.3_dp, 0.5_dp, 0.3_dp, 0.6_dp]
+        within = [1.3_dp, 1.3_dp, 1.1_dp, 0.3_dp, 0.25_dp, 0.3_dp, 0.5_dp, 0.3_dp, 0.6_dp]
         points = 700; exact = 200; cells = 40; seed = 1; live = 400; batch = 32; slices = 0; draws = 2000; synthetic = 0
-        use_energy = .true.; use_temperature = .true.; use_centre = .true.; sample = .true.
+        use_energy = .true.; use_temperature = .true.; use_centre = .true.; sample = .true.; alpha_effect = 0.2_dp
         open (newunit=io, file=trim(input), status='old', action='read', iostat=st)
         if (st /= 0) call fail('cannot open '//trim(input))
         read (io, nml=run, iostat=st, iomsg=reason)
@@ -325,7 +340,8 @@ contains
             !$omp parallel do schedule(dynamic) private(change, value, good) reduction(+:missing)
             do i = 1, size(model%row)
                 change = model%shift(x(:, j), model%row(i)%class, model%row(i)%border_known)
-                call plasma_response(model%row(i)%plasma, change, model%law(x(:, j)), value, good)
+                call plasma_response(model%row(i)%plasma, change, model%law(x(:, j)), value, good, &
+                    top=model%barrier_law(x(:, j)))
                 if (.not. good) missing = missing + 1
                 y(:, i) = merge(value(:measured), expected(:, i), good)
             end do
@@ -347,17 +363,17 @@ contains
     end subroutine correct
 
     subroutine predict()
-        !! Every target at every draw with new deviations of a device of its class, by the exact model
+        !! Every target at every draw with new deviations of a device of its class, and of a plasma, by the exact model
         integer, parameter :: d = 9
         real(dp) :: change(changes), value(responses), e(d), q
-        real(dp), allocatable :: out(:, :, :)
+        real(dp), allocatable :: out(:, :, :), push_(:, :, :)
         logical, allocatable :: fine(:, :)
         type(rng_t) :: generator
         type(fortnum_status_t) :: info
         integer :: k, g, i, io
         logical :: good
-        real(dp), parameter :: quiet(4) = [0.15_dp, 0.3_dp, 0.2_dp, 0.07_dp], alpha_effect = 0.2_dp
-        allocate (out(responses + 1, size(x, 2), size(goal)), fine(size(x, 2), size(goal)))
+        real(dp), parameter :: quiet(4) = [0.15_dp, 0.3_dp, 0.2_dp, 0.07_dp]
+        allocate (out(responses + 1, size(x, 2), size(goal)), fine(size(x, 2), size(goal)), push_(d, size(x, 2), size(goal)))
         do g = 1, size(goal)
             !$omp parallel do schedule(dynamic) private(generator, info, e, i, change, value, good, q)
             do k = 1, size(x, 2)
@@ -366,19 +382,20 @@ contains
                     call rng_normal(generator, e(i))
                 end do
                 change = model%shift(x(:, k), goal(g)%class, .false.)
-                associate (push => x(SPREAD_FLUX, k)*e(1) + alpha_effect*e(7))
+                associate (push => x(SPREAD_FLUX, k)*e(1) + alpha_effect*e(7) + x(ROW_FLUX, k)*e(8))
                     change([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL]) = change([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL]) + push
                 end associate
                 if (goal(g)%class == STELLARATOR) then
                     change(RIPPLE) = 0.5_dp*e(3)
                 else
-                    change(EDGE) = change(EDGE) + x(SPREAD_BARRIER, k)*e(2)
+                    change(EDGE) = change(EDGE) + x(SPREAD_BARRIER, k)*e(2) + x(ROW_BARRIER, k)*e(9)
                     change([SHARE, CHARGE, WIDTH, PEAK]) = quiet*e(3:6)
                 end if
-                call plasma_response(goal(g)%plasma, change, model%law(x(:, k)), value, good)
+                call plasma_response(goal(g)%plasma, change, model%law(x(:, k)), value, good, &
+                    top=model%barrier_law(x(:, k)))
                 q = 0
                 if (good) q = exp(value(FUSION_POWER))/goal(g)%external
-                out(:, k, g) = [value, q]; fine(k, g) = good
+                out(:, k, g) = [value, q]; push_(:, k, g) = e; fine(k, g) = good
             end do
             print '(/, 2a)', 'Target ', trim(goal(g)%name)
             print '(a, i0, a, i0)', 'without a steady plasma below 500 keV: ', count(.not. fine(:, g)), ' of ', size(x, 2)
@@ -393,10 +410,11 @@ contains
         end do
         open (newunit=io, file=trim(prefix)//'-targets.csv', status='replace', action='write')
         write (io, '(a)') 'target,draw,solved,energy,te_mean,te0,ti_mean,ti0,te_local,ti_local,gyroradius,beta,collisionality,'// &
-            'fusion_power,heating_power,edge_share,q'
+            'fusion_power,heating_power,edge_share,q,device_flux,device_barrier,share,charge,width,peak,alpha,plasma_flux,'// &
+            'plasma_barrier'
         do g = 1, size(goal)
             do k = 1, size(x, 2)
-                write (io, '(a, ",", i0, ",", l1, *(",", es13.5))') trim(goal(g)%name), k, fine(k, g), out(:, k, g)
+                write (io, '(a, ",", i0, ",", l1, *(",", es13.5))') trim(goal(g)%name), k, fine(k, g), out(:, k, g), push_(:, k, g)
             end do
         end do
         close (io)

@@ -9,6 +9,7 @@ program test_plasma_response
     logical :: failed = .false.
     call similarity()
     call feedback()
+    call barrier()
     call cold()
     if (failed) error stop 1
 contains
@@ -79,6 +80,30 @@ contains
         call plasma_response(tokamak, change, size_law_t(), a, good)
         call check('more turbulence, less energy', a(ENERGY) - b(ENERGY), -0.01_dp)
     end subroutine feedback
+
+    subroutine barrier()
+        !! The barrier at q, density and beta_p of the plasma that it produces, with beta_p from the definition
+        type(plasma_t) :: tokamak
+        type(barrier_law_t) :: top
+        real(dp), parameter :: current = 2.5e6_dp, field = 2.7_dp, line = 6e19_dp, major = 2.95_dp, a = 0.9_dp, k = 1.7_dp, &
+            pi = acos(-1.0_dp), mu0 = 4e-7_dp*pi
+        real(dp) :: value(responses), other(responses), change(changes), height, bp, beta, q, expected
+        logical :: good
+        tokamak = plasma_tokamak(current, field, line, 1.5e7_dp, major, k, a/major, 2.0_dp, 40)
+        top = barrier_law_t(safety=1.2_dp, density=0.4_dp, beta=0.5_dp); change = 0; change(DENSITY) = log(1.1_dp)
+        call plasma_response(tokamak, change, size_law_t(), value, good, top=top, height=height)
+        call check('barrier: solved', merge(0.0_dp, 1.0_dp, good), 0.5_dp)
+        bp = mu0*current/(2*pi*a*sqrt((1 + k**2)/2))
+        ! Mean pressure is 2/3 of the energy per volume
+        beta = 2*mu0*(exp(value(ENERGY))*2/(3*2*pi**2*major*a**2*k))/bp**2
+        q = 2*pi*a**2*field/(mu0*major*current)*(1 + k**2)/2
+        expected = (q/3)**(-1.2_dp)*(1.1_dp*line*1e-20_dp*pi*a**2/(current*1e-6_dp)/0.5_dp)**0.4_dp*sqrt(beta)
+        call check('barrier: factor is that of the plasma', abs(exp(height)/expected - 1), 1e-8_dp)
+        call check('barrier: far from one', 0.05_dp/abs(height), 1.0_dp)
+        change(EDGE) = height
+        call plasma_response(tokamak, change, size_law_t(), other, good)
+        call check('barrier: same plasma', maxval(abs(value - other)), 1e-7_dp)
+    end subroutine barrier
 
     subroutine cold()
         !! Nearly no heating: both temperatures are those of the barrier, and averages have closed forms
