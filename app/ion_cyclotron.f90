@@ -126,16 +126,15 @@ program ion_cyclotron
     end do
     if (len_trim(fields_file) > 0) call write_fields()
     parts(:, 1) = matmul(parts, share(:nt))
-    if (errors) then
-        ! The resonances are as wide as a cell, so the error falls with the first power of the waves
-        ! at the slowest and is then three times the change
-        change(:, 1) = 3*abs(matmul(change, share(:nt)))
-        print '(a)', '# species, share of the absorbed power, its numerical error'
-        print '(a8, 2f10.5)', (label(s), parts(s, 1), change(s, 1), s=1, ns)
-    else
-        print '(a)', '# species, share of the absorbed power'
-        print '(a8, f10.5)', (label(s), parts(s, 1), s=1, ns)
-    end if
+    print '(a)', '# species, share of the absorbed power'
+    do s = 1, ns
+        print '(a8, f10.5)', label(s), parts(s, 1)
+    end do
+    ! Power moves from one species to another, so the largest change stands for all of them: that of
+    ! one can vanish by chance. The resonances are as wide as a cell, and where this limits the
+    ! solution the error falls with the first power of the waves and is three times the change
+    if (errors) print '(a, f10.5)', '# numerical error of the shares', &
+        3*maxval(abs(matmul(change, share(:nt))))
     if (modes(2) > 1) call report()
 contains
     subroutine solve_wave(i, modes, plane, wave)
