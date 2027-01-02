@@ -22,6 +22,7 @@ The input ([example](https://github.com/itpplasma/milca/blob/main/examples/profi
 | `density`, `edge` | factors on the given density and on both edge temperatures | 1 |
 
 It prints central values, stored energy and powers over time, the profiles at the end with the errors from the time steps and from the cells, and the
-[account of power](https://github.com/itpplasma/milca/blob/main/docs/power-ledger.md) at the end, whose thermal balance contains the change of the stored energy.
+[account of power](https://github.com/itpplasma/milca/blob/main/docs/power-ledger.md) at the end, whose thermal balance contains the change of the stored energy. The value `energy confinement` is the stored
+energy over the heating power. The times in the account subtract that change where they have to.
 
 Fast ions heat without delay. The surfaces and the safety factor do not change. `mode_radii`, `kinetic_radii` and `tungsten` are for steady profiles only.
