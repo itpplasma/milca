@@ -214,6 +214,25 @@ $v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R
 
 The last step of the search changes $p_0$ by 2e-4, 96 instead of 144 cells by 4e-4. $\partial\ln p_0/\partial\ln I=3.36$ at the limit.
 
+**Current.** The same tokamak at 200 to 440 kA against the energies of free modes $n=1$ of GPEC.jl ([script](../benchmarks/state-stability/gpec_limit.py)), which reads the surfaces of
+the states at 0.9 to 1.1 times the limit. $\beta_N=\beta aB/I$ with the volume average of the pressure. $p_0$ with $\delta=10^{-5}$, and $\delta\to0$ linear in $\gamma$:
+
+| $I$ [kA] | $q$ at the edge | $p_0$ [kPa], $\delta=10^{-5}$ | $\delta\to0$ | GPEC.jl | difference | $\beta_N$ [%] |
+|---|---|---|---|---|---|---|
+| 200 | 6.66 | 13.60 | 13.52 | 13.45 | 0.5 % | 2.07 |
+| 260 | 5.05 | 20.62 | 20.51 | 20.48 | 0.2 % | 2.39 |
+| 320 | 4.06 | 28.05 | 27.89 | 27.85 | 0.2 % | 2.62 |
+| 360 | 3.55 | 30.26 | 30.11 | 29.99 | 0.4 % | 2.50 |
+| 400 | 3.22 | 40.86 | 40.66 | 40.60 | 0.1 % | 3.02 |
+| 440 | 2.77 | 19.36 | 18.95 | 18.39 | 3 % | 1.30 |
+
+- The limit does not grow with $I$ alone. $\beta_N$ lies between 2.1 and 3.0 above $q=3$ at the edge and falls to 1.3 below.
+- At 440 kA $\partial\ln p_0/\partial\ln I=-18$, so the difference of 3 % is 0.2 % in the current.
+- With $q$ just below 5 at the edge, at 0.9 times the limit of 260 kA, GPEC.jl finds a weakly unstable mode of the edge, and stability again at 0.97. The table holds the last change to unstable.
+- At 200 kA $\iota=0.5$ lies outside of the plasma and no cells are packed. With 192 or 384 cells packed at $\iota=0.2$, 1/4 and 1/3, 0.9 $p_0$ stays stable with $\delta=10^{-6}$, and $\gamma^2$ at 1.1 $p_0$ changes by less than 1e-3.
+  On 1601 instead of 401 surfaces and 384 packed cells one mode (3, -1) at $\iota=1/3$ remains at 0.9 $p_0$, with $\gamma^2$ just above $\delta$. Its cause is open.
+- Energies of GPEC.jl with 12 or 16 harmonics beyond the resonant ones, an accuracy of 1e-3 or 1e-4 and the edge at a flux of 0.9999 or 0.999 move its limit by 2e-4, at 440 kA by 1 %.
+
 **The limit with fast ions.** 40 % of the pressure belong to fast ions with $T_\perp/T_\parallel$ at $B_c=1$ T, the field on the axis. $P$ is the volume average of
 $(p_\parallel+p_\perp)/2$ at the limit, 10.84 kPa with the thermal plasma alone. Columns 3 and 4: change of $P$ if the surface averages
 of the isotropic pressure replace the fast ions:
@@ -281,7 +300,25 @@ $\pm2$ %:
 | circular tokamak, $R_0/a=3$, 1 MA, 8 kPa | $(1,-1)$ | 0.33941 | 5e-8 | 5e-9 less | 5e-7 | 1.4810 | 1.4814 | 0.00072 | 0.00072 |
 | | $(3,-2)$ | 0.81896 | 1e-7 | 2e-7 less | 3e-7 | 1.0384 | 1.0387 | -0.01050 | -0.01049 |
 
-The script also holds a quasi-axisymmetric stellarator and W7-X with current. Their comparison is not finished.
+DESC, which minimises the force error on Zernike polynomials ([script](../benchmarks/state-stability/desc_surfaces.py)), finds 0.339410 and 0.818959 in this
+tokamak with 12 radial and 12 poloidal orders.
+
+Two stellarators with current, $s$ at a number of radial elements and of poloidal and toroidal harmonics. VMEC++ with 14 harmonics for the quasi-axisymmetric one and 16 for W7-X,
+51, 101 (W7-X 201) and up to 401 surfaces, extrapolated. Its error is the change with the harmonics (10 to 18 in W7-X):
+
+| Case | $(m,n)$ | 10, 8 | 16, 10 | 24, 12 | VMEC++ | its error | difference |
+|---|---|---|---|---|---|---|---|
+| quasi-axisymmetric, 2.7 MA, 200 kPa | $(5,-3)$ | 0.39096 | 0.39078 | 0.39066 | 0.39053 | 1e-5 | 1e-4 |
+| | $(2,-1)$ | 0.73208 | 0.73172 | 0.73144 | 0.73183 | 1e-5 | -4e-4 |
+| | $(7,-3)$ | 0.97460 | 0.97485 | 0.97476 | 0.97485 | 1e-5 | -9e-5 |
+| W7-X, 50 kA, no pressure | $(5,-5)$ | 0.81695 (12, 8) | 0.81743 | 0.81851 | 0.81656 | 1e-4 | 2e-3 |
+
+- $\partial s/\partial\ln I$ agrees within 1 %.
+- DESC with 8 and 10 radial, poloidal and toroidal orders: 0.3900 and 0.3904, 0.7331 and 0.7325, 0.9748 and 0.9740 in the quasi-axisymmetric one (force error 8e-5), 0.811 and 0.819 in W7-X (5e-4).
+- Both codes differ by about 1e-4 in $\iota$, with changing sign along $s$. W7-X has little shear, $d\iota/ds=0.05$ at this surface, so that 1e-4 in $\iota$ moves it by 2e-3.
+- In W7-X harmonics beyond 12 bring the surface back towards VMEC++: $s=0.8179$ with 16 elements and 16 harmonics.
+- `rational_s_band` of one surface can be small by chance, because it is the difference of two resolutions times a factor. In W7-X it is 2.6e-3 with 16 elements and 10 harmonics, and 4e-5 with 24
+  and 12, where the true error is 2e-3.
 
 **ITER with less current** ([input](../examples/steady-plasma/iter-sequence.nml)), pressure and bootstrap current over field as at 15 MA, $\chi_\perp/\chi_\parallel=10^{-9}$. Position
 $\rho=\sqrt s$ and full width $W$:

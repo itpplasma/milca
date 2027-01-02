@@ -42,6 +42,7 @@ program test_state_stability
     case ('kink')
         settings = family//"free = T"; peaking = 0.25_dp
         call slopes([character(11) :: 'pressure', 'current', 'flux', 'density'], 1.0e-4_dp)
+        call packing()
     case ('hot')
         share = 0.5_dp
         settings = family//"free = T"; peaking = 0.25_dp
@@ -386,6 +387,16 @@ contains
         found = studied(state(parameter, change), parameter, change)
         rate = found%rate
     end function rate
+
+    subroutine packing()
+        ! A rational surface outside of the plasma packs no cells at the edge
+        real(dp) :: even, absent
+        even = rate('none', 0.0_dp)
+        settings = trim(settings)//", pack = 100, pack_w = 0.01, pack_iota = 5"
+        absent = rate('none', 0.0_dp)
+        print '(a,2es16.8)', 'rate with even cells, packed at an absent surface:', even, absent
+        if (.not. abs(absent - even) <= 1e-9_dp*even) error stop 'cells packed at the edge'
+    end subroutine packing
 
     function studied(map, parameter, change) result(found)
         type(sf_map_t), intent(in) :: map

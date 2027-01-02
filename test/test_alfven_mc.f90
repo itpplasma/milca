@@ -14,6 +14,8 @@
 !!    it is but exchanges the signs of v_par. Trapped orbits counted by that
 !!    sign miss those about a stagnation point and fail it.
 !! 8. Losses in a large wave do not depend on the time step.
+!! With arguments the table of docs/alfven.md instead: test_alfven_mc T_KEV MARKERS PERIODS SEED,
+!! or T_KEV points POINTS SPEEDS HARMONICS, or T_KEV surfaces SURFACES PITCHES SPEEDS HARMONICS.
 module test_alfven_mc_types
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_fow_drive, only: fow_species_t
@@ -91,6 +93,10 @@ program test_alfven_mc
     sp%kappa = 2.5_dp
     sp%temperature = 20.0e3_dp*qe
 
+    if (command_argument_count() > 0) then
+        call table()
+        stop
+    end if
     call test_collisions()
     call test_invariant()
     call test_axis()
@@ -594,6 +600,52 @@ contains
         call check(abs(flip(3)/dp_ds(3) - 1) < 1.0e-6_dp, 'trapped power under (-Z e, -B)')
         call check(abs(sum(flip)/sum(dp_ds) - 1) < 1.0e-6_dp, 'power under (-Z e, -B)')
     end subroutine test_power
+
+    subroutine table()
+        type(alfven_mc_options_t) :: opt
+        type(alfven_mc_result_t) :: res
+        character(20) :: a(6)
+        real(dp) :: p(3), error, confined, total
+        real(dp), allocatable :: s(:), w(:)
+        integer :: j, k, n, m, st, last, speeds
+        a = ''
+        do j = 1, min(6, command_argument_count())
+            call get_command_argument(j, a(j))
+        end do
+        read (a(1), *) total
+        sp%temperature = total*1.0e3_dp*qe
+        select case (a(2))
+        case ('points')
+            read (a(3:5), *) n, m, last
+            call fow_power_points(bf, mode, sp, [0.0_dp, 1.0_dp], n, 4, [(k, k=-last, last)], m, 4.0_dp, p, &
+                error, st, confined)
+            if (st /= FOW_OK) error stop 'fow_power_points'
+            print '(a, 2es12.4, f9.5)', 'points: power, its error, confined share ', sum(p), error, confined
+        case ('surfaces')
+            read (a(3:6), *) n, m, speeds, last
+            allocate (s(n), w(n))
+            call gauss_legendre_ab(n, s_in, 1.0_dp, s, w)
+            total = 0
+            !$omp parallel do private(p, st) reduction(+:total) schedule(dynamic)
+            do j = 1, n
+                call fow_power_surface(bf, mode, sp, s(j), m, [(k, k=-last, last)], speeds, 4.0_dp, p, st, &
+                    label=FOW_LABEL_POSITION)
+                if (st /= FOW_OK) error stop 'fow_power_surface'
+                total = total + w(j)*sum(p)
+            end do
+            !$omp end parallel do
+            print '(a, es12.4)', 'surfaces: power ', total
+        case default
+            read (a(2:4), *) opt%n_particles, n, opt%seed
+            opt%steps_per_cycle = 20
+            opt%nonlinear = .false.
+            opt%t_end = n*twopi/mode%omega
+            call alfven_mc_power(bf, mode, sp, opt, res, st)
+            if (st /= ALFVEN_MC_OK) error stop 'alfven_mc_power'
+            print '(a, 2es12.4, 2f9.5)', 'markers: power, its error, confined share, its error ', res%power, &
+                res%power_se, 1 - res%lost_fraction, res%lost_se
+        end select
+    end subroutine table
 
     subroutine test_wave_losses()
         type(alfven_mc_options_t) :: opt
