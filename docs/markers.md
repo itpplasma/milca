@@ -159,6 +159,7 @@ The midpoint rule for the same 2048 births over 10 ms on 32 threads of one EPYC 
 | W7-X | 52.1 | 22.1, 29 / 41 | 2.64, 31 / 32 | 0.97, 38 / 39 | 1.8e-3 / 1.6e-3 |
 
 - The midpoint rule is 5 to 8 times as fast as the adaptive steps at a like error of the energy. Ions lost within 0.1 ms leave at the same time within 4e-4 (median).
+- Ten times longer, over 0.1 s in LP-QA, the error of the energy of the adaptive steps at \(10^{-6}\) is ten times larger, 2.2e-3, that of the midpoint rule is 8.3e-5. It takes 10 s, the adaptive steps at \(10^{-8}\) take 126 s with 1.1e-6.
 - SIMPLE needs 1.6 to 2.7 times less time still. It computes in single precision, MILCA on the CPU in double.
 - On the card SIMPLE is 3 to 11 times faster than MILCA. It prints no energy error. Taken from its orbits, with 2048 births on the CPU, it is 2.6e-5 in LP-QA, 3.4e-3 in N3ARE and 3.6e-3 in W7-X.
 - The times of the node in this table are those of the adaptive steps before the joint evaluation of the splines, which takes 41 to 46 % of the time at \(10^{-6}\).
