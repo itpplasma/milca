@@ -229,7 +229,7 @@ fall from 3·10¹⁶ m⁻³ at the edge to 10¹³ m⁻³ in the core, an assumpt
 - Collisions move the guiding centre only with `classical_diffusion`, on the CPU ([effect](#against-ascot5)).
 - The rounding of a marker depends on the others that its thread advances together. Single ions of two runs therefore differ after some collisions, and the sums within their standard errors. A run on one thread is reproducible.
 - A deuteron of 75 keV in the example costs 0.14 s of one core on an EPYC 9455 (2000 ions in 8.7 s on 32 threads), and 20000 ions take 52 s on an RTX PRO 6000 with 16 threads. 4000 ions give the prompt loss to 1 %, later losses to 6 %, the total heat to 1 % and that of one of 20 shells to 2 to 8 %.
-- An ion that crosses the edge until it is thermal, with the wall 10 cm away, costs 0.4 s of one core of an Apple M3 Ultra, most of it outside of the plasma.
+- An ion that crosses the edge until it is thermal, with the wall 10 cm away, costs 0.3 s of one core of an Apple M3 Ultra, most of it outside of the plasma.
 
 ## Sources
 
