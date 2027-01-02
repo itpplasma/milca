@@ -682,8 +682,16 @@ constant of the sets of all other devices and classes, which is refitted without
   ([Landreman et al. 2025](https://arxiv.org/abs/2502.11657)).
 - In W7-X (I9) misses the trend with the density gradient. At `a/L_Ti = 3`, `a/L_Te = 0` the ion heat is 0.56, 1.4 and 3.4 times that of stella at `a/L_n` = 0, 1.5 and 2.5. Nonlinear
   runs fall by a factor of 9 there, (I9) by 1.5. Gains in confinement by peaked density are therefore underestimated.
-- Open: runs of GX with kinetic electrons in ARIES-CS, CFQS, HSX, QA, QH and W7-X (24 cases, more than 4 GPU hours each) that would test the effect of kinetic electrons on other
-  geometries than those of the fit. Their input exists, none has finished.
+- Five configurations that had no part in the choice of (I9) or `C`, at `r/a = 0.7` with Boltzmann electrons, `a/L_Ti = 3` and GX runs of 300 `a/c_s` ([data](../benchmarks/turbulent-flux/gx_kinetic.csv)). Ion heat flux, (I9) over GX:
+
+  | `a/L_n` | ARIES-CS | CFQS | HSX | QA | QH |
+  |---|---|---|---|---|---|
+  | 0 | 6.3 / 4.5 | 9.7 / 6.0 | 6.0 / 4.6 | 7.8 / 5.0 | 7.1 / 3.5 |
+  | 1.5 | 1.8 / 1.2 | 2.6 / 1.7 | 1.6 / 1.1 | 2.3 / 1.5 | 1.9 / 1.2 |
+
+  The factor is 1.3 to 2.1, its rms 1.57. Almost all of it is common: the scatter about the mean of 1.55 is a factor of 1.13. The fall with the density gradient is right, unlike in W7-X. There GX gives 1.18 at 1.5, as stella
+  (1.14), and 6.4 at 0 against 9.1 of stella. **Open**: this difference of the two codes, which use different boxes.
+- Open: the same with kinetic electrons. GX needs half the usual time step in ARIES-CS (`cfl = 0.4`), where an unphysical wave grows otherwise, in linear runs as well, and about 18 GPU hours per case.
 - (I9) does not hold in tokamaks. In the Cyclone case with kinetic electrons the flux is too low by a factor of 2 to 9, in the median 4.6.
 - Kinetic electrons raise the published ion heat at `a/L_Ti = 3`, `a/L_Te = 0` and `a/L_n` up to 1.5 by a factor of 5 to 10 in the Cyclone case, 8 to 10 in TJ-II, 1.6 to 3.2 in NCSX and 2.5 to 2.6
   in W7-X, where they change nothing at `a/L_n = 0`. (I9) does not reproduce the difference between the devices. Zonal flows and passing electrons at rational surfaces are candidates, and nonlinear runs that separate them are missing.

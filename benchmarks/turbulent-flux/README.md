@@ -11,6 +11,7 @@ Rule and results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#turbulent-fl
 | `line_cases.py` | field lines and heat fluxes of nonlinear GX runs with Boltzmann electrons, 800 in each of five classes of stellarators | Landreman et al. 2025, [Zenodo 14867777](https://zenodo.org/records/14867777), CC BY 4.0 |
 | `line_modes.f90` | all linear modes of such lines: growth rate, frequency, fluxes and averages over the mode | |
 | `saturation.py` | rules for stellarators against the GX and stella runs, each set with the constant of the others | |
+| `gx_kinetic.csv` | mean heat fluxes of the runs of `gx_kinetic.py` that are finished, with their statistical error, Boltzmann electrons (`adiabatic`) only | |
 | `gx_kinetic.py` | inputs of nonlinear GX runs with kinetic and Boltzmann electrons on five configurations without part in the choice of (I9) and on W7-X, also run by stella, and their mean fluxes in the format of `stella.csv` | `calculations/20210721-02-simple_for_precise_QS_configs_figure6a/vmec/` of [Zenodo 5645413](https://doi.org/10.5281/zenodo.5645413): `HSX_QHS_vacuum_ns201`, `cfqs_2b40`, `new_QA`, `new_QH`, `n3are_R7.75B5.7` (ARIES-CS), `W7-X_standard_configuration` |
 
 Reading error of `stella.csv`: 0.01 in the gradients and 0.5 % of the axis in the fluxes.
@@ -32,6 +33,7 @@ ninja -C build benchmark_turbulent_flux
 build/benchmark_turbulent_flux cgyro benchmarks/turbulent-flux/cgyro.csv > cgyro.out
 build/benchmark_turbulent_flux stella benchmarks/turbulent-flux/stella.csv CBC > cbc.out
 build/benchmark_turbulent_flux stella benchmarks/turbulent-flux/stella.csv W7-X wout.nc 0.5127 151 > w7x.out
+build/benchmark_turbulent_flux stella benchmarks/turbulent-flux/gx_kinetic.csv HSX wout_HSX.nc 0.1215077 117.979 > hsx.out   # ARIES-CS 1.7044262 96.4227, CFQS 0.2298056 150.836, QA 0.1683121 179.827, QH 0.1246495 80.8492
 build/benchmark_turbulent_flux electron benchmarks/turbulent-flux/electron_scale.csv wout_w7x_standardConfig.nc 0.5387892 142.7 > etg.out
 python benchmarks/turbulent-flux/compare.py cgyro.out cbc.out w7x.out etg.out
 ```

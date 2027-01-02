@@ -1,0 +1,13 @@
+device,flux,electrons,tprim_i,tprim_e,fprim,value,error,end_time
+ARIES-CS,Qi,adiabatic,3,0,0,4.543,0.23,300
+ARIES-CS,Qi,adiabatic,3,0,1.5,1.153,0.045,300
+CFQS,Qi,adiabatic,3,0,0,5.976,0.23,300
+CFQS,Qi,adiabatic,3,0,1.5,1.656,0.036,300
+HSX,Qi,adiabatic,3,0,0,4.613,0.091,300
+HSX,Qi,adiabatic,3,0,1.5,1.131,0.013,300
+QA,Qi,adiabatic,3,0,0,5.002,0.11,300
+QA,Qi,adiabatic,3,0,1.5,1.522,0.018,300
+QH,Qi,adiabatic,3,0,0,3.454,0.077,300
+QH,Qi,adiabatic,3,0,1.5,1.151,0.023,300
+W7-X,Qi,adiabatic,3,0,0,6.445,0.19,300
+W7-X,Qi,adiabatic,3,0,1.5,1.176,0.015,300

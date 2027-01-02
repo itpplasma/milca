@@ -153,7 +153,7 @@ contains
                 s(2) = gk_species_t(charge=-1.0_dp, mass=1/1836.0_dp, fprim=k/2.0_dp, tprim=te(d), &
                     boltzmann=d == 4)
                 call fluxes(turns)
-                print '(2a, 7(",", f0.3))', trim(device), ','//trim(merge('boltzmann', 'kinetic  ', d == 4)), ti(d), te(d), k/2.0_dp, &
+                print '(2a, 7(",", f0.3))', trim(device), ','//trim(merge('adiabatic', 'kinetic  ', d == 4)), ti(d), te(d), k/2.0_dp, &
                     sum(flux(2, :, 1))/unit, sum(flux(2, :, 2))/unit, &
                     published(trim(device), 'Qi', d == 4, ti(d), te(d), k/2.0_dp), &
                     published(trim(device), 'Qe', d == 4, ti(d), te(d), k/2.0_dp)
@@ -174,7 +174,7 @@ contains
         do
             read (io, *, iostat=status) text, number
             if (status /= 0) exit
-            if (text(1) == device .and. text(2) == what .and. text(3) == merge('boltzmann', 'kinetic  ', boltzmann) .and. &
+            if (text(1) == device .and. text(2) == what .and. text(3) == merge('adiabatic', 'kinetic  ', boltzmann) .and. &
                 all(abs(number(:3) - [ti, te, fprim]) < 0.03_dp)) value = number(4)
         end do
         close (io)

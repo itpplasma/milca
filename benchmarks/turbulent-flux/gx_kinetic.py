@@ -92,6 +92,7 @@ def collect(root):
     import netCDF4
     import numpy as np
 
+    kind = {"kinetic": "kinetic", "boltzmann": "adiabatic"}  # words of stella.csv
     print("device,flux,electrons,tprim_i,tprim_e,fprim,value,error,end_time")
     for path in sorted(pathlib.Path(root).glob("*/gx.out.nc")):
         name, ti, te, n, electrons = path.parent.name.rsplit("_", 4)
@@ -101,7 +102,7 @@ def collect(root):
         late = np.array_split(heat[time > time[-1] / 2], 10)
         means = np.array([part.mean(0) for part in late]) / (2 * math.sqrt(2))
         for i, flux in enumerate(("Qi", "Qe")[:heat.shape[1]]):
-            print(f"{name},{flux},{electrons},{ti},{te},{n},{means[:, i].mean():.4g},"
+            print(f"{name},{flux},{kind[electrons]},{ti},{te},{n},{means[:, i].mean():.4g},"
                   f"{means[:, i].std(ddof=1) / math.sqrt(10):.2g},{time[-1]:.0f}")
 
 

@@ -21,7 +21,7 @@ for path in sys.argv[1:]:
     if code == 'stella':
         groups = {' a/Ln < 1': lambda r: r['electrons'] == 'kinetic' and float(r['fprim']) < 1,
                   ' a/Ln >= 1': lambda r: r['electrons'] == 'kinetic' and float(r['fprim']) >= 1,
-                  ' boltzmann': lambda r: r['electrons'] == 'boltzmann'}
+                  ' adiabatic': lambda r: r['electrons'] == 'adiabatic'}
     for label, member in groups.items():
         for flux in ('heat_i', 'heat_e') if code != 'published' else ('heat_e',):
             # Values below 0.3 are as small as the reading error
