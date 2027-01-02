@@ -52,4 +52,51 @@ pure elemental subroutine ic_harmonic(n, y, np, ap, ns, g, t, bi, bd, zr, zi, nu
 
 end subroutine ic_harmonic
 
+
+pure elemental subroutine ic_collision(gam, v, vb, r, er, energy, friction, scatter)
+    real(dp), intent(in) :: gam, v, vb, r, er
+    real(dp), intent(out) :: energy, friction, scatter
+    real(dp) :: inv_v, v_inv_vb, two_inv_sqrt_pi, inv_v_er_m_prod, prod, inv_v_gam, half_inv_v_gam
+
+    inv_v = 1.0_dp/v
+    v_inv_vb = v/vb
+    two_inv_sqrt_pi = 1.1283791670955126_dp
+    inv_v_er_m_prod = inv_v*(er - v_inv_vb*two_inv_sqrt_pi*exp(-v_inv_vb**2))
+    prod = inv_v*inv_v_er_m_prod*vb**2
+    inv_v_gam = inv_v*gam
+    half_inv_v_gam = inv_v_gam*0.5_dp
+    energy = prod*half_inv_v_gam
+    friction = inv_v_er_m_prod*inv_v_gam*r
+    scatter = half_inv_v_gam*(er - prod*0.5_dp)
+
+end subroutine ic_collision
+
+
+pure elemental subroutine ic_segment(x, h, s1, s2, share, volume, scatter, parallel)
+    real(dp), intent(in) :: x, h, s1, s2, share
+    real(dp), intent(out) :: volume, scatter, parallel
+    real(dp) :: s1_sq, s2_sq, s2_sq_p_s1_s2, s1_sq_p_s2_sq_p_s1_s2, prod, share_x_inv_h
+
+    s1_sq = s1**2
+    s2_sq = s2**2
+    s2_sq_p_s1_s2 = s2_sq + s1*s2
+    s1_sq_p_s2_sq_p_s1_s2 = s1_sq + s2_sq_p_s1_s2
+    prod = s1_sq_p_s2_sq_p_s1_s2*0.6666666666666666_dp
+    share_x_inv_h = share*x/h
+    volume = share_x_inv_h*(2 - prod)
+    scatter = s1_sq_p_s2_sq_p_s1_s2*share*0.6666666666666666_dp/x
+    parallel = share_x_inv_h*(prod - (s1_sq*s1_sq_p_s2_sq_p_s1_s2 + s2_sq*s2_sq_p_s1_s2)*0.4_dp)
+
+end subroutine ic_segment
+
+
+pure elemental subroutine ic_direction(v, x, be, dv, dx)
+    real(dp), intent(in) :: v, x, be
+    real(dp), intent(out) :: dv, dx
+
+    dv = 1
+    dx = -(1.0_dp/be - (1 - x**2))/(v*x)
+
+end subroutine ic_direction
+
 end module milca_ion_cyclotron_leaves

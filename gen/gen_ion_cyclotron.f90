@@ -1,10 +1,12 @@
 program gen_ion_cyclotron
-    ! Pointwise leaves of ion cyclotron waves (docs/ion-cyclotron-waves.md, equation numbers from
-    ! there).
-    use fortsym_expr, only: expr_t, sym, num, operator(+), operator(-), operator(*), operator(/), &
-        operator(**)
+    ! Pointwise leaves of ion cyclotron waves and of the ions they heat (equation numbers
+    ! from docs/ion-cyclotron-waves.md and docs/ion-cyclotron-tail.md).
+    use fortsym_expr, only: expr_t, sym, num, rational => rat, pi_expr, exp, sqrt, operator(+), &
+        operator(-), operator(*), operator(/), operator(**)
+    use fortsym_diff, only: diff
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
+    use, intrinsic :: iso_fortran_env, only: int64
     implicit none
     type(leaf_writer_t) :: w
     call w%open('gen_ion_cyclotron', 'src/generated/milca_ion_cyclotron_leaves.f90')
@@ -14,12 +16,15 @@ program gen_ion_cyclotron
     call w%line('implicit none')
     call w%line('contains')
     call emit_harmonic()
+    call emit_collisions()
+    call emit_segment()
+    call emit_diffusion()
     call w%line('end module milca_ion_cyclotron_leaves')
     call w%close()
     print '(a)', 'gen_ion_cyclotron: PASS'
 contains
     subroutine emit_harmonic()
-        ! (1) to (4): harmonic n of the susceptibility over X = omega_p^2/omega^2. y: gyrofrequency
+        ! Waves (1) to (4): harmonic n of the susceptibility over X = omega_p^2/omega^2. y: gyrofrequency
         ! over omega with the sign of the charge, np, ns: components of the index along and across
         ! the field, g: thermal speed sqrt(2 T_par/m)/c, t: T_perp/T_par, bi, bd: exp(-lam) I_n and
         ! exp(-lam) I_n'(lam), zr, zi: plasma dispersion function at (1 + i nu - n y)/(|np| g)
@@ -55,6 +60,82 @@ contains
         call w%emit('ic_harmonic', [character(2) :: 'n', 'y', 'np', 'ap', 'ns', 'g', 't', 'bi', &
             'bd', 'zr', 'zi', 'nu'], names, out)
     end subroutine emit_harmonic
+
+    subroutine emit_collisions()
+        ! Tail (3): energy diffusion, friction and scattering of an ion of speed v on a Maxwellian of the
+        ! thermal speed vb = sqrt(2 T/m_b). gam: n Z^2 Z_b^2 e^4 L/(4 pi eps0^2 m^2), r: m/m_b,
+        ! x = v/vb, er: erf(x)
+        type(expr_t) :: gam, v, vb, r, er, x, ch, par, fr, sc, d
+        gam = sym('gam'); v = sym('v'); vb = sym('vb'); r = sym('r'); er = sym('er')
+        x = v/vb
+        d = 2/sqrt(pi_expr())*exp(-x**2)
+        ch = (er - x*d)/(2*x**2)
+        par = gam*ch/v
+        fr = 2*r*v/vb**2*par
+        sc = gam*(er - ch)/(2*v)
+        ! Detailed balance: no flux for exp(-m v^2/(2 T)), m v/T = 2 r v/vb^2
+        call prove(par*diff(exp(0 - r*v**2/vb**2), v) + fr*exp(0 - r*v**2/vb**2), &
+            'no flux of a Maxwellian at the temperature of the background')
+        call w%emit('ic_collision', [character(3) :: 'gam', 'v', 'vb', 'r', 'er'], &
+            [character(8) :: 'energy', 'friction', 'scatter'], [par, fr, sc])
+    end subroutine emit_collisions
+
+    subroutine emit_segment()
+        ! Tail (2): averages over a piece of a field line on which b = B/B_min is linear. With
+        ! a = 1 - h b = xi^2, s1 > s2 are the roots of a at its ends, x the pitch at B_min and
+        ! share = (s1 - s2)/d with the span d of a over the whole piece: 1/(s1 + s2) if an ion passes
+        ! it, s1/d if the ion turns on it (s2 = 0).
+        type(expr_t) :: s1, s2, h, x, u, f(3), g(3), a
+        integer :: k
+        s1 = sym('s1'); s2 = sym('s2'); h = sym('h'); x = sym('x'); u = sym('u')
+        a = u**2
+        g = [(segment_integral(k, u, h), k=1, 3)]
+        call prove(diff(g(1), u) - (1 - a)/h/u*2*u, 'weight of the speed')
+        call prove(diff(g(2), u) - u*2*u, 'weight of the scattering')
+        call prove(diff(g(3), u) - (1 - a)/h*u*2*u, 'weight of the parallel energy')
+        ! Divided by s1 - s2 to keep the digits of a short piece
+        f(1) = (2 - rational(2, 3)*(s1**2 + s1*s2 + s2**2))/h
+        f(2) = rational(2, 3)*(s1**2 + s1*s2 + s2**2)
+        f(3) = (f(2) - rational(2, 5)*(s1**4 + s1**3*s2 + s1**2*s2**2 + s1*s2**3 + s2**4))/h
+        do k = 1, 3
+            call prove(f(k)*(s1 - s2) - (segment_integral(k, s1, h) &
+                - segment_integral(k, s2, h)), 'difference of the integrals')
+        end do
+        call w%emit('ic_segment', [character(5) :: 'x', 'h', 's1', 's2', 'share'], &
+            [character(8) :: 'volume', 'scatter', 'parallel'], [x*f(1), f(2)/x, x*f(3)]* &
+            sym('share'))
+    end subroutine emit_segment
+
+    type(expr_t) function segment_integral(k, s, h) result(g)
+        ! Integrals of b/sqrt(a), sqrt(a) and b sqrt(a) over a = s^2
+        integer, intent(in) :: k
+        type(expr_t), intent(in) :: s, h
+        select case (k)
+        case (1)
+            g = (2*s - rational(2, 3)*s**3)/h
+        case (2)
+            g = rational(2, 3)*s**3
+        case default
+            g = (rational(2, 3)*s**3 - rational(2, 5)*s**5)/h
+        end select
+    end function segment_integral
+
+    subroutine emit_diffusion()
+        ! Tail (4): direction of the diffusion by waves in the speed v and the pitch x at B_min. The
+        ! kick changes energy and magnetic moment in the ratio of omega to n Z e/m. be: field of the
+        ! resonance without Doppler shift over B_min.
+        type(expr_t) :: v, x, be, e, mu, lv, lx, vp, b
+        v = sym('v'); x = sym('x'); be = sym('be'); vp = sym('vp'); b = sym('b')
+        lv = vp/v
+        lx = 0 - vp/(v**2*x)*(1/be - (1 - x**2))
+        ! Energy and moment over m and B_min: e = v^2/2, mu = v^2 (1 - x^2)/2
+        e = v**2/2; mu = v**2*(1 - x**2)/2
+        call prove(diff(e, v)*lv + diff(e, x)*lx - vp, 'energy of the kick')
+        call prove(diff(mu, v)*lv + diff(mu, x)*lx - vp/be, 'magnetic moment of the kick')
+        ! Without the factor v_perp/v, which goes into the diffusion coefficient
+        call w%emit('ic_direction', [character(2) :: 'v', 'x', 'be'], [character(2) :: 'dv', 'dx'], &
+            [num(1), 0 - (1/be - (1 - x**2))/(v*x)])
+    end subroutine emit_diffusion
 
     subroutine prove(e, text)
         type(expr_t), intent(in) :: e
