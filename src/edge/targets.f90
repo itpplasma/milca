@@ -26,6 +26,9 @@ module milca_edge_targets
         real(dp), allocatable :: v(:, :, :)        ! (3 xyz, 3 corners, ntri)
         integer, allocatable :: tag(:), strip(:)   ! per triangle
         real(dp), allocatable :: area(:), normal(:, :)
+        !> Unit normal of each triangle and its product with a corner, with room for rounding.
+        real(dp), allocatable :: plane(:, :)
+        real(dp) :: margin = 0
         ! per strip: profile coordinate range [m], tag, area [m^2], the
         ! (R, Z) midpoint and toroidal angle of its centre
         real(dp), allocatable :: s_lo(:), s_hi(:), strip_area(:), strip_rz(:, :), &
@@ -119,7 +122,7 @@ contains
         real(dp) :: hi(3), c(3), bl(3), bh(3)
         integer :: t, i, j, k, pass, cnt, lo3(3), hi3(3), cell
         integer, allocatable :: fill(:)
-        allocate (mesh%area(mesh%ntri), mesh%normal(3, mesh%ntri))
+        allocate (mesh%area(mesh%ntri), mesh%normal(3, mesh%ntri), mesh%plane(4, mesh%ntri))
         mesh%strip_area = 0
         do t = 1, mesh%ntri
             associate (v => mesh%v(:, :, t))
@@ -127,6 +130,7 @@ contains
             end associate
             mesh%area(t) = norm2(c)/2
             mesh%normal(:, t) = c/max(norm2(c), tiny(1.0_dp))
+            mesh%plane(:, t) = [mesh%normal(:, t), dot_product(mesh%normal(:, t), mesh%v(:, 1, t))]
             if (mesh%strip(t) > 0) mesh%strip_area(mesh%strip(t)) = &
                 mesh%strip_area(mesh%strip(t)) + mesh%area(t)
         end do
@@ -134,6 +138,7 @@ contains
         hi = maxval(maxval(mesh%v, dim=3), dim=2)
         mesh%lo = mesh%lo - 1e-6_dp*(hi - mesh%lo) - 1e-9_dp
         hi = hi + 1e-6_dp*(hi - mesh%lo) + 1e-9_dp
+        mesh%margin = 1e-10_dp*maxval(max(abs(mesh%lo), abs(hi)))
         mesh%nc = max(1, nint(n*(hi - mesh%lo)/maxval(hi - mesh%lo)))
         mesh%h = (hi - mesh%lo)/mesh%nc
         mesh%piece = minval(mesh%h, mask=mesh%nc > 1 .or. mesh%h >= maxval(mesh%h))
@@ -281,7 +286,7 @@ contains
         integer, intent(out) :: t
         logical, intent(in), optional :: closed_only
         integer :: lo3(3), hi3(3), i, j, k, cell, m, tt
-        real(dp) :: ft
+        real(dp) :: ft, d0, d1
         f = 2
         t = 0
         if (any(max(p0, p1) < mesh%lo) .or. any(min(p0, p1) > mesh%lo + mesh%nc*mesh%h)) &
@@ -297,6 +302,10 @@ contains
                         if (present(closed_only)) then
                             if (closed_only .and. mesh%tag_open(mesh%tag(tt))) cycle
                         end if
+                        ! Most triangles of a cell lie beside the segment.
+                        d0 = dot_product(mesh%plane(:3, tt), p0) - mesh%plane(4, tt)
+                        d1 = dot_product(mesh%plane(:3, tt), p1) - mesh%plane(4, tt)
+                        if (min(d0, d1) > mesh%margin .or. max(d0, d1) < -mesh%margin) cycle
                         call hit_triangle(mesh%v(:, :, tt), p0, p1, ft)
                         if (ft < f) then
                             f = ft
