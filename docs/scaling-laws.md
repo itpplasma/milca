@@ -419,6 +419,32 @@ given edge, the profiles of heat and density and the effects left out. The law o
 - The modes predict a device left out better than the closed laws, by 0.20 ± 0.08 in the score. They still lose against the fitted law, like every transport model here.
 - TFTR (-1.2), JT-60U (-0.6) and ASDEX (-0.5) have lower measured times in all models, PBX-M and NSTX higher ones.
 
+## Edge barrier and core
+
+The confinement time of tokamaks does not tell which part of the energy sits in the edge barrier. A law with a term for each needs the energy of the edge measured in the same rows, and no public table holds it.
+The public database has temperatures and densities on the axis and averaged over the volume, but none at the top of the barrier. The published heights of the [edge barrier](edge-barrier.md) belong to nine other plasmas.
+
+$$
+\ln\tau=\ln\big(e^{A}+e^{C}\big)+\text{deviations of (4)},\quad A=a_0+a\cdot(x-\bar x),\quad C=c_0+c\cdot(x-\bar x),\qquad \ln\tau_\text{edge}=A+\text{deviations}. \tag{10}
+$$
+
+Exchanging \(A\) and \(C\) changes nothing in the first equation. Without the second one only a prior tells the edge from the core. `src/empirical/two_term_law.f90` integrates the deviations exactly and samples the 20 coefficients and the standard deviations.
+
+| Synthetic, 10 devices, 120 rows | error of an exponent of edge, core | sampler |
+|---|---|---|
+| \(\tau\) only | 0.65, 0.31 | chains stay in different maxima |
+| \(\tau_\text{edge}\) in 40 rows too | 0.05, 0.09, truth recovered (\(\chi^2=3.6\) for 6 coefficients) | converged |
+
+| Tokamak set | edge share of JET, 68 % | ITER | result |
+|---|---|---|---|
+| one term | | 4.0 s, 95 % 2.4 to 6.7 | converged |
+| two terms, equal priors, exponents 0 ± 2 | 0.18 to 0.87 | 11 to 188 s (68 %) | several maxima, \(\hat R=1.5\), does not count. One term grows with \(R^{7}\) from a few per cent of the energy |
+| edge with exponents ± 0.2 and height (± 0.5 in \(\ln\)) of the calculated [barrier](edge-barrier.md) | 0.82 to 0.91 | 7.7 s, 95 % 3.0 to 37 | converged, but the edge term takes over nearly the whole energy and its field exponent moves from 1.6 to 0.8, four errors of its prior |
+
+- The third law does not describe the barrier. The calculated height holds 58 % of the energy at the mean of the rows, the fit gives it 97 %. It uses the edge term as the single power law and the core as a small correction.
+- On left-out devices it scores -0.30 against 0.00 of one term, a difference of -0.29 ± 0.20. Four of its 16 fits (ASDEX Upgrade, DIII-D, JFT-2M, NSTX left out) miss the criteria of the sampler with 4000 draws, so the score does not count.
+- What the data do determine is the sum: exponents of \(\tau\) in the middle of the data. What is needed: the pressure at the top of the barrier in the rows of the database. 40 such rows would do in the synthetic case.
+
 ## Trends inside and between devices
 
 A trend over all devices can differ from the trend inside each of them (Simpson's paradox). In the tokamak set the confinement time rises as

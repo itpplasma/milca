@@ -98,7 +98,7 @@ module milca_scaling_posterior
         logical, private :: held = .false., diagonal = .false.
             !! diagonal: map has one element per column, b_i = center_i + map(i, i) w_i
     contains
-        procedure :: setup, marginal, joint, approximate, sample, predict, update, coefficients
+        procedure :: setup, marginal, joint, approximate, sample, predict, update, coefficients, around
         procedure :: scale_index
     end type scaling_posterior_t
 
@@ -641,6 +641,60 @@ contains
         if (present(mean)) mean = m
         if (present(factor)) factor = chol
     end subroutine marginal
+
+    subroutine around(self, curve, t, f, in_t, in_curve, good)
+        !! ln of the density of t and the data if the common law is the given `curve` of ln y at the rows,
+        !! linear or not, with the deviations of the groups and discharges integrated out. Normal errors
+        class(scaling_posterior_t), intent(inout) :: self
+        real(dp), intent(in) :: curve(:), t(:)
+        real(dp), intent(out) :: f, in_t(:), in_curve(:)
+        logical, intent(out) :: good
+        real(dp), allocatable :: m(:), total(:)
+        real(dp) :: r(self%n), gamma(self%p + 1, size(self%cell)), matrix(self%p + 1, self%offset(size(self%offset))), h, t2, shared
+        integer :: index(size(matrix, 2)), c, k, i, j, used, q
+        logical :: was_held
+        q = self%p + 2; r = self%y - curve; was_held = self%held; self%held = .true.
+        self%center = 0
+        allocate (total(q))
+        do c = 1, size(self%cell)
+            self%cell(c)%square(:, q) = 0; self%cell(c)%sums(:, q, :) = 0
+        end do
+        do k = 1, size(self%first) - 1
+            total = 0; c = self%cell_of(self%order(self%first(k)))
+            associate (cell => self%cell(c), m_rows => self%first(k + 1) - self%first(k))
+                do i = self%first(k), self%first(k + 1) - 1
+                    j = self%order(i)
+                    cell%square(:q - 1, q) = cell%square(:q - 1, q) + self%z(j, :)*r(j)
+                    cell%square(q, q) = cell%square(q, q) + r(j)**2
+                    total(:q - 1) = total(:q - 1) + self%z(j, :); total(q) = total(q) + r(j)
+                end do
+                cell%sums(:, q, m_rows) = cell%sums(:, q, m_rows) + total*total(q)
+            end associate
+        end do
+        do c = 1, size(self%cell)
+            self%cell(c)%square(q, :) = self%cell(c)%square(:, q); self%cell(c)%sums(q, :, :) = self%cell(c)%sums(:, q, :)
+        end do
+        call self%marginal(t, f, in_t, good, m)
+        if (.not. good) then
+            self%held = was_held
+            return
+        end if
+        ! V^-1 r = D^-1 (r - deviations at their mean), D: rows and discharges
+        h = exp(2*t(self%scale_index(0, 1))); t2 = 0
+        if (self%discharges) t2 = exp(2*t(self%scale_index(0, 2)))
+        do c = 1, size(self%cell)
+            call local_columns(self, c, t, index, matrix, used)
+            gamma(:, c) = matmul(matrix(:, :used), m(index(:used)))
+        end do
+        self%held = was_held
+        do k = 1, size(self%first) - 1
+            associate (rows => self%order(self%first(k):self%first(k + 1) - 1))
+                in_curve(rows) = r(rows) - matmul(self%z(rows, :), gamma(:, self%cell_of(rows(1))))
+                shared = t2*sum(in_curve(rows))/(h + t2*size(rows))
+                in_curve(rows) = (in_curve(rows) - shared)/h
+            end associate
+        end do
+    end subroutine around
 
     pure subroutine cell_coefficients(self, c, theta, gamma)
         class(scaling_posterior_t), intent(in) :: self
