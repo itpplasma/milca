@@ -106,7 +106,7 @@ program test_heat_3d
     use milca_transport_profiles, only: fa_label_t, label_build, radial_mesh, shell_mean, &
         wall_load, flute_factor
     use milca_charge_states_3d, only: impurity_t, charge_states_solve
-    use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_collision_times, &
+    use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_friction_time, &
         impurity_fluid_force
     use milca_edge_background, only: b1_t, b1_tube_t, b1_setup, b1_tube, B1_OK
     use milca_species, only: qe => elementary_charge_si
@@ -148,6 +148,7 @@ program test_heat_3d
         call drift_sheath()
     case ('charge_states')
         call charge_states()
+        call fuel_in_fuel()
     case ('limits')
         call limits()
     case ('density_choices')
@@ -1084,7 +1085,7 @@ contains
         real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, rate = 1e18_dp, te = 20, ti = 30, &
             own = 0.1_dp
         real(dp), allocatable :: y(:, :), n(:, :), wall(:, :), momentum(:, :)
-        real(dp) :: mu, alpha, beta, tau, t2, t3, other, w, field, error
+        real(dp) :: mu, alpha, beta, tau, other, w, field, error
         integer :: l
         logical :: ok
         call tube_mesh(m, r0, half, 180)
@@ -1097,8 +1098,7 @@ contains
         allocate (imp%ionisation(0, m%n), imp%recombination(0, m%n))
         call charge_states_solve(m, imp, y, n, wall, ok, momentum=momentum)
         call impurity_force_coefficients(1.0_dp, imp%mass, imp%ion, mu, alpha, beta)
-        call impurity_collision_times(imp%mass, imp%ion, ti, ti, 1e20_dp, 1.0_dp, imp%coulomb_log, &
-            tau, t2, t3)
+        call impurity_friction_time(imp%mass, imp%ion, ti, 1e20_dp, 1.0_dp, imp%coulomb_log, tau)
         error = 0
         do l = 1, m%nlegs
             if (m%tri(l) > 0) cycle
@@ -1117,6 +1117,65 @@ contains
         call require(abs(sum(momentum(3, :))) <= 1e-9_dp*sum(abs(momentum(3, :))), 'kinetic energy')
         call require(all(momentum(2, :) > 0), 'mass that leaves')
     end subroutine charge_momentum
+
+    !> A share of the fuel named impurity of its mass and charge, in a plasma of even pressure with
+    !> uneven temperatures that flows to two plates and reaches the speed of sound there. It feels
+    !> the forces of the fuel, which add up to zero, and stays the same share everywhere. Near the
+    !> plates the rounded corner of the speed of sound counts.
+    subroutine fuel_in_fuel()
+        type(fa_mesh_t) :: m
+        type(impurity_t) :: imp
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, long = r0*half, &
+            share = 1e-3_dp
+        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :), once(:, :)
+        real(dp) :: error(2), x, sound, change
+        logical, allocatable :: middle(:)
+        integer :: c, i
+        logical :: ok
+        do c = 1, 2
+            call tube_mesh(m, r0, half, 60*3**c)
+            allocate (y(4, m%n), n(1, m%n), wall(1, m%nlegs))
+            imp%mass = imp%ion
+            sound = sqrt(qe*(uneven(1, 1.0_dp) + uneven(2, 1.0_dp))/(imp%ion*1.66053906892e-27_dp))
+            imp%length = spread(1e9_dp, 1, m%n); imp%d = spread(1.0_dp, 1, m%n)
+            allocate (imp%ionisation(0, m%n), imp%recombination(0, m%n))
+            if (allocated(imp%source)) deallocate (imp%source)
+            allocate (imp%source(m%n))
+            do i = 1, m%n
+                x = (m%x(2, i) - pi)*r0/long
+                y(:3, i) = log([uneven(1, x), uneven(2, x), even_pressure(x)])
+                y(4, i) = sound*x/speed*sign(1.0_dp, m%b(2, i))
+                change = (even_pressure(x + 1e-4_dp) - even_pressure(x - 1e-4_dp))/2e-4_dp
+                imp%source(i) = share*m%vol(i)*sound/long*(even_pressure(x) + x*change)
+            end do
+            call charge_states_solve(m, imp, y, n, wall, ok)
+            call require(ok, 'fuel in the fuel')
+            middle = abs(m%x(2, :) - pi) < half/2
+            error(c) = maxval(abs(n(1, :)/(share*exp(y(3, :))) - 1), mask=middle)
+            if (c == 1) deallocate (y, n, wall, imp%ionisation, imp%recombination)
+        end do
+        print '(a, 2es11.3)', 'share of the fuel in itself, error', error
+        call require(error(2) < 1e-3_dp .and. error(1) > 4*error(2), 'share of the fuel in itself')
+        ! A logarithm of its own in every node.
+        imp%coulomb_log = 12
+        call charge_states_solve(m, imp, y, n, wall, ok)
+        once = n
+        imp%coulomb_log = 15; imp%log_ratio = spread(1.25_dp, 1, m%n)
+        call charge_states_solve(m, imp, y, n, wall, ok)
+        call require(ok .and. maxval(abs(n/once - 1)) < 1e-9_dp, 'logarithm of the nodes')
+    end subroutine fuel_in_fuel
+
+    !> Electrons (1) and ions (2) [eV] of fuel_in_fuel and its density, x1 = 1 at the plate.
+    pure real(dp) function uneven(kind, x1)
+        integer, intent(in) :: kind
+        real(dp), intent(in) :: x1
+        uneven = merge(30 - 10*x1**2, 50 - 30*x1**2, kind == 1)
+    end function uneven
+
+    pure real(dp) function even_pressure(x1)
+        real(dp), intent(in) :: x1
+        even_pressure = 8e21_dp/(uneven(1, x1) + uneven(2, x1))
+    end function even_pressure
 
     ! A hot and moving node between others that are even. With the limits 1/(1 + x^2)^(1/2) the
     ! share of the heat of either species and of the stress that is left gives x, and 1/(1 + x)
@@ -2003,14 +2062,15 @@ contains
     real(dp) function change(imp, rate, x1, n1)
         type(impurity_t), intent(in) :: imp
         real(dp), intent(in) :: rate, x1, n1
-        real(dp) :: te, ti, mu, alpha, beta, tau, t2, t3, other, field, w, d
+        real(dp) :: te, ti, mu, alpha, beta, tau, other, field, w, d
         te = exp(plasma(x1, 1)); ti = exp(plasma(x1, 2))
         ! E = -(T_e n'/n + 1.71 T_e') of an electron fluid without current.
         field = te*(x1/200)/(1 - (x1/20)**2) + 1.71_dp*x1/5
         call impurity_force_coefficients(2.0_dp, imp%mass, imp%ion, mu, alpha, beta)
-        call impurity_collision_times(imp%mass, imp%ion, ti, ti, exp(plasma(x1, 3)), 2.0_dp, &
-            imp%coulomb_log, tau, t2, t3)
-        call impurity_fluid_force(2.0_dp, alpha, beta, qe, field, -x1/5, -x1/4, 300*x1, tau, &
+        call impurity_friction_time(imp%mass, imp%ion, ti, exp(plasma(x1, 3)), 2.0_dp, &
+            imp%coulomb_log, tau)
+        ! The gradient of T_i in the pressure of the impurity takes one from beta.
+        call impurity_fluid_force(2.0_dp, alpha, beta - 1, qe, field, -x1/5, -x1/4, 300*x1, tau, &
             imp%mass*1.66053906892e-27_dp, other, w)
         d = tau*qe*ti/(imp%mass*1.66053906892e-27_dp)
         change = (w*n1 - rate*x1)/d

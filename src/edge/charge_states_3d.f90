@@ -8,7 +8,7 @@ module milca_charge_states_3d
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_matvec, csc_transpose, &
         fortsparse_status_t
-    use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_collision_times, &
+    use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_friction_time, &
         impurity_fluid_force
     use milca_field_aligned_mesh, only: fa_mesh_t
     use milca_field_aligned_solver, only: fa_solver_t, solver_solve
@@ -23,6 +23,8 @@ module milca_charge_states_3d
     type :: impurity_t
         !> Masses of the impurity and of the main ions [u], logarithm for their collisions.
         real(dp) :: mass = 12.011_dp, ion = 2.014_dp, coulomb_log = 15
+        !> coulomb_log over the logarithm at the nodes as in heat_model_t, 1 if absent.
+        real(dp), allocatable :: log_ratio(:)
         !> Longest mean free path [m] at the nodes, beyond which the ions stream freely.
         real(dp), allocatable :: length(:)
         !> Decay length [m] of the density beside the plasma, 0 without loss to that side.
@@ -506,12 +508,12 @@ contains
         type(impurity_t), intent(in) :: imp
         real(dp), intent(in) :: y(:, :), slip(:)
         real(dp), intent(out) :: give(:, :), take(:, :), conduct(:, :)
-        real(dp) :: here(4), far(4), te(2), ti(2), phi(2), u, field, mu, alpha, beta, tau, t2, t3, &
+        real(dp) :: here(4), far(4), te(2), ti(2), phi(2), u, field, mu, alpha, beta, tau, logarithm, &
             other, w, d, s, sg, area, sound, fast, along, free, p, more(2)
         integer :: l, a, k, i
         logical :: rest
         !$omp parallel do schedule(static) private(here, far, te, ti, phi, u, field, mu, alpha, &
-        !$omp beta, tau, t2, t3, other, w, d, s, sg, area, sound, fast, along, free, p, a, k, i, rest, more)
+        !$omp beta, tau, logarithm, other, w, d, s, sg, area, sound, fast, along, free, p, a, k, i, rest, more)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
@@ -550,12 +552,15 @@ contains
                     1.71_dp*(te(2) - te(1))]
             end if
             field = (phi(1) - phi(2))/s
+            logarithm = imp%coulomb_log
+            if (allocated(imp%log_ratio)) logarithm = logarithm/imp%log_ratio(a)
             u = sg*speed*(here(4) + far(4))/2
             do k = 1, size(give, 1)
                 call impurity_force_coefficients(real(k, dp), imp%mass, imp%ion, mu, alpha, beta)
-                call impurity_collision_times(imp%mass, imp%ion, sum(ti)/2, sum(ti)/2, &
-                    exp((here(3) + far(3))/2), real(k, dp), imp%coulomb_log, tau, t2, t3)
-                call impurity_fluid_force(real(k, dp), alpha, beta, qe, field, (te(2) - te(1))/s, &
+                call impurity_friction_time(imp%mass, imp%ion, sum(ti)/2, &
+                    exp((here(3) + far(3))/2), real(k, dp), logarithm, tau)
+                ! The conduction below is that of the density alone, the rest of the pressure is here.
+                call impurity_fluid_force(real(k, dp), alpha, beta - 1, qe, field, (te(2) - te(1))/s, &
                     (ti(2) - ti(1))/s, u, tau, imp%mass*amu, other, w)
                 d = tau*qe*sum(ti)/(2*imp%mass*amu)
                 ! Free ions carry no more than their thermal speed over the length allows.

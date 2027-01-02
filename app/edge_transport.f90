@@ -1409,6 +1409,7 @@ contains
         integer :: k, f
         imp%mass = impurity_mass_u; imp%ion = mass_kg/1.66053906892e-27_dp
         imp%coulomb_log = merge(coulomb_log, usual_log, coulomb_log > 0); imp%length = model%free
+        if (allocated(model%log_ratio)) imp%log_ratio = model%log_ratio
         imp%decay = decay_m
         imp%d = model%d; imp%closed = .not. label%open
         if (allocated(model%core)) imp%core = model%core
