@@ -320,9 +320,9 @@ after one field period and is left out. In a torus of one period no island next 
 `mrx_island_width`: a vacuum field between a circle and a surface with the ripple $\cos(2\theta-2\varphi)$ against the helical flux of the
 cylinder, 0.21 % at $R_0/a=10$ and 0.06 % at 20.
 
-With the island [inside and at the edge](../benchmarks/mrxmhd/README.md#island-at-and-inside-a-free-boundary) the phase meets M3 (6e-4 rad). The
-width is within 0.3 % with 20 poloidal modes and scatters by up to 1.1 % with 18 to 24. The field meets M3 with the island outside, beside
-the island its error is 2e-4 to 4e-4. LHD is open.
+With the island [inside and at the edge](../benchmarks/mrxmhd/README.md#island-at-and-inside-a-free-boundary) phase (5e-4 rad) and width
+(0.8 %) meet M3. The rms field error is 8e-5 beside the island and also below 1e-4 with the island outside, the largest error is 4e-4 and misses the gate. The
+field needs at least 4 poloidal modes more than the harmonics of the interfaces. LHD is open.
 
 W7-X W3 does not meet the M2 resolution criterion. Its interfaces lie next
 to the 5/5 island in low shear, at rotational transform 0.96 and 1.02. Their
