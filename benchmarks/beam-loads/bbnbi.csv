@@ -1,0 +1,17 @@
+case,quantity,milca,error,bbnbi,error
+plasma,power on the wall over that of the beam,0.048951,5.7e-05,0.049341,0.00025
+plasma,mean toroidal angle [deg],75.263,0.025,75.595,0.14
+plasma,mean height [m],-0.0037258,0.00016,-0.0031925,0.00054
+plasma,rms width [deg],27.565,0.03,27.815,0.1
+plasma,rms height [m],0.1046,0.00011,0.10482,0.00038
+plasma,square of the difference over its variance, mean over the cells,0.9708,0.089,1,0
+plasma,largest power on a cell of 4 cm [W],625.82,13,634.35,40
+plasma,cells,254,0,254,0
+empty,power on the wall over that of the beam,1,5.2e-11,1,0.0004
+empty,mean toroidal angle [deg],115.21,0.034,115.16,0.037
+empty,mean height [m],3.1768e-05,0.00011,3.055e-05,0.00012
+empty,rms width [deg],34.474,0.024,34.492,0.026
+empty,rms height [m],0.11377,8e-05,0.11378,8.7e-05
+empty,square of the difference over its variance, mean over the cells,1.027,0.055,1,0
+empty,largest power on a cell of 4 cm [W],27600,2.3e+02,27745,2.5e+02
+empty,cells,668,0,668,0

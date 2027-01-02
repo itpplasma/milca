@@ -12,6 +12,8 @@ module milca_flux_label
         class(flux_equilibrium_t), pointer :: eq => null()
         real(dp), allocatable :: x(:, :), u(:, :) ! first guesses
         real(dp) :: size = 0
+        !> The plasma lies between these distances from the axis of the torus and heights
+        real(dp) :: bounds(2, 2) = 0
     contains
         procedure :: find => flux_label_find
         procedure :: pressure_gradient => flux_label_pressure_gradient
@@ -43,6 +45,13 @@ contains
         end do
         !$omp end parallel do
         label%size = maxval(norm2(label%x, dim=1))
+        ! a surface between two of nt points is at most (pi/nt)^2/2 of its radius of curvature out
+        associate (r => norm2(label%x(:2, :), dim=1), z => label%x(3, :))
+            label%bounds(:, 1) = [minval(r), maxval(r)]
+            label%bounds(:, 2) = [minval(z), maxval(z)]
+        end associate
+        label%bounds(1, :) = label%bounds(1, :) - 0.02_dp*label%size
+        label%bounds(2, :) = label%bounds(2, :) + 0.02_dp*label%size
     end subroutine flux_label_build
 
     subroutine flux_label_find(self, x, u, point, miss)

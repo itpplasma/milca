@@ -5,6 +5,7 @@ program test_neutral_beam
     use fast_ion_life, only: over_life
     use ideal_flux_charts, only: circle_t, torus_t
     use milca_beam_stopping, only: beam_stopping_t, beam_stopping_build, beam_cross_section
+    use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_add, fast_ion_write, &
         fast_ion_read, LOSS_SHINE
     use milca_flux_chart, only: flux_equilibrium_t
@@ -21,6 +22,7 @@ program test_neutral_beam
     call test_stopping
     call test_slowing
     call test_slab
+    call test_two_passages
     call test_shielding
     call test_conservation
     call test_profiles
@@ -185,6 +187,47 @@ contains
         call check(abs(sum(o%shell(BEAM_TORQUE, :))) < 1.0e-12_dp, 'no torque of a radial beam')
         call check(o%missed <= 0, 'the line meets the plasma')
     end subroutine test_slab
+
+    subroutine test_two_passages
+        ! A horizontal line through the hole of the torus, 1.6 from its axis, in a uniform plasma
+        ! between R = 2 and 4: both passages have the length l = (16 - 1.6^2)^(1/2) - (4 - 1.6^2)^(1/2).
+        ! With a wall at R = 1.9 the line ends after the first one.
+        type(beam_t) :: beam
+        type(beam_plasma_t) :: p
+        type(beam_result_t) :: o
+        type(beam_space_t) :: space
+        type(beam_line_t), allocatable :: lines(:)
+        type(edge_mesh_t) :: mesh
+        real(dp), allocatable :: x(:, :), v(:, :), weight(:)
+        real(dp) :: s, d(4), one, second
+        integer :: j, status
+        p = plasma_of([0.3_dp, 0.3_dp], [2.0_dp, 2.0_dp], 1.5_dp, 6)
+        beam = radial_beam(80.0_dp, 2.014_dp, 3.0_dp)
+        beam%position = [6.0_dp, 1.6_dp, 0.0_dp]
+        call beam_cross_section(p%stopping, 80.0_dp/2.014_dp, 0.3_dp, 2.0_dp, 1.5_dp, s, d)
+        one = exp(-0.3_dp*s*(sqrt(16 - 1.6_dp**2) - sqrt(4 - 1.6_dp**2)))
+        call beam_space_build(torus, 1, 2.0_dp, shells, space, status, .true.)
+        do j = 1, 2
+            mesh = edge_mesh_t()
+            call mesh_add_revolution(mesh, 1, reshape([merge(1.5_dp, 1.9_dp, j == 1), -1.5_dp, 4.5_dp, &
+                -1.5_dp, 4.5_dp, 1.5_dp, merge(1.5_dp, 1.9_dp, j == 1), 1.5_dp, merge(1.5_dp, &
+                1.9_dp, j == 1), -1.5_dp], [2, 5]), 0.0_dp, 2*pi, 360)
+            call mesh_finalize(mesh, 64)
+            call beam_lines(space, beam, 60, lines)
+            call beam_walls(space, mesh, -1.0_dp, lines, status)
+            call check(status == 0, 'wall around the torus')
+            call beam_heat(space, lines, beam, p, o)
+            call close(o%shine, one**(3 - j), 1.0e-6_dp, 'attenuation on two passages')
+            call close(sum(o%shell(BEAM_BIRTH, :))*80*unit_energy, 1 - one**(3 - j), 1.0e-9_dp, &
+                'births on two passages')
+            call close(o%dshine(5), log(one**(3 - j))*one**(3 - j), 1.0e-6_dp, 'slope on two passages')
+            call beam_births(space, lines, beam, p, 4000, x, v, weight, status)
+            second = sum(weight, x(1, :) < 0)*80*unit_energy/1.0e20_dp
+            call check(abs(second - merge(one*(1 - one), 0.0_dp, j == 1)) < 1.0e-3_dp, &
+                'births on the second passage')
+            call check(all(norm2(x(:2, :), 1) > 2 - 1.0e-6_dp), 'no births in the hole')
+        end do
+    end subroutine test_two_passages
 
     subroutine test_shielding
         ! A thin torus with a uniform field: current of the fast ions int q v xi f dA, cancelled by

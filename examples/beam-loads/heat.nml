@@ -1,0 +1,11 @@
+! Loads of the beam of beam.nml and of its lost ions (../fast-orbits/wall-orbits.nml), on carbon
+! tiles of 3 cm with the constants of arXiv:1906.02434
+&heat
+  wall_file = 'wall.nml'
+  power_files = 'shine.csv', 'hits.csv', 'hits.csv', 'hits.csv', losses = 0, 1, 2, 3
+  causes = 'shine-through', 'prompt losses', 'later losses', 'atoms'
+  conductivity = 61, heat_capacity = 3.145e6, thickness = 0.03, cooling = 1.0e4
+  start_temperature = 100, limit_temperature = 1200
+  density_error = 0.1, temperature_error = 0.1
+  table_file = 'loads.csv'
+/

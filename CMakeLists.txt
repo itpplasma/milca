@@ -370,7 +370,8 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/gk_slab_pic_metal.f90
     src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_line.f90 src/continuum/gk_line_gradient.f90 src/continuum/gk_miller.f90
     src/continuum/gk_turbulent_flux.f90
-    src/continuum/gk_tube_nonlinear.f90
+    src/generated/milca_gk_tube_leaves.f90 src/continuum/gk_tube_nonlinear.f90
+    src/continuum/gk_tube_gradient.f90 src/continuum/gk_tube_species.f90 src/continuum/gk_tube_gpu.f90
     src/continuum/gk_dougherty.f90 src/continuum/gk_tube_moments.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
     src/continuum/kinetic_layer_window.f90 src/continuum/kinetic_layer_delta.f90
@@ -1294,6 +1295,8 @@ add_executable(gk_tube_eik app/gk_tube_eik.f90)
 target_link_libraries(gk_tube_eik PRIVATE milca)
 add_executable(gk_tube_turb app/gk_tube_turb.f90)
 target_link_libraries(gk_tube_turb PRIVATE milca)
+add_executable(gk_tube_plasma app/gk_tube_plasma.f90)
+target_link_libraries(gk_tube_plasma PRIVATE milca)
 add_library(island_heat_case STATIC app/island_heat_case.f90)
 target_link_libraries(island_heat_case PUBLIC milca)
 add_executable(island_heat app/island_heat.f90)
@@ -1936,6 +1939,26 @@ add_executable(test_gk_tube_exb test/test_gk_tube_exb.f90)
 target_link_libraries(test_gk_tube_exb PRIVATE milca)
 add_test(NAME gk_tube_exb COMMAND test_gk_tube_exb ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
 milca_test_labels(gk_tube_exb fast CLASSES continuum TARGETS test_gk_tube_exb)
+add_executable(test_gk_tube_species test/test_gk_tube_species.f90)
+target_link_libraries(test_gk_tube_species PRIVATE milca)
+add_test(NAME gk_tube_species COMMAND test_gk_tube_species ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+milca_test_labels(gk_tube_species slow CLASSES continuum TARGETS test_gk_tube_species)
+set_tests_properties(gk_tube_species PROPERTIES PROCESSORS 16 ENVIRONMENT "OMP_NUM_THREADS=16")
+add_executable(test_gk_tube_gradient test/test_gk_tube_gradient.f90)
+target_link_libraries(test_gk_tube_gradient PRIVATE milca)
+add_test(NAME gk_tube_gradient COMMAND test_gk_tube_gradient ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+milca_test_labels(gk_tube_gradient fast CLASSES continuum TARGETS test_gk_tube_gradient)
+set_tests_properties(gk_tube_gradient PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
+add_executable(test_gk_tube_residual test/test_gk_tube_residual.f90)
+target_link_libraries(test_gk_tube_residual PRIVATE milca)
+add_executable(test_gk_tube_growth test/test_gk_tube_growth.f90)
+target_link_libraries(test_gk_tube_growth PRIVATE milca)
+add_test(NAME gk_tube_residual COMMAND test_gk_tube_residual ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+milca_test_labels(gk_tube_residual slow CLASSES continuum TARGETS test_gk_tube_residual)
+set_tests_properties(gk_tube_residual PROPERTIES PROCESSORS 8 ENVIRONMENT "OMP_NUM_THREADS=8")
+add_test(NAME gk_tube_growth COMMAND test_gk_tube_growth ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
+milca_test_labels(gk_tube_growth slow CLASSES continuum TARGETS test_gk_tube_growth)
+set_tests_properties(gk_tube_growth PROPERTIES PROCESSORS 24 ENVIRONMENT "OMP_NUM_THREADS=24")
 add_executable(test_gk_tube_chain test/test_gk_tube_chain.f90)
 target_link_libraries(test_gk_tube_chain PRIVATE milca)
 add_test(NAME gk_tube_chain COMMAND test_gk_tube_chain ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
@@ -2493,7 +2516,7 @@ if(MILCA_FORTSYM_BUILD)
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
             jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport
-            current_quench plasma_closures bootstrap neutral_beam ion_cyclotron vertical_stability)
+            current_quench plasma_closures bootstrap neutral_beam wall_heat ion_cyclotron vertical_stability)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
@@ -2896,6 +2919,17 @@ if(MILCA_FORTSYM_BUILD)
         -DWORK=${CMAKE_BINARY_DIR}/edge-torus-orbit-regeneration
         -DLEAF=milca_edge_torus_orbit_leaves.f90
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    add_executable(gen_gk_tube gen/gen_gk_tube.f90)
+    target_link_libraries(gen_gk_tube PRIVATE milca_gen_support)
+    foreach(language f90 cuh)
+        add_test(NAME gk_tube_leaf_regeneration_${language} COMMAND ${CMAKE_COMMAND}
+            -DGENERATOR=$<TARGET_FILE:gen_gk_tube>
+            -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_gk_tube_leaves.${language}
+            -DWORK=${CMAKE_BINARY_DIR}/gk-tube-regeneration-${language}
+            -DLEAF=milca_gk_tube_leaves.${language}
+            -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+        milca_test_labels(gk_tube_leaf_regeneration_${language} fast CLASSES continuum TARGETS gen_gk_tube)
+    endforeach()
     add_executable(gen_edge_divertor gen/gen_edge_divertor.f90)
     target_link_libraries(gen_edge_divertor PRIVATE milca_gen_support)
     add_test(NAME edge_divertor_leaf_regeneration COMMAND ${CMAKE_COMMAND}
@@ -4956,6 +4990,7 @@ include(cmake/milca_ec_waves.cmake)
 include(cmake/milca_neutral_beam.cmake)
 include(cmake/milca_bundle.cmake)
 include(cmake/milca_ion_cyclotron.cmake)
+include(cmake/milca_gk_gpu.cmake)
 include(cmake/milca_mhd_batches.cmake)
 include(cmake/milca_e21.cmake)
 include(cmake/milca_operations.cmake)

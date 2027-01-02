@@ -394,7 +394,7 @@ contains
         do k = 1, flights
             call marker_rng(control%seed, k, g)
             place = start; pitch = 0.2_dp
-            call exchange%flight(place, v, pitch, g, lost)
+            call exchange%flight(k, place, v, pitch, g, lost)
             if (lost) share = share + 1.0_dp/flights
             if (.not. lost .and. (hypot(place(1), place(2)) > 1 .or. abs(pitch) > 1)) &
                 error stop 'place of the new ion'
@@ -409,7 +409,7 @@ contains
         do k = 1, 20
             call marker_rng(control%seed, k, g)
             place = start; pitch = 0.2_dp
-            call exchange%flight(place, v, pitch, g, lost)
+            call exchange%flight(k, place, v, pitch, g, lost)
             if (lost) error stop 'ionised at once'
             l = max(l, norm2(place(:2) - start(:2)), abs(pitch - 0.2_dp))
         end do

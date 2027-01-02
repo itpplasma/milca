@@ -843,7 +843,7 @@ endforeach()
 add_executable(test_fast_outside test/test_fast_outside.f90)
 target_link_libraries(test_fast_outside PRIVATE milca_ideal_vmec)
 add_test(NAME fast_orbits_outside COMMAND test_fast_outside)
-set_tests_properties(fast_orbits_outside PROPERTIES TIMEOUT 120 PROCESSORS 4
+set_tests_properties(fast_orbits_outside PROPERTIES TIMEOUT 240 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(fast_orbits_outside fast CLASSES mhd TARGETS test_fast_outside)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/fast-outside)

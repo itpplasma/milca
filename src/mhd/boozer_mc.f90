@@ -151,11 +151,12 @@ module milca_boozer_mc
             real(dp), intent(in) :: r, speed
         end function exchange_rate
 
-        !> Way of the atom from the ion with the guiding centre place = (r cos(theta),
+        !> Way of the atom from the ion of the marker with the guiding centre place = (r cos(theta),
         !> r sin(theta), zeta) and the pitch v_par/v to where it is an ion again, or lost.
-        subroutine exchange_flight(self, place, speed, pitch, g, lost)
+        subroutine exchange_flight(self, marker, place, speed, pitch, g, lost)
             import :: boozer_mc_exchange_t, rng_t, dp
             class(boozer_mc_exchange_t), intent(in) :: self
+            integer, intent(in) :: marker
             real(dp), intent(inout) :: place(3), pitch
             real(dp), intent(in) :: speed
             type(rng_t), intent(inout) :: g
@@ -585,7 +586,7 @@ contains
             real(dp) :: place(3), pitch, field, u
             place = y(:3, k)
             pitch = min(max(s(k)%y(4)*b(k)/(km*last(k)), -1.0_dp), 1.0_dp)
-            call exchange%flight(place, last(k), pitch, g(k), lost)
+            call exchange%flight(marker(k), place, last(k), pitch, g(k), lost)
             if (.not. lost) lost = hypot(place(1), place(2)) >= edge
             if (lost) then
                 y(:3, k) = place

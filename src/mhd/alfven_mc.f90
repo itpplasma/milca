@@ -21,6 +21,7 @@ module milca_alfven_mc
     use fortnum_status, only: fortnum_status_t
     use milca_boozer_file, only: boozer_file_t, boozer_iota
     use milca_boozer_orbit, only: orbit_state, orbit_flux_p, ORBIT_OK
+    use milca_boozer_orbit_leaves, only: boozer_motion
     use milca_fow_drive, only: fow_mode_t, fow_species_t
     implicit none
     private
@@ -156,8 +157,9 @@ contains
         logical, intent(out) :: ok
         type(local_t) :: f
         complex(dp) :: ds_pert, de
-        real(dp) :: s, theta, rho, v_par, vb, d, fac, h_rho, h_psi, h_th, h_z, s_dot, &
-            theta_dot, zeta_dot, r1, r2, ek, n, n_s, tt, tt_s, lf_s, lf
+        real(dp) :: s, theta, rho, v_par, vb, fac, h_psi, h_th, h_z, s_dot, &
+            theta_dot, zeta_dot, ek, n, n_s, tt, tt_s, lf_s, lf
+        real(dp), dimension(2) :: wave, other1, other2, other3
         dz = 0; dw = 0; h_t = 0
         s = z(1)**2 + z(2)**2
         theta = atan2(z(2), z(1))
@@ -171,9 +173,7 @@ contains
         if (p%nonlinear) rho = rho - real(f%alp(1), dp)
         v_par = p%charge/p%mass*rho*f%b
         vb = v_par*f%b
-        d = f%g + f%iota*f%i + z(4)*(f%g*f%i_s - f%i*f%g_s)/f%psi_prime
         fac = p%charge/p%mass*rho**2*f%b + mu/p%charge
-        h_rho = vb
         h_psi = fac*f%b_s/f%psi_prime
         h_th = fac*f%b_t
         h_z = 0
@@ -182,13 +182,11 @@ contains
             h_th = h_th + real(f%phi(3) - vb*f%alp(3), dp)
             h_z = real(f%phi(4) - vb*f%alp(4), dp)
         end if
-        r1 = z(4)*f%g_s/f%psi_prime - f%iota
-        r2 = 1 + z(4)*f%i_s/f%psi_prime
-        s_dot = (-f%g*h_th + f%i*h_z)/(d*f%psi_prime)
-        theta_dot = (f%g*h_psi - r1*h_rho)/d
-        zeta_dot = (r2*h_rho - f%i*h_psi)/d
-        dz = [s_dot*z(1)/(2*s + tiny(1.0_dp)) - z(2)*theta_dot, &
-            s_dot*z(2)/(2*s + tiny(1.0_dp)) + z(1)*theta_dot, zeta_dot, (r1*h_th - r2*h_z)/d]
+        call boozer_motion(z(4), vb, h_psi, h_th, h_z, f%iota, f%g, f%i, f%g_s, f%i_s, &
+            f%psi_prime, s_dot, theta_dot, zeta_dot, dz(4))
+        s_dot = s_dot/f%psi_prime
+        dz(:3) = [s_dot*z(1)/(2*s + tiny(1.0_dp)) - z(2)*theta_dot, &
+            s_dot*z(2)/(2*s + tiny(1.0_dp)) + z(1)*theta_dot, zeta_dot]
         h_t = p%charge*(f%phi(5) - vb*f%alp(5))
         if (.not. associated(p%sp)) return
         call p%sp%profile(s, n, n_s, tt, tt_s)
@@ -197,7 +195,13 @@ contains
         lf_s = n_s/n + (ek/tt - 1.5_dp)*tt_s/tt
         ! F0 is a function of position and kinetic energy. Its relaxation by the
         ! unperturbed drift is left out, as in (24) of docs/alfven.md.
-        ds_pert = (-f%g*(f%phi(3) - vb*f%alp(3)) + f%i*(f%phi(4) - vb*f%alp(4)))/(d*f%psi_prime)
+        ds_pert = f%phi(3) - vb*f%alp(3)
+        de = f%phi(4) - vb*f%alp(4)
+        ! the motion is linear in H, real and imaginary part of the wave
+        call boozer_motion(z(4), 0.0_dp, 0.0_dp, [real(ds_pert, dp), aimag(ds_pert)], &
+            [real(de, dp), aimag(de)], f%iota, f%g, f%i, f%g_s, f%i_s, f%psi_prime, &
+            wave, other1, other2, other3)
+        ds_pert = cmplx(wave(1), wave(2), dp)/f%psi_prime
         if (p%nonlinear) then
             de = h_t - p%charge*(f%phi(5) + s_dot*f%phi(2) + theta_dot*f%phi(3) &
                 + zeta_dot*f%phi(4))

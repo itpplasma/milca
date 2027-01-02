@@ -4,7 +4,9 @@
 !! examples/neutral-beams).
 program neutral_beam
     use, intrinsic :: iso_fortran_env, only: dp => real64, error_unit, output_unit
+    use milca_beam_source, only: beam_grid_t
     use milca_beam_stopping, only: beam_stopping_build
+    use milca_edge_case, only: geometry_read, geometry_setup, wall_mesh => mesh
     use milca_fast_ions, only: fast_ion_profiles_t, fast_ion_write, LOSS_SHINE, LOSS_BESIDE
     use milca_flux_line, only: line_direction
     use milca_chart_file, only: chart_file_read
@@ -32,6 +34,15 @@ program neutral_beam
     ! Launcher R [m], phi [deg], Z [m], angles [deg] and shape [m] of the beam as in ec_heating
     real(dp) :: launcher(3) = 0, toroidal_angle = 0, poloidal_angle = 0, radius = 0, focus = 0
     integer :: rings = 3, spokes = 8
+    ! Grid of beamlets in place of radius, focus, rings and spokes: number of random lines, and
+    ! horizontal and vertical size [m], focus [m] and divergence [deg]
+    integer :: grid_lines = 0, seed = 1
+    real(dp) :: grid_width(2) = 0, grid_focus(2) = 0, divergence(2) = 0
+    ! Case with &geometry whose wall the beam meets, distance [m] from the launcher at which it
+    ! enters the vessel, or -1 for a wall without an opening, and the power of each line on the
+    ! wall for wall_heat
+    character(1024) :: wall_file = '', loads_file = ''
+    real(dp) :: port = -1
     ! n_e [m^-3] and T_e [eV] at equidistant rho from 0 to 1, Zeff, charge of the impurity, mass
     ! number of the hydrogen ions
     real(dp) :: density(most) = -1, temperature(most) = -1, zeff = 1.5_dp, ion_mass = 2
@@ -42,7 +53,8 @@ program neutral_beam
     namelist /injection/ equilibrium, energy, mass, power, shares, launcher, toroidal_angle, &
         poloidal_angle, radius, focus, rings, spokes, density, temperature, zeff, ion_mass, &
         impurity, density_error, temperature_error, energy_error, zeff_error, shells, points, &
-        profiles_file, births_file, markers
+        profiles_file, births_file, markers, grid_lines, seed, grid_width, grid_focus, divergence, &
+        wall_file, loads_file, port
     class(flux_equilibrium_t), allocatable, target :: source
     type(beam_space_t) :: space
     type(beam_t) :: beam
@@ -68,6 +80,8 @@ program neutral_beam
     if (.not. (energy > 0 .and. mass > 0 .and. power > 0 .and. min(rings, spokes) > 0)) &
         call fail('energy, mass, power, rings and spokes must be positive')
     if (abs(sum(shares) - 1) > 1.0e-3_dp .or. any(shares < 0)) call fail('shares must add up to 1')
+    if (grid_lines < 0 .or. any(grid_width < 0) .or. any(divergence < 0)) call fail('negative grid')
+    if (loads_file /= '' .and. wall_file == '') call fail('loads_file needs wall_file')
     if (shells < 2 .or. points < 4) call fail('shells or points too small')
     call beam_stopping_build(ion_mass, impurity, plasma%stopping, status)
     if (status /= 0) call fail('ion_mass or impurity without a cross section')
@@ -84,21 +98,26 @@ program neutral_beam
     beam = beam_t(energy, mass, power, shares/sum(shares), &
         [launcher(1)*cos(launcher(2)*degree), launcher(1)*sin(launcher(2)*degree), launcher(3)], &
         line_direction(launcher(2)*degree, toroidal_angle*degree, poloidal_angle*degree), radius, &
-        focus, rings, spokes)
+        focus, rings, spokes, beam_grid_t(grid_lines, seed, grid_width, grid_focus, &
+        divergence*degree))
+    if (wall_file /= '') call read_wall()
     call beam_space_build(source, merge(1, nfp, axisymmetric), field, shells, &
         space, status, axisymmetric)
     if (status /= 0) call fail('surface averages')
     call beam_lines(space, beam, points/2, lines)
+    if (wall_file /= '') call find_wall()
     call beam_heat(space, lines, beam, plasma, result)
+    if (loads_file /= '') call write_loads()
     if (profiles_file /= '') then
         call fast_ion_write(beam_profiles(space, beam, plasma, result), trim(profiles_file), status)
         if (status /= 0) call fail('cannot write '//trim(profiles_file))
     end if
     if (births_file /= '') call write_births()
-    beam%rings = max(rings - 1, 1)
+    beam%rings = max(rings - 1, 1); beam%grid%lines = (grid_lines + 1)/2
     call beam_lines(space, beam, max(points/4, 2), lines)
+    if (wall_file /= '') call find_wall()
     call beam_heat(space, lines, beam, plasma, coarse)
-    if (result%missed >= 1) call fail('the beam misses the plasma')
+    if (result%missed >= 1 .and. wall_file == '') call fail('the beam misses the plasma')
     if (result%missed > 0) print '(a, f7.4)', '# share of the power that misses the plasma', &
         result%missed
     call summary(result, values, slopes)
@@ -198,6 +217,37 @@ contains
         end do
         close (io)
     end subroutine write_births
+
+    subroutine read_wall()
+        open (newunit=io, file=trim(wall_file), status='old', action='read', iostat=status)
+        if (status /= 0) call fail('cannot open '//trim(wall_file))
+        call geometry_read(io, status, reason)
+        if (status /= 0) call fail('namelist geometry: '//trim(reason))
+        close (io)
+        call geometry_setup(trim(wall_file))
+    end subroutine read_wall
+
+    subroutine find_wall()
+        call beam_walls(space, wall_mesh, port, lines, status)
+        if (status > 0) call fail('the plasma begins before port or reaches beyond the wall')
+    end subroutine find_wall
+
+    ! Power of each line on the wall, and its derivatives in the inputs of beam_heat
+    subroutine write_loads()
+        integer :: k
+        open (newunit=io, file=trim(loads_file), status='replace', iostat=status)
+        if (status /= 0) call fail('cannot write '//trim(loads_file))
+        write (io, '(a)') 'triangle,x_m,y_m,z_m,power_W,ln_density,ln_temperature,zeff,'// &
+            'ln_energy,ln_stopping'
+        do k = 1, size(lines)
+            associate (o => lines(k))
+                if (.not. o%weight > 0) cycle
+                write (io, '(i0, *(:, ",", es15.7))') o%triangle, o%origin + merge(o%wall, 0.0_dp, &
+                    o%triangle > 0)*o%along, 1.0e6_dp*power*result%behind(:, k)
+            end associate
+        end do
+        close (io)
+    end subroutine write_loads
 
     subroutine fail(message)
         character(*), intent(in) :: message

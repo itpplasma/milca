@@ -109,6 +109,11 @@ contains
         real(dp), intent(in) :: x(3)
         real(dp) :: u(3), miss
         type(flux_point_t) :: q
+        ! the search is slow far from the plasma
+        inside = .false.
+        associate (b => self%label%bounds)
+            if (any([norm2(x(:2)), x(3)] < b(1, :) .or. [norm2(x(:2)), x(3)] > b(2, :))) return
+        end associate
         call self%find(x, u, q, miss)
         inside = miss < 1.0e-9_dp*self%label%size
     end function inside

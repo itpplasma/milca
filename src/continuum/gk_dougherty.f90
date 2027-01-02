@@ -31,9 +31,10 @@
 !! as GENE-X's corrected moments do.
 module milca_gk_dougherty
     use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_gk_tube_leaves, only: gk_tube_speed, gk_tube_moment, gk_tube_collide
     implicit none
     private
-    public :: dougherty_v_matrix, dougherty_y_derivative, dougherty_apply, &
+    public :: dougherty_v_matrix, dougherty_y_derivative, dougherty_y_matrix, dougherty_apply, &
         dougherty_moment_apply, dougherty_fv_apply
 contains
     !> Nodal form of diag(-m) on the Hermite functions at the Gauss-Hermite
@@ -77,6 +78,20 @@ contains
         end do
     end function dougherty_y_derivative
 
+    !> Nodal form of 2 (y Q'' + Q' + Q/2 - y Q/4) at the nodes y = r y_ref, dy = d/dy_ref.
+    pure function dougherty_y_matrix(yref, r, dy) result(c)
+        real(dp), intent(in) :: yref(:), r, dy(:, :)
+        real(dp) :: c(size(yref), size(yref))
+        integer :: k
+        c = matmul(dy, dy)
+        do k = 1, size(yref)
+            c(k, :) = 2*(yref(k)*c(k, :) + dy(k, :))/r
+        end do
+        do k = 1, size(yref)
+            c(k, k) = c(k, k) + 1 - r*yref(k)/2
+        end do
+    end function dougherty_y_matrix
+
     !> c = C(h) in the Q form at one point: hq(nv, nmu) = Q, w(nv, nmu) such
     !> that int X h d^3v = sum w X hq, sf = exp(-v^2/4 - mu B/2), j0, j1 at
     !> the nodes, b = k_perp^2 rho^2, r = B/B_min, yref = mu B_min.
@@ -85,25 +100,23 @@ contains
         real(dp), intent(in) :: j0(:, :), j1(:, :), w(:, :), sf(:, :), lv(:, :), dy(:, :)
         complex(dp), intent(in) :: hq(:, :)
         complex(dp), intent(out) :: c(:, :)
-        complex(dp) :: d1(size(yref)), d2(size(yref)), upar, uperp, tbar
-        real(dp) :: e(size(v), size(yref)), vperp(size(v), size(yref))
-        integer :: a, k
+        real(dp) :: y(size(yref), size(yref)), mu(size(yref)), vperp(size(yref)), bm, part(size(v), 6)
+        complex(dp) :: dh(size(v), size(yref)), dm(size(v), size(yref)), u(3)
+        integer :: k
+        y = dougherty_y_matrix(yref, r, dy)
+        dh = matmul(lv, hq); dm = matmul(hq, transpose(y))
+        mu = yref*r; bm = 1; u = 0
         do k = 1, size(yref)
-            e(:, k) = (v**2 - 1) + 2*(yref(k)*r - 1)
-            vperp(:, k) = sqrt(2*yref(k)*r)
+            call gk_tube_speed(mu(k), bm, vperp(k))
+            call gk_tube_moment(hq(:, k)%re, hq(:, k)%im, v, mu(k), bm, vperp(k), j0(:, k), j1(:, k), w(:, k), &
+                part(:, 1), part(:, 2), part(:, 3), part(:, 4), part(:, 5), part(:, 6))
+            u = u + cmplx(sum(part(:, 1:5:2), 1), sum(part(:, 2:6:2), 1), dp)
         end do
-        upar = sum(w*j0*spread(v, 2, size(yref))*hq)
-        uperp = sum(w*j1*vperp*hq)
-        tbar = sum(w*e*j0*hq)/3
         do k = 1, size(yref)
-            c(:, k) = matmul(lv, hq(:, k))
+            call gk_tube_collide(hq(:, k)%re, hq(:, k)%im, dh(:, k)%re, dh(:, k)%im, dm(:, k)%re, dm(:, k)%im, u(1)%re, u(1)%im, &
+                u(2)%re, u(2)%im, u(3)%re, u(3)%im, v, mu(k), bm, vperp(k), j0(:, k), j1(:, k), sf(:, k), b, nu, &
+                c(:, k)%re, c(:, k)%im)
         end do
-        do a = 1, size(v)
-            d1 = matmul(dy, hq(a, :))
-            d2 = matmul(dy, d1)
-            c(a, :) = c(a, :) + 2*(yref/r*d2 + d1/r + hq(a, :)/2 - r*yref*hq(a, :)/4)
-        end do
-        c = nu*(c - b*hq + (tbar*e*j0 + upar*spread(v, 2, size(yref))*j0 + uperp*vperp*j1)*sf)
     end subroutine dougherty_apply
 
     !> c = C(h) on Laguerre moments at one point: hq(a, l) the coefficient of
