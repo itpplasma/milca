@@ -716,12 +716,12 @@ CTest `alfven_mc_a3`, circular field `B = B0 (1 - eps0 s^(1/2) cos theta)`:
 
 Power of the linear mode in the field of this test (`omega = 1.5e5 rad/s`,
 `n = n0 exp(-2.5 s)`), full resolution, +- one standard error
-(`test_alfven_mc 20 10000000 10 1`, `test_alfven_mc 20 points 32768 240 12`, `test_alfven_mc 20 surfaces 48 96 240 12`):
+(`test_alfven_mc 20 10000000 10 2`, `test_alfven_mc 20 points 32768 240 12`, `test_alfven_mc 20 surfaces 48 96 240 12`):
 
 | `T_f` | markers | (29a), 4 x 32768 points, 240 speeds | (26), 48 surfaces, 96 pitches, 240 speeds |
 |---|---|---|---|
-| 20 keV | 6.79e-3 +- 0.03e-3 W | 6.819e-3 +- 0.004e-3 W | 6.64e-3 W |
-| 80 keV | 2.87e-2 +- 0.01e-2 W | 2.861e-2 +- 0.003e-2 W | 2.81e-2 W |
+| 20 keV | 6.86e-3 +- 0.04e-3 W | 6.819e-3 +- 0.004e-3 W | 6.64e-3 W |
+| 80 keV | 2.87e-2 +- 0.03e-2 W | 2.861e-2 +- 0.003e-2 W | 2.81e-2 W |
 
 - **Same starting points.** 1e7 markers against `sum_l` of their orbit harmonics with the kernel of the same time window differ by 0.2 +- 0.2 % after 10 wave periods.
 - **Time.** 5, 10 and 20 periods give the same power within the standard error. From the harmonics it is 0.5 % below the limit after 5 periods and 0.2 % after 10.
