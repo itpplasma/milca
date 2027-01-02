@@ -3562,10 +3562,12 @@ contains
     end function manufactured
 
     ! Cells between circles of the minor radii span, whose other sides turn by twist per minor radius.
-    subroutine circle_cells(m, field, span, layers, around, twist)
+    ! With stretch their length changes around the circle.
+    subroutine circle_cells(m, field, span, layers, around, twist, stretch)
         type(fa_mesh_t), intent(out) :: m
         type(circular_field_t), intent(in) :: field
         real(dp), intent(in) :: span(2), twist
+        real(dp), intent(in), optional :: stretch
         integer, intent(in) :: layers, around
         type(aligned_cells_t) :: cells
         real(dp) :: rho, theta
@@ -3575,6 +3577,7 @@ contains
             rho = span(1) + (span(2) - span(1))*i/layers
             do j = 1, around
                 theta = 2*pi*j/around + twist*(rho - span(1))
+                if (present(stretch)) theta = theta + stretch*sin(2*pi*j/around)
                 cells%corner(:, i*around + j) = [field%r0 + rho*cos(theta), rho*sin(theta)]
                 if (i == layers) cycle
                 c = modulo(j, around) + 1
@@ -3636,6 +3639,18 @@ contains
             call require(all(error(:, 2) < 0.03_dp .and. error(:, 1)/error(:, 2) > 3), &
                 'drifts on aligned cells')
         end do
+        ! A potential that is constant on every surface moves no plasma across them, also where cells
+        ! of different length are 30 times longer than thick and a surface bends by more than one of
+        ! them over a cell, as at the top of a tokamak.
+        call circle_cells(m, field, [0.24_dp, 0.26_dp], 12, 24, 0.0_dp, 0.5_dp)
+        top = 0
+        do i = 1, size(m%face, 2)
+            rho = dot_product(m%turn(:, i), real((m%face(:, i) - 1)/24, dp)**2)
+            k = merge(1, 2, (m%face(1, i) - 1)/24 == (m%face(2, i) - 1)/24)
+            top(k) = max(top(k), abs(rho))
+        end do
+        print '(a, 2es11.2)', 'E x B along and across the surfaces of the potential', top(:2)
+        call require(top(1) > 0 .and. top(2) < 1e-12_dp*top(1), 'no flow across the surfaces')
     end subroutine aligned_drift
 
     ! With tilt the solution does not depend on phi.

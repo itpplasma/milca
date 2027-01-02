@@ -151,14 +151,15 @@ contains
 
     !> E x B moves the volume 2 pi span (phi_2 - phi_1) per time out of a cell through the
     !> side from corner 1 to 2, which runs around it against the clock (fa_span). Each corner has
-    !> one potential, so that the sum around a cell vanishes for a constant span.
+    !> one potential, so that the sum around a cell vanishes for a constant span. It is the mean of
+    !> the cells around the corner. A linear fit in (R, Z) would extrapolate where a surface bends by
+    !> more than the thickness of a cell over its length.
     subroutine faces(m, cells, beside, span)
         type(fa_mesh_t), intent(inout) :: m
         type(aligned_cells_t), intent(in) :: cells
         integer, intent(in) :: beside(:, :)
         real(dp), intent(in) :: span(:, :)   !< fa_span at the first corner of each side
         integer, allocatable :: around(:, :), many(:)
-        real(dp), allocatable :: share(:, :)
         real(dp) :: w
         integer :: i, j, v, top, n1, n2, other, ends(2), id(2), past(2)
         allocate (many(size(cells%corner, 2)), source=0)
@@ -166,7 +167,6 @@ contains
             many(cells%cell(:, i)) = many(cells%cell(:, i)) + 1
         end do
         allocate (around(maxval(many), size(many)), source=0)
-        allocate (share(maxval(many), size(many)), source=0.0_dp)
         many = 0
         do i = 1, m%n
             do j = 1, 4
@@ -174,10 +174,6 @@ contains
                 many(v) = many(v) + 1
                 around(many(v), v) = i
             end do
-        end do
-        do v = 1, size(many)
-            if (many(v) > 0) share(:many(v), v) = corner_weights( &
-                m%x([1, 3], around(:many(v), v)) - spread(cells%corner(:, v), 2, many(v)))
         end do
         top = 2*maxval(many) + 2
         n1 = count(beside > 0)/2; n2 = count(beside == 0)
@@ -233,7 +229,7 @@ contains
                         k1 = k1 + 1; at = k1
                         node(at) = around(q, ends(e))
                     end if
-                    turn(at) = turn(at) + w*(2*e - 3)*share(q, ends(e))
+                    turn(at) = turn(at) + w*(2*e - 3)/many(ends(e))
                 end do
             end do
         end subroutine stencil
@@ -287,25 +283,6 @@ contains
         x = p(:, 1) + x/area
         volume = 2*pi*x(1)*area
     end subroutine centroid
-
-    !> Weights of the cells around a corner, at the distances d from it, that are closest to the mean
-    !> and give a linear field exactly. Fewer than four cells at an edge of the plasma take the mean.
-    pure function corner_weights(d) result(w)
-        real(dp), intent(in) :: d(:, :)
-        real(dp) :: w(size(d, 2)), a(3, size(d, 2)), g(3, 4)
-        integer :: k
-        w = 1.0_dp/size(d, 2)
-        if (size(d, 2) < 4) return
-        a(1, :) = 1; a(2:, :) = d/maxval(abs(d))
-        g(:, :3) = matmul(a, transpose(a))
-        g(:, 4) = [1.0_dp, 0.0_dp, 0.0_dp] - matmul(a, w)
-        do k = 1, 3
-            g(k, :) = g(k, :)/g(k, k)
-            g(modulo(k, 3) + 1, :) = g(modulo(k, 3) + 1, :) - g(modulo(k, 3) + 1, k)*g(k, :)
-            g(modulo(k + 1, 3) + 1, :) = g(modulo(k + 1, 3) + 1, :) - g(modulo(k + 1, 3) + 1, k)*g(k, :)
-        end do
-        w = w + matmul(g(:, 4), a)
-    end function corner_weights
 
     !> (aa, ab, bb) of grad u . (I + b_p b_p/b_phi^2) . grad u for the differences of u along the
     !> columns of e.
