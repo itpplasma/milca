@@ -7,8 +7,11 @@ module milca_fast_outside
     use milca_boozer_mc, only: boozer_mc_outside_t
     use milca_edge_field, only: FIELD_OK
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_velocity, MOVE_CENTRE
-    use milca_edge_targets, only: edge_mesh_t, mesh_add_triangles, mesh_finalize, mesh_segment_hit
+    use milca_edge_targets, only: edge_mesh_t, mesh_add_triangles, mesh_finalize, mesh_segment_hit, mesh_nearest
     use milca_flux_chart, only: flux_point_t
+    use milca_flux_label, only: flux_label_build
+    use milca_flux_line, only: flux_space_t
+    use milca_flux_sfl, only: sfl_flux_t
     use milca_neutral_beam, only: beam_space_t
     use milca_species, only: qe => elementary_charge_si
     implicit none
@@ -35,8 +38,12 @@ module milca_fast_outside
         !> the distance [m] within which they are
         type(edge_mesh_t) :: edge
         real(dp) :: near = 0
+        !> The same surfaces in the angles of the equilibrium, where a point costs a fifth of one in
+        !> Boozer angles, which are a root of their own
+        type(flux_space_t) :: surfaces
     contains
         procedure :: build => outside_build
+        procedure :: rings => outside_rings
         procedure :: flight => outside_flight
         procedure :: start => outside_start
         procedure :: again => outside_again
@@ -55,6 +62,11 @@ contains
         integer :: i, j, k, nz, one
         one = max(192/nfp, 24); nz = one*nfp
         allocate (x(3, nt, 0:nz), tri(3, 3, 2*nt*nz))
+        self%surfaces%label = self%space%label; self%surfaces%axisymmetric = self%space%axisymmetric
+        select type (eq => self%space%label%eq)
+        type is (sfl_flux_t)
+            call flux_label_build(eq%source, nfp, self%surfaces%label, self%space%axisymmetric)
+        end select
         associate (eq => self%space%label%eq)
             ! the angle runs fast where |B| changes on a shaped surface: nodes at equal lengths
             way = 0
@@ -113,6 +125,71 @@ contains
         call mesh_add_triangles(self%edge, 1, tri, spread(0, 1, k))
         call mesh_finalize(self%edge, 64)
     end subroutine outside_build
+
+    !> Table of the distance to the wall where the ring of gyration of an ion of the energy [J], or a
+    !> tenth more, can touch it with the centre still in the plasma.
+    subroutine outside_rings(self, energy)
+        class(fast_outside_t), intent(inout) :: self
+        real(dp), intent(in) :: energy
+        integer, parameter :: nt = 192, nz = 192, layers = 64
+        real(dp), allocatable :: gap(:, :, :)
+        real(dp) :: ring, weakest, b(3)
+        type(flux_point_t) :: p
+        integer :: i, j, k, last, status
+        allocate (gap(nt, nz, 0:layers))
+        weakest = huge(weakest)
+        !$omp parallel do private(p, b, status) reduction(min:weakest)
+        do j = 1, nz
+            do i = 1, nt
+                call self%space%label%eq%evaluate(1.0_dp, 2*pi*(i - 1)/nt, 2*pi*(j - 1)/nz, p)
+                call self%orbit%field%eval(p%x, b, status)
+                if (status == FIELD_OK) weakest = min(weakest, norm2(b))
+            end do
+        end do
+        !$omp end parallel do
+        ring = sqrt(2*1.1_dp*energy*self%mass)/(self%charge*qe*weakest)
+        do last = 0, layers - 1
+            !$omp parallel do
+            do j = 1, nz
+                do i = 1, nt
+                    gap(i, j, last) = distance(1 - real(last, dp)/layers, i - 1.0_dp, j - 1.0_dp)
+                end do
+            end do
+            !$omp end parallel do
+            if (minval(gap(:, :, last)) > 1.2_dp*ring) exit
+        end do
+        if (last == 0) return
+        last = min(last, layers - 1)
+        self%reach = 1 - real(last, dp)/layers
+        allocate (self%gap(0:last, nt, nz))
+        do k = 0, last
+            self%gap(k, :, :) = gap(:, :, last - k)
+        end do
+        ! between the nodes
+        weakest = 0
+        !$omp parallel do reduction(max:weakest)
+        do j = 1, nz
+            do i = 1, nt
+                do k = 1, last
+                    if (minval(self%gap(k - 1:k, i, j)) > ring) cycle
+                    weakest = max(weakest, abs(distance(1 - (last - k + 0.5_dp)/layers, i - 0.5_dp, j - 0.5_dp) &
+                        - sum(self%gap(k - 1:k, [i, 1 + mod(i, nt)], [j, 1 + mod(j, nz)]))/8))
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        self%error = weakest
+    contains
+        real(dp) function distance(r, i, j)
+            real(dp), intent(in) :: r, i, j
+            type(flux_point_t) :: p
+            real(dp) :: q(3)
+            integer :: tri
+            call self%space%label%eq%evaluate(r, 2*pi*i/nt, 2*pi*j/nz, p)
+            call mesh_nearest(self%orbit%mesh, p%x, 1.5_dp*ring, q, tri)
+            distance = merge(norm2(p%x - q), 1.5_dp*ring, tri > 0)
+        end function distance
+    end subroutine outside_rings
 
     !> Distance [m] from the point x outside of the plasma along the unit vector to the edge of the
     !> plasma, huge if the line meets a wall before or misses it.
@@ -219,10 +296,17 @@ contains
             if (o%motion /= MOVE_CENTRE) cycle
             if (.not. close) call mesh_segment_hit(self%edge, v, o%x, used, cut)
             if (.not. close .and. cut == 0) cycle
-            call self%space%find(o%x, u, p, miss)
+            call self%surfaces%find(o%x, u, p, miss)
             close = miss < self%near
+            if (miss >= 1.0e-9_dp*self%space%label%size) cycle
+            call self%space%find(o%x, u, p, miss)
             if (miss < 1.0e-9_dp*self%space%label%size .and. u(1) < 1) then
                 place = [u(1)*cos(u(2)), u(1)*sin(u(2)), u(3)]
+                if (self%reach < 1) then
+                    call self%orbit%field%eval(o%x, b, status)
+                    if (status /= FIELD_OK) return
+                    if (self%touches(place, sqrt(2*o%w*o%mass/(o%charge*qe*norm2(b))))) cycle
+                end if
                 lost = .false.
                 return
             end if

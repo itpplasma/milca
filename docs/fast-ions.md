@@ -77,6 +77,8 @@ An atom that meets the plasma again behind the hole of the torus can be ionised 
 `hits_file` lists triangle, place, energy, time, direction, ions per second and kind of every loss: 1 prompt, 2 later, 3 as an atom. [`wall_heat`](beam-loads.md) makes the load of each triangle from it.
 
 - The fields of both files are compared at the edge. The program stops if they differ by more than `most_field`, 2 %.
+- Where the wall is nearer to the plasma than the radius of gyration, an ion meets it with its centre still inside. The distance \(d\) of the wall is tabulated on the surfaces from which it is less than the radius of
+  gyration \(\rho_L\) at the largest energy. A step that comes to \(d<\rho_L\) ends there, and the ion goes on in space as above until \(d>\rho_L\) again. This runs on the CPU only, and a card refuses such a wall.
 - There are no collisions and no ionisation of atoms outside of the plasma. An ion that meets no wall within 1 ms is lost and counted apart. The profiles hold the ions inside of the plasma only.
 - Boozer angles of an edge near an X-point jump with too few harmonics. Such an edge is refused. G-EQDSK files are read up to 0.99 of their flux and need a boundary without X-point.
 
@@ -85,6 +87,9 @@ An atom that meets the plasma again behind the hole of the torus can be ionised 
 Ions of hydrogen meet atoms at rest of the density \(n_0(\rho)\), key `atoms`, with \(E\) in keV per mass number and the fit (2.3.1) of Janev and Smith [1], \(A=(3.2345,\,235.88,\,0.038371,\,3.8068\cdot10^{-6},\,1.1832\cdot10^{-10},\,2.3713)\):
 
 \[ \nu_{cx}=n_0\sigma_{cx}v,\qquad \sigma_{cx}=\frac{A_1\ln(A_2/E+A_6)}{1+A_3E+A_4E^{7/2}+A_5E^{27/5}}\,10^{-20}\,\mathrm m^2. \tag{3} \]
+
+\(n_0\) is that at the gyrating particle: near the edge it changes by a factor within one radius of gyration. The events have the rate at the largest \(n_0\) that a ring of gyration about the surface can meet, and each of them happens with
+the chance of \(n_0\) at the particle over this bound.
 
 The fast atom starts at the gyrating particle with a random phase and flies along a straight line. It is ionised with the stopping cross section of the beam, which makes a new fast ion there, or leaves the plasma. A share can so
 be lost after several exchanges. \(n_0\) comes from an edge code and is not calculated here.
@@ -127,6 +132,8 @@ Tests `fast_orbits_*`. The references do not use the orbit program. Rows with an
 | guiding centre | canonical toroidal momentum of the particle | defect 3.6·10⁻⁴ and 9·10⁻⁵ at twice the field: second order | ratio > 3 |
 | ions left in thin gas | \(e^{-\nu_{cx}t}\) | 1.004 ± 0.003, 1.006 ± 0.005, 1.014 ± 0.009 | 4 σ |
 | mean square of the steps of the centre in space, passing ions at 60 keV, each direction across the field | frequencies of the NRL formulary, averaged over the time at each place | 0.995 and 0.990 ± 0.008, correlation of both 0.008 ± 0.006 | 10⁻² and 4 σ |
+| atoms made in a gas that grows by e within the radius of gyration | quadrature over the angle of gyration | 0.988 ± 0.009. With the density at the centre 0.68 | 4 σ |
+| ions in space with a wall 3 cm from the plasma, radius of gyration 2 to 4 cm | the same ions in space from birth to wall | 208 on the wall, 42 of them with the centre in the plasma, one with another end. Without the test of the ring 4, and 11 hit it later | 4 |
 | atoms that leave a dense plasma | quadrature over the angle of gyration | 1.002 ± 0.003 | 4 σ |
 | guiding centre after an exchange without flight | the one before | 5·10⁻⁴ | 5·10⁻³ of the minor radius |
 | \(\sigma_{cx}\) | another fit of the data of Barnett [3] | within 3 % | 5 % |
@@ -147,8 +154,9 @@ The same births of a beam of 80 keV in a tokamak, in the same field and plasma, 
 | collisions, guiding centres in both, 40000 ions each along and against the current | density, both pressures, current, heat of electrons and of ions over the plasma agree within 0.6 %, and within 0.8 % with other random numbers in MILCA, with errors of 0.1 to 0.3 %. The shells scatter as their errors allow |
 | lost ions | 44.7 % in MILCA and 44.8 % in ASCOT5 against the current, difference 0.1 ± 0.15 % of the ions, and 0.3 ± 0.1 % of them more in MILCA along it, where 5 % are lost |
 | energy of the ions when they are thermal | MILCA 1.9 % lower, 0.05 to 0.1 % of the energy of the beam. A collision over 0.2 % of its time carries an ion past \(\tfrac32T_i\). With a quarter of that time (`control%collision_share`) 40 ± 10 of the 59 eV are gone, where the square root of the time predicts 30 |
-| gyration in ASCOT5, wall, 8000 ions against the current | 43.6 % on the wall in MILCA, mean of six runs with other random numbers, and 43.9 % in ASCOT5, difference 0.3 ± 0.2 %. Energy lost 0.7 ± 0.2 % of that of the beam lower in MILCA, 42.9 and 43.6 % |
-| the same without collisions, 1 ms | 28 ions reach the wall only in ASCOT5 and 4 only in MILCA, 0.30 ± 0.07 % of the energy. Steps four times shorter in ASCOT5 and other random numbers in MILCA change at most one ion |
+| gyration in ASCOT5, wall, 8000 ions against the current, classical diffusion in both | 43.8 % on the wall in MILCA, mean of 8 runs with other random numbers, and 43.9 % in ASCOT5, difference 0.1 ± 0.25 %. Energy lost 43.3 and 43.6 % of that of the beam, 0.3 ± 0.2 % lower in MILCA |
+| the same without collisions, 1 ms | 28 ions reach the wall only in ASCOT5 and 4 only in MILCA, 0.30 ± 0.07 % of the energy, [explained below](#the-wall-within-a-radius-of-gyration) |
+| charge exchange and ionisation of the atoms, wall, gyration in ASCOT5, no collisions, 24000 ions along the current, 1 ms | ions on the wall 880 ± 3 in MILCA, mean of 8 runs, and 883 in ASCOT5, atoms 1094 ± 9 and 1108. One run scatters by 8 and 26 |
 
 The same for a beam of 55 keV hydrogen in the standard configuration of W7-X, born at 8000 or 32000 places, with the errors of the number of ions:
 
@@ -169,10 +177,22 @@ A collision leaves the ion at its place and so moves the guiding centre, [(8) of
 runs on the CPU only and takes 15 % more time. In ASCOT5 it lowers the density and the current near the axis by 1 to 3 %. Without it in MILCA the shells of density, pressures and current along the current are
 two to three of their standard errors apart, with it one to two. The sums over the plasma agree within 0.8 %, the lost ions within 0.3 % of the born ones. A third of the length of its steps changes neither.
 
-It does not explain the energy lost with full gyration. 0.3 of the 0.7 % arise without collisions, from ions at the limit of the lost orbits (\(v_\parallel/v\) = 0.53 to 0.61), so from the orbit of the centre against that of the particle.
-The centre is known to first order in the gyroradius: the means of place and \(v_\parallel\) over two gyrations of the particle, which differ in second order, change 39 ions, but away from ASCOT5.
-The rest, 0.4 ± 0.2 %, is open. Collisions in the plasma at the gyrating particle instead of the centre do not explain it, they lower the energy lost by 0.2 ± 0.1 %.
-A difference of half this size is there for guiding centres in both codes too: against the current with classical diffusion, 40000 ions, ASCOT5 loses 0.21 ± 0.07 % of the energy more than the mean of six runs of MILCA with other random numbers (43.4 and 43.2 %), and 0.06 ± 0.11 % more without the diffusion. The error takes one run of ASCOT5 to scatter as one of MILCA.
+### The wall within a radius of gyration
+
+The wall of this tokamak is 3 cm from the plasma and the radius of gyration is 3.7 cm. Two effects of the gyration decide about ions there:
+
+- Of 288 ions on the wall in ASCOT5 along the current, 33 had their centre inside of the plasma when they hit it. MILCA tested the wall only after the centre had left the plasma and lost 255. With [the test of the ring](#to-the-wall) it
+  loses 285. Against the current with collisions this had lowered the energy lost by 0.5 %.
+- The 28 ions without collisions are at the limit of the lost orbits, \(v_\parallel/v\) = 0.53 to 0.61. The guiding centre at birth is known to first order in the gyroradius. Its \(mv_\perp^2/2B\) is 0.4 % below the mean over four
+  gyrations of the particle, and its canonical momentum 8·10⁻⁴ of the flux off. Orbits of guiding centres hit the wall for none of these ions with these values, for all 28 with the mean moment and the exact
+  momentum, and for 2 with the exact momentum alone ([script](../benchmarks/fast-orbits/invariants.py), which follows the particle too and finds all 28 on the wall). This error, 0.3 % of the energy, is the limit of a
+  first-order guiding centre at birth in a field of 2 T, and falls with the gyroradius. With collisions no more than this is left.
+
+The same holds for charge exchange. \(n_0\) changes by a factor 30 within a fifth of the radius, 3 cm per e. With \(n_0\) at the centre MILCA had 7 % fewer atoms on the wall than ASCOT5, 1030 ± 9 against 1108.
+The rates of both codes for the same plasma agree within 10⁻⁴ for the exchange and 4·10⁻³ for the ionisation.
+ASCOT5 takes the coefficients of Suzuki et al. for 100 keV to 10 MeV per mass number also below 9 keV, where the fit does not hold (`suzuki.c`). The comparison therefore gives both codes the value at 10 keV there.
+
+A smaller difference is there for guiding centres in both codes too: against the current with classical diffusion, 40000 ions, ASCOT5 loses 0.21 ± 0.07 % of the energy more than the mean of six runs of MILCA with other random numbers (43.4 and 43.2 %), and 0.06 ± 0.11 % more without the diffusion. The error takes one run of ASCOT5 to scatter as one of MILCA.
 Steps of the centre of 0.5 mm instead of 1.8 mm change the energy lost in MILCA by 0.03 ± 0.04 %, so their length is not the cause.
 
 ## Width of the orbits
@@ -181,13 +201,13 @@ Steps of the centre of 0.5 mm instead of 1.8 mm change the energy lost in MILCA 
 
 | | surface | orbits, 10 times the field | orbits | orbits with atoms |
 |---|---|---|---|---|
-| heat of electrons, MW | 0.817 | 0.825 ± 0.010 | 0.640 ± 0.006 | 0.548 ± 0.005 |
-| heat of ions, MW | 1.074 | 1.043 ± 0.012 | 0.851 ± 0.008 | 0.789 ± 0.008 |
+| heat of electrons, MW | 0.817 | 0.825 ± 0.010 | 0.640 ± 0.006 | 0.542 ± 0.005 |
+| heat of ions, MW | 1.074 | 1.043 ± 0.012 | 0.851 ± 0.008 | 0.790 ± 0.008 |
 | thermal energy, MW | 0.095 | 0.093 ± 0.002 | 0.074 ± 0.002 | 0.071 ± 0.001 |
-| prompt loss, MW | | 0.025 | 0.369 | 0.369 |
-| later loss, MW | | 0.0004 | 0.053 | 0.043 |
-| charge exchange, MW | | | | 0.164 |
-| fast ions, 10²⁰ | 0.109 | 0.115 ± 0.001 | 0.093 ± 0.001 | 0.088 ± 0.001 |
+| prompt loss, MW | | 0.025 | 0.367 | 0.367 |
+| later loss, MW | | 0.0004 | 0.053 | 0.037 |
+| charge exchange, MW | | | | 0.179 |
+| fast ions, 10²⁰ | 0.109 | 0.115 ± 0.001 | 0.095 ± 0.001 | 0.087 ± 0.001 |
 | current density over the volume | 1 | 0.60 ± 0.02 | 0.50 ± 0.01 | 0.48 ± 0.01 |
 
 The wall matters most for ions that only touch the edge. In the tokamak of `examples/fast-orbits/wall.nml`, 80 keV along the current and against it, 1.82 MW absorbed, 1000 ions ([script](../examples/fast-orbits/wall-table.sh)):
@@ -209,6 +229,7 @@ fall from 3·10¹⁶ m⁻³ at the edge to 10¹³ m⁻³ in the core, an assumpt
 - Collisions move the guiding centre only with `classical_diffusion`, on the CPU ([effect](#against-ascot5)).
 - The rounding of a marker depends on the others that its thread advances together. Single ions of two runs therefore differ after some collisions, and the sums within their standard errors. A run on one thread is reproducible.
 - A deuteron of 75 keV in the example costs 0.14 s of one core on an EPYC 9455 (2000 ions in 8.7 s on 32 threads), and 20000 ions take 52 s on an RTX PRO 6000 with 16 threads. 4000 ions give the prompt loss to 1 %, later losses to 6 %, the total heat to 1 % and that of one of 20 shells to 2 to 8 %.
+- An ion that crosses the edge until it is thermal, with the wall 10 cm away, costs 0.4 s of one core of an Apple M3 Ultra, most of it outside of the plasma.
 
 ## Sources
 
