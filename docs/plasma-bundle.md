@@ -153,7 +153,7 @@ square of the number of species: five ions of STEP take 17 minutes on 32 cores w
 The errors in `&profiles` are applied to all species together, those in `&ion` to that ion alone and independently. An ion with a `temperature_error` of its own does not follow that of the electrons.
 The errors of single ions enter the integrals of `account`. The other programs take one relative error for the density and one for the temperature, so that they see those of `&profiles` only.
 
-Cost for the example: 100 s on 16 cores for two runs with the comparison.
+Cost for the example: 10 minutes on 16 cores, nearly all of it for the bootstrap current with four kinds of ions.
 
 ## Results
 
@@ -265,7 +265,7 @@ Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md
 | | mean density [10¹⁹ m⁻³] | 8.1800 | 8.1805 | 0.006 | 0.011 | agree |
 | | D-T power [MW] | 790.08 | 790.26 | 0.02 | 0.54 | agree |
 | | bremsstrahlung [MW] | 12.732 | 13.247 | 3.9 | not known | undecided |
-| | \(\langle j\cdot B\rangle\) at 0.3, 0.5, 0.7 [10⁶ T A/m²] | 1.301, 1.637, 1.841 | 1.204, 1.518, 1.719 | 7.4, 7.3, 6.6 | not known | undecided |
+| | \(\langle j\cdot B\rangle\) at 0.3, 0.5, 0.7 [10⁶ T A/m²] | 1.306, 1.644, 1.852 | 1.204, 1.518, 1.719 | 7.8, 7.7, 7.2 | not known | undecided |
 | STEP flat top, TORAX | volume | 708.08 | 703.71 | 0.62 | 0.04 | DIFFER |
 | | thermal energy | 611.30 | 608.88 | 0.40 | 0.03 | DIFFER |
 | | mean density | 15.277 | 15.277 | 0.0003 | 0.05 | agree |
@@ -278,7 +278,7 @@ Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md
 - Integrals of the exact equilibrium agree with TORAX [10] within the errors of both. Shared are the input and, for the D-T power, the fit of Bosch and Hale.
 - Bremsstrahlung: the cause is the relativistic correction. TORAX takes the fit of Stott, MILCA one with separate terms for ions and electrons. Both fits
   on the profiles of TORAX have the ratio 1.0403, which is the ratio of both results (1.0405). Which of them is closer to the exact radiation is not decided here.
-- Bootstrap current: TORAX evaluates the formula of Redl. The same formula in MILCA gives 1.209 at \(\rho=0.3\) on the exact equilibrium, 1.204 comes from TORAX. The rest is the
+- Bootstrap current: TORAX evaluates the formula of Redl. The same formula in MILCA gives 1.207 at \(\rho=0.3\) on the exact equilibrium, 1.204 comes from TORAX. The rest is the
   difference between the formula and the drift-kinetic equation, which agrees with NEO-2 and SFINCS to [1 %](bootstrap-current.md#comparison-with-sfincs-and-neo-2).
 - STEP: independent contours of \(\psi\) enclose 708.09 m³. MILCA lies 0.002 %, TORAX 0.6 % and the file of JETTO 0.5 % below. TORAX also takes its own
   charges of the impurities and one ratio of D to T for all radii, so that its energy and power do not belong to quite the same plasma.
