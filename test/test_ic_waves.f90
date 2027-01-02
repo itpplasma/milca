@@ -5,10 +5,11 @@ module ic_waves_cases
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_ic_dielectric
     use milca_ic_full_wave
+    use milca_ic_passes
     use milca_ic_section
     implicit none
     private
-    public :: tensor, budden, oblique, axes, torus, section
+    public :: tensor, budden, oblique, axes, torus, section, passes
     !> Electrons, deuterium and hydrogen without temperature for the tunnelling
     real(dp), parameter :: omega = 2*acos(-1.0_dp)*45.0e6_dp
     type(ic_species_t), parameter :: cold(3) = [ic_species_t(-1.0_dp, IC_ME), &
@@ -473,6 +474,120 @@ contains
         call require(all(abs(volume - exact) < 2.0e-4_dp*exact), 'volumes')
         call require(all(abs(part(1, :) - 2*volume) < 1.0e-12_dp), 'sum over the shells')
     end subroutine section
+
+    subroutine passes()
+        !! One pass through a hot resonance: the equation of second order against the full wave,
+        !! from both sides. A minority at its gyrofrequency and, last, at the second harmonic. The
+        !! bounds are the errors of the reduced model, from terms it leaves out
+        real(dp), parameter :: shares(4) = [0.01_dp, 0.03_dp, 0.06_dp, 0.10_dp]
+        type(ic_pass_t) :: pass
+        real(dp) :: full(4), fast(5), all
+        integer :: k, side, harmonic
+        do k = 1, 4
+            harmonic = merge(1, 2, k < 4)
+            do side = 1, 2
+                call hot(shares(k), harmonic, side, full, pass)
+                fast(:4) = sum(pass%density(:, :, side), 2)*0.8_dp/size(pass%density, 2)
+                fast(5) = pass%transmitted(side)
+                all = sum(full(:3))
+                print '(a, f5.2, 2i3, 2(a, 5f8.4), a, 2f8.4, es9.1)', 'minority, harmonic, side', &
+                    shares(k), harmonic, side, ' full e D H all T', full(:3), all, full(4), &
+                    ' reduced e D H converted T', fast, ' all, reflected, defect', sum(fast(:4)), &
+                    pass%reflected(side), pass%defect
+                call require(abs(pass%defect) < 2.0e-3_dp, 'balance of the reduced model')
+                call require(abs(fast(5) - full(4)) < 0.025_dp, 'transmission')
+                ! At the second harmonic the reduced model has no conversion, which takes up to a tenth
+                call require(abs(fast(3) - full(3)) < merge(0.05_dp, 0.10_dp, k < 4) .or. side == 1 &
+                    .and. k == 1, 'hydrogen')
+                ! From large R the converted wave runs into the layer and is absorbed there. From small R
+                ! it leaves the box. Electrons absorb on the whole line, which is longer in the full wave
+                if (side == 1) call require(abs(sum(fast(2:4)) - sum(full(2:3))) < 0.05_dp, &
+                    'absorbed by ions and converted')
+            end do
+            call bounces(pass)
+        end do
+    end subroutine passes
+
+    subroutine bounces(pass)
+        !! The sum over all passes against the wave followed from wall to wall
+        type(ic_pass_t), intent(in) :: pass
+        real(dp), parameter :: wall = 0.03_dp
+        real(dp) :: share(size(pass%share, 1)), walls, flow(2), wave(2), back(2), followed(size(share)), lost
+        integer :: i
+        call ic_all_passes(pass, wall, share, walls, flow)
+        wave = [1, 0]; followed = 0; lost = 0
+        do i = 1, 2000
+            followed = followed + matmul(pass%share, wave)
+            back = pass%reflected*wave + pass%transmitted([2, 1])*wave([2, 1])
+            lost = lost + wall*sum(back); wave = (1 - wall)*back
+        end do
+        print '(a, 5f9.5)', 'all passes: e D H converted, walls', share, walls
+        call require(all(abs(share - followed) < 1.0e-10_dp) .and. abs(walls - lost) < 1.0e-10_dp, &
+            'sum over the passes')
+    end subroutine bounces
+
+    subroutine hot(share, harmonic, side, full, pass)
+        !! Powers to electrons, deuterium, hydrogen and to the wave behind the layer
+        real(dp), intent(in) :: share
+        integer, intent(in) :: harmonic, side
+        real(dp), intent(out) :: full(4)
+        type(ic_pass_t), intent(out) :: pass
+        integer, parameter :: n = 512, m = 2*n, fine = 4000
+        real(dp), parameter :: length = 1.6_dp, h = length/m, centre = 1.0e4_dp
+        type(ic_species_t) :: ions(3)
+        type(ic_plane_t) :: p
+        type(ic_wave_t) :: wave
+        type(ic_state_t) :: state(3, fine)
+        type(ic_pass_t) :: other(2)
+        real(dp) :: x, work, omega2, npar, in, major(fine), index(2)
+        integer :: i, kind, sign
+        omega2 = omega*harmonic; npar = 6.0_dp/harmonic; sign = merge(1, -1, side == 1)
+        ions = [ic_species_t(-1.0_dp, IC_ME, 2), ic_species_t(1.0_dp, 2*IC_U, 5), &
+            ic_species_t(1.0_dp, IC_U, 4)]
+        do kind = 1, 2
+            call ic_plane([centre - length/2, 0.0_dp], [length, 1.0_dp], [n, 1], ions, omega2, &
+                npar*omega2/IC_C*centre, p)
+            p%region = IC_PLASMA
+            do i = 1, m
+                x = h*(i - 0.5_dp) - length/2
+                p%b(:, i, 1) = [0.0_dp, field_at(x), 0.0_dp]
+                ! Without a layer the same wave arrives: nothing absorbs where electrons are cold
+                p%state(:, i, 1) = states(x, merge(share, 0.0_dp, kind == 1), &
+                    merge(1.0_dp, 1.0e-3_dp, kind == 1))
+                p%loss(i, 1) = damping(x)*0.5_dp
+                p%current(3, i, 1) = exp(-((x - sign*0.45_dp)/0.01_dp)**2)
+            end do
+            call ic_solve(p, wave)
+            call require(wave%status == 0, 'solution')
+            work = real(sum(conjg(wave%field(3, :, 1))*p%current(3, :, 1)))*h
+            if (kind == 1) then
+                ! Everywhere: in between, a hot wave carries power in the motion of the ions
+                full(:3) = sum(wave%power(:3, :, 1), 2)*work**2
+                full(4) = sum(wave%power(4, merge(1, n + 1, side == 1):merge(n, m, side == 1), 1))*work**2
+            else
+                in = sum(wave%power(:, merge(1, n + 1, side == 1):merge(n, m, side == 1), 1))*work**2
+            end if
+            do i = 1, fine
+                x = (i - 0.5_dp)*0.8_dp/fine - 0.4_dp
+                major(i) = centre + x
+                state(:, i) = states(x, merge(share, 0.0_dp, kind == 1), merge(1.0_dp, 1.0e-3_dp, kind == 1))
+            end do
+            call ic_pass(ions, omega2, major, [(npar, i=1, fine)], state, 0.0_dp, other(kind))
+            index(kind) = sqrt(real(other(kind)%index2(merge(fine, 1, side == 1))))
+        end do
+        pass = other(1)
+        ! The fixed current of a sheet radiates a power proportional to 1/N at its place
+        full = full/in*index(1)/index(2)
+    contains
+        function states(x, share, heat) result(s)
+            real(dp), intent(in) :: x, share, heat
+            type(ic_state_t) :: s(3)
+            real(dp), parameter :: density = 5.0e19_dp, t = 3.0e3_dp
+            s = [ic_state(ions(1), omega2, field_at(x), density, t*heat, t*heat), &
+                ic_state(ions(2), omega2, field_at(x), density*(1 - share), t*heat, t*heat), &
+                ic_state(ions(3), omega2, field_at(x), density*share, t, t)]
+        end function states
+    end subroutine hot
 end module ic_waves_cases
 
 program test_ic_waves
@@ -493,6 +608,8 @@ program test_ic_waves
         call torus()
     case ('section')
         call section()
+    case ('passes')
+        call passes()
     case default
         error stop 'unknown case'
     end select
