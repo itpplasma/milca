@@ -77,7 +77,7 @@ foreach(check fluid orbits)
     milca_test_labels(edge_orbit_diffusion_${check} fast CLASSES continuum
         TARGETS test_edge_orbit_diffusion)
 endforeach()
-foreach(check conduction streaming mirror limit losses mesh)
+foreach(check conduction streaming mirror limit cone losses mesh)
     milca_test_labels(edge_line_kinetic_${check} fast CLASSES continuum
         TARGETS test_edge_line_kinetic)
 endforeach()
