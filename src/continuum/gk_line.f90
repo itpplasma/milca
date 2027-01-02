@@ -1268,8 +1268,8 @@ contains
         real(dp), parameter :: pi = acos(-1.0_dp), margin = 1.3_dp !! error of a start value
         complex(dp), allocatable :: v(:, :), zero(:, :), one(:, :), a(:, :)
         complex(dp), allocatable :: b(:, :), alpha(:), beta(:), vr(:, :), work(:), try(:)
-        complex(dp) :: w, none(1, 1), near(size(omega)) !! roots of the coarse line
-        integer :: j, k, i, info, failed, st, n, most, met
+        complex(dp) :: w, none(1, 1)
+        integer :: j, k, i, info, failed, st, n, most
         logical, allocatable :: left(:)
         logical :: inside
         complex(dp), allocatable :: before(:)
@@ -1292,7 +1292,7 @@ contains
             !$omp end single
             !$omp end parallel
         end if
-        omega = 0; phi = 0; count = 0; met = 0
+        omega = 0; phi = 0; count = 0
         status = merge(0, 1, failed == 0)
         if (failed > 0) return
         a = matmul(transpose(v), one)
@@ -1315,18 +1315,7 @@ contains
             w = alpha(j)
             if (count_faster(margin*aimag(w)) >= most) exit
             if (outside(1.2_dp)) cycle
-            try = matmul(zero, vr(:, j))
-            if (present(coarse)) then
-                ! Most start values fail or meet a root that is known, at a fraction of the cost here
-                call gk_line_root(coarse, species, ky, 1e-3_dp, w, try, st, &
-                    floor=aimag(centre) - 1.1_dp*axes(2), known=near(:met))
-                if (st /= 0) cycle
-                if (outside(1.1_dp)) cycle
-                if (any(abs(near(:met) - w) < 0.01_dp*abs(w))) cycle
-                met = met + 1
-                near(met) = w
-                try = on_line(try)
-            end if
+            try = on_line(matmul(zero, vr(:, j)))
             call gk_line_root(t, species, ky, tolerance, w, try, st, &
                 floor=aimag(centre) - axes(2), known=[omega(:count), before])
             if (st /= 0) cycle
