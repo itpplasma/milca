@@ -3,7 +3,19 @@
 Results: [docs/gyrokinetics.md](../../docs/gyrokinetics.md#flux-tube-electrons).
 
 `electrons.nml` is the input of `gk_tube_plasma`, `electrons_gx.in` that of [GX](https://bitbucket.org/gyrokinetics/gx) 3865a53 (MIT) with `test/data/gk-cbc/cbc24.eik.out`.
-`seeds.sh` runs both codes in a small box with heavier electrons from many initial states.
+`seeds.sh` runs both codes in a small box with heavier electrons from many initial states. `linear.sh` compares growth rates, frequencies and the zonal potential without the bracket from one initial state.
+
+`test/data/gk-cbc/gx_tiny_box.csv`, the reference of CTest `gk_tube_gx`, comes from GX 3865a53 in single precision with 16 x 16 velocities on an RTX PRO 6000. In two empty folders `l` and `n`:
+
+```sh
+export NX=16 NY=10 DAMP=0.01
+(cd l; bash linear.sh REPOSITORY GK_TUBE_PLASMA GX PYTHON 0.01 "0.01 0.05" 0.005 4 "16 16")
+(cd n; DT=0.005 END=2 MASS=0.01 NUS=0.01,0.05 bash same_state.sh REPOSITORY BUILD_FOLDER GX PYTHON electrons "16 16")
+python3 -I tiny_box.py l/g16_16 4.005 n/g16_16 2.005 > gx_tiny_box.csv
+```
+
+With GX's default of 0.1 for the damping at the ends one class of chains of this box grows without limit in GX, and `gk_plasma_init` refuses it.
+
 The published reference is the nonlinear case of the GX paper, [arXiv:2209.06731](https://arxiv.org/abs/2209.06731), by N. R. Mandell,
 W. Dorland, I. Abel, R. Gaur, P. Kim, M. Martin and T. Qian.
 
