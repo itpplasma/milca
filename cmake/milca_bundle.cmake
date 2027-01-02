@@ -21,7 +21,7 @@ set_tests_properties(plasma_bundle bundle_run PROPERTIES RESOURCE_LOCK plasma-bu
 milca_test_labels(bundle_run fast CLASSES mhd TARGETS test_bundle_run)
 add_executable(test_bundle_routes test/test_bundle_routes.f90)
 target_link_libraries(test_bundle_routes PRIVATE milca_bundle)
-# 100 s on 16 cores, all programs twice
+# 2 minutes on 16 cores, all programs twice
 foreach(program nested_equilibrium neutral_beam ec_heating neutron_load mhd_stability neoclassical_surfaces)
     if(TARGET ${program})
         add_dependencies(test_bundle_routes ${program})

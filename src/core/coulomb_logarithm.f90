@@ -5,7 +5,7 @@ module milca_coulomb_logarithm
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     private
-    public :: coulomb_electron, coulomb_ion, coulomb_fast
+    public :: coulomb_electron, coulomb_ion, coulomb_ions, coulomb_fast
 contains
     elemental subroutine coulomb_electron(n, t, value, dn, dt, change)
         !! change: along dn and dt
@@ -28,6 +28,15 @@ contains
         if (present(change)) change = merge(1.5_dp*dt/t - dn/(2*n), 0.0_dp, value > 1)
         value = max(1.0_dp, value)
     end subroutine coulomb_ion
+
+    elemental real(dp) function coulomb_ions(screening, charge, mass, t, other, other_t) result(value)
+        !! Two kinds of thermal ions, NRL Plasma Formulary (2018), page 34, with the constant of
+        !! coulomb_ion and all ions in the Debye length: screening is the sum of n Z^2/T over all of
+        !! them, charge the product of both charges, mass and other the masses. For one kind it is
+        !! coulomb_ion
+        real(dp), intent(in) :: screening, charge, mass, t, other, other_t
+        value = max(1.0_dp, 30 - log(charge*(mass + other)/(mass*other_t + other*t)*sqrt(screening)))
+    end function coulomb_ions
 
     elemental subroutine coulomb_fast(n, t, energy, mass, charge, target, value, dn, dt, de, &
             change, dtarget, dcharge)

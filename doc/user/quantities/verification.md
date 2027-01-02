@@ -315,38 +315,40 @@ flowchart TB
     linkStyle 7 stroke:#c99a00,stroke-width:3px
     drift_kinetics_2d ---|"8.9 %"| fitted_neoclassical
     linkStyle 8 stroke:#b5452c,stroke-width:3px
+    drift_kinetics_2d ---|"11 %"| fitted_neoclassical
+    linkStyle 9 stroke:#888888,stroke-width:3px
     drift_kinetics_2d ---|"2.7 %"| fitted_neoclassical
-    linkStyle 9 stroke:#b5452c,stroke-width:3px
+    linkStyle 10 stroke:#b5452c,stroke-width:3px
     neoclassical_limits ---|"1.1 %"| drift_kinetics_moments
-    linkStyle 10 stroke:#888888,stroke-width:3px
+    linkStyle 11 stroke:#888888,stroke-width:3px
     drift_kinetics_3d ---|"3.7 %"| drift_kinetics_moments
-    linkStyle 11 stroke:#b5452c,stroke-width:3px
+    linkStyle 12 stroke:#b5452c,stroke-width:3px
     neoclassical_limits ---|"1.5 %"| closed_neoclassical
-    linkStyle 12 stroke:#c99a00,stroke-width:3px
+    linkStyle 13 stroke:#c99a00,stroke-width:3px
     ntv_finite_orbits ---|"1e-7"| ntv_thin_orbits
-    linkStyle 13 stroke:#2e7d4f,stroke-width:3px
-    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
     linkStyle 14 stroke:#2e7d4f,stroke-width:3px
-    collision_limits ---|"2e-4"| profile_solver
+    ntv_thin_orbits ---|"2e-11"| drift_kinetics_2d
     linkStyle 15 stroke:#2e7d4f,stroke-width:3px
-    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    collision_limits ---|"2e-4"| profile_solver
     linkStyle 16 stroke:#2e7d4f,stroke-width:3px
+    drift_kinetics_3d ---|"1e-13"| drift_kinetics_2d
+    linkStyle 17 stroke:#2e7d4f,stroke-width:3px
     drift_kinetics_2d ---|"14 %"| closed_neoclassical
-    linkStyle 17 stroke:#b5452c,stroke-width:3px
+    linkStyle 18 stroke:#b5452c,stroke-width:3px
     orbit_monte_carlo ---|"1.6 %"| transport_3d
-    linkStyle 18 stroke:#888888,stroke-width:3px
+    linkStyle 19 stroke:#888888,stroke-width:3px
     orbit_monte_carlo ---|"13 %"| transport_3d
-    linkStyle 19 stroke:#c99a00,stroke-width:3px
+    linkStyle 20 stroke:#c99a00,stroke-width:3px
     orbit_monte_carlo ---|"0.3 %"| transport_3d
-    linkStyle 20 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 21 stroke:#2e7d4f,stroke-width:3px
     collision_operator ---|"2.8 %"| runaway_kinetics
-    linkStyle 21 stroke:#c99a00,stroke-width:3px
-    collision_operator ---|"1.0 %"| drift_kinetics_2d
     linkStyle 22 stroke:#c99a00,stroke-width:3px
+    collision_operator ---|"1.0 %"| drift_kinetics_2d
+    linkStyle 23 stroke:#c99a00,stroke-width:3px
     collision_operator ---|"20 %"| fitted_neoclassical
-    linkStyle 23 stroke:#b5452c,stroke-width:3px
+    linkStyle 24 stroke:#b5452c,stroke-width:3px
     collision_operator ---|"0.1 %"| cyclotron_current
-    linkStyle 24 stroke:#2e7d4f,stroke-width:3px
+    linkStyle 25 stroke:#2e7d4f,stroke-width:3px
 ```
 
 ### Stellarator
@@ -426,6 +428,7 @@ flowchart TB
 | drift kinetics at one energy and trapped particles in the wells of a field line | diffusion of ripple-trapped particles, effective ripple | \(\nu R/v\) \(6.00\cdot10^{-5}\) to \(2.50\cdot10^{-4}\), \(\epsilon_h\) \(0.05\) to \(0.1\) | 7.0 %, accepted | 11 % | layer at the trapping boundary, \(\sqrt\nu\). Cause: the excess halves when the collision frequency falls by 4 | none | `model_pairs_ripple` |
 | drift kinetics in one angle and fitted bootstrap current and conductivity | bootstrap current | \(\nu_{*e}\) \(0.065\) to \(0.35\), \(\epsilon\) \(0.15\) | 1.0 %, accepted | 8.9 % | fit error against SFINCS. Cause: fit of one trapped fraction | Coulomb logarithm | `model_pairs_current` `neoclassical_chart_symmetry` `bootstrap_current_published` |
 | drift kinetics in one angle and fitted bootstrap current and conductivity | bootstrap current of a collisional plasma | \(\nu_{*e}\) \(1.85\), \(\epsilon\) \(0.15\) | 8.9 %, open | 8.4 % | fit error against SFINCS | Coulomb logarithm | `model_pairs_current` |
+| drift kinetics in one angle and fitted bootstrap current and conductivity | bootstrap current of deuterium with carbon | \(Z_{\rm eff}\) \(2.5\), \(\nu_{*e}\) \(0.49\), \(\epsilon\) \(0.1\) | 11 %, undecided | 11 % | fit error stated by its authors | Coulomb logarithm | `neoclassical_chart_ions` |
 | drift kinetics in one angle and fitted bootstrap current and conductivity | parallel conductivity | \(\nu_{*e}\) \(0.065\) to \(1.85\), \(\epsilon\) \(0.15\) | 2.7 %, open | 0.5 % | error of the fit, not given | Coulomb logarithm | `model_pairs_current` |
 | banana, plateau and collisional limits and drift kinetics with moments of the collisions, impurities | diffusivity and speed of collisional tungsten | \(m_i/m_z\) \(0.011\) | 1.1 %, undecided | 1.2 % | mass ratio \(m_i/m_z\) | Coulomb logarithm | `dk_moment_friction` |
 | drift kinetics in two angles and drift kinetics with moments of the collisions, impurities | flux of ions and tungsten by the gradients of the ions | \(\epsilon_h\) \(0\) to \(0.04\) | 3.7 %, open | 1.1 % | field particles in Legendre degrees above 1, size not estimated. Cause: pitch-angle scattering alone in Legendre degrees above 1 | collision operator | `dk_moment_kinetic` `impurity_transport_operators` |

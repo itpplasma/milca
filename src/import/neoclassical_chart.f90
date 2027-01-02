@@ -11,7 +11,7 @@ module milca_neoclassical_chart
     use milca_spline_fourier_flux, only: sf_flux
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         power_series
-    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ion
+    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_ions
     use milca_dk_collop, only: collop_species_t, collop_make_grid, COLLOP_OK, COLLOP_LORENTZ, &
         COLLOP_FULL
     use milca_dk_surface_gpu, only: surface_device_t
@@ -53,14 +53,22 @@ module milca_neoclassical_chart
         real(dp) :: potential(10) = 0
         !> A GPU with gpu%bits = 32 for the full drift-kinetic equation (docs/drift-kinetics.md)
         type(surface_device_t) :: gpu
+        !> Several kinds of ions, up to the first charge of 0, in place of the one of the plasma: mass
+        !! [u], coefficients in s of the density [m^-3] and the temperature [eV]. Their charge has to
+        !! be that of the electrons
+        real(dp) :: ion_charge(12) = 0, ion_mass(12) = 2.014_dp
+        real(dp) :: ion_density(10, 12) = 0, ion_temperature(10, 12) = 0
     end type neoclassical_options_t
 
     type, public :: neoclassical_surface_t
         !> <j.B> [T A/m^2] along B, d Phi/d rho [V], deviation of |B| from its symmetry
         real(dp) :: parallel = 0, potential = 0, asymmetry = 0
-        !> <Gamma . grad rho> [m^-3 s^-1] and <Q . grad rho> [W/m^3] of electrons and ions,
+        !> <Gamma . grad rho> [m^-3 s^-1] and <Q . grad rho> [W/m^3] of electrons and of all ions,
         !! rho = sqrt(s) without unit, Q the flux of kinetic energy
         real(dp) :: particle(2) = 0, energy(2) = 0
+        !> The same of each kind of ions, and the sum of the charges that the ions carry [e]
+        real(dp), allocatable :: ion_particle(:), ion_energy(:)
+        real(dp) :: ion_charge = 0
         integer :: status = NEOCLASSICAL_BAD_INPUT
     end type neoclassical_surface_t
 contains
@@ -302,19 +310,46 @@ contains
         real(dp), intent(in) :: rho
         type(ambipolar_surface_t), intent(inout) :: s
         integer, intent(out) :: status
-        real(dp) :: n, te, ti, dn, dte, dti, light, heavy
+        ! Largest charge of a plasma that is not neutral, in that of the electrons. Its part of the
+        ! current depends on the electric field
+        real(dp), parameter :: neutral = 1.0e-3_dp
+        real(dp), allocatable :: z(:), mass(:), density(:), t(:), slope(:), t_slope(:)
+        real(dp) :: n, te, ti, dn, dte, dti, light
+        integer :: k, j, kinds
         call plasma%at(rho**2, n, te, ti, dn, dte, dti)
         status = NEOCLASSICAL_BAD_INPUT
-        if (.not. (n > 0 .and. te > 0 .and. ti > 0 .and. plasma%z > 0)) return
+        if (.not. (n > 0 .and. te > 0)) return
+        kinds = count(options%ion_charge /= 0)
+        if (kinds == 0) then
+            z = [plasma%z]; mass = [options%mass]; density = [n/plasma%z]; t = [ti]
+            slope = [dn/plasma%z]; t_slope = [dti]
+        else
+            if (any(options%ion_charge(:kinds) == 0)) return
+            z = options%ion_charge(:kinds); mass = options%ion_mass(:kinds)
+            allocate (density(kinds), t(kinds), slope(kinds), t_slope(kinds))
+            do k = 1, kinds
+                call power_series(options%ion_density(:, k), rho**2, density(k), slope(k))
+                call power_series(options%ion_temperature(:, k), rho**2, t(k), t_slope(k))
+            end do
+            if (abs(sum(z*density)/n - 1) > neutral) return
+        end if
+        if (.not. (all(density > 0) .and. all(t > 0) .and. all(z > 0) .and. all(mass > 0))) return
         call coulomb_electron(n, te, light)
-        call coulomb_ion(n/plasma%z, ti, plasma%z, heavy)
         if (options%logarithms(1) > 0) light = options%logarithms(1)
-        if (options%logarithms(2) > 0) heavy = options%logarithms(2)
-        s%lnlambda = reshape([light, light, light, heavy], [2, 2])
+        kinds = size(z)
+        if (allocated(s%lnlambda)) deallocate (s%lnlambda)
+        allocate (s%lnlambda(kinds + 1, kinds + 1), source=light)
+        do k = 1, kinds
+            do j = 1, kinds
+                s%lnlambda(j + 1, k + 1) = coulomb_ions(sum(density*z**2/t), z(j)*z(k), mass(j), t(j), &
+                    mass(k), t(k))
+            end do
+        end do
+        if (options%logarithms(2) > 0) s%lnlambda(2:, 2:) = options%logarithms(2)
         s%species = [collop_species_t(electron_mass, -1.0_dp, n, te*elementary), &
-            collop_species_t(options%mass*dalton, plasma%z, n/plasma%z, ti*elementary)]
-        s%dln_n = 2*rho*[dn, dn]/n
-        s%dln_t = 2*rho*[dte/te, dti/ti]
+            (collop_species_t(mass(k)*dalton, z(k), density(k), t(k)*elementary), k=1, kinds)]
+        s%dln_n = 2*rho*[dn/n, slope/density]
+        s%dln_t = 2*rho*[dte/te, t_slope/t]
         status = NEOCLASSICAL_OK
     end subroutine neoclassical_profiles
 
@@ -351,8 +386,8 @@ contains
         do k = 1, max_steps
             call fluxes(given, b0, o, status)
             if (status /= NEOCLASSICAL_OK) return
-            excess = sum(given%species%z*o%particle)
-            if (abs(excess) <= tolerance*sum(abs(given%species%z*o%particle))) return
+            excess = o%ion_charge - o%particle(1)
+            if (abs(excess) <= tolerance*(abs(o%ion_charge) + abs(o%particle(1)))) return
             ! The radial current of a stable root falls with the potential.
             if (k > 1) then
                 if (excess < last .eqv. step > 0) rate = (excess - last)/step
@@ -378,17 +413,23 @@ contains
         real(dp), intent(in) :: b0
         type(neoclassical_surface_t), intent(inout) :: o
         integer, intent(out) :: status
-        real(dp) :: d(2, 2, 3, 3), flow(2), phi_prime, rate
-        integer :: iterations
+        real(dp) :: phi_prime, rate
+        real(dp), allocatable :: d(:, :, :, :), flow(:), particle(:), energy(:)
+        integer :: iterations, ns
+        ns = size(s%species)
+        allocate (d(ns, ns, 3, 3), flow(ns), particle(ns), energy(ns))
         call dk_ambipolar_electric(-o%potential, s%psi_r, s%q, s%i_over_g, phi_prime, rate)
         call surface_transport(s%b, s%nper, s%q, s%i_over_g, s%kappa, s%species, s%lnlambda, &
             s%grid, COLLOP_FULL, s%n_leg, d, iterations, status, electric_rate=rate, &
             drives=[.true., .true., .false.], gpu=s%gpu)
         if (status == SURFACE_OK) call surface_fluxes(d, s%q, s%i_over_g, s%species, &
-            s%dln_n/s%psi_r, s%dln_t/s%psi_r, phi_prime, 0.0_dp, o%particle, o%energy, flow, status)
+            s%dln_n/s%psi_r, s%dln_t/s%psi_r, phi_prime, 0.0_dp, particle, energy, flow, status)
         if (status == SURFACE_OK) then
             o%parallel = b0*elementary*sum(s%species%z*s%species%n*flow)
-            o%particle = o%particle/s%psi_r; o%energy = o%energy/s%psi_r
+            particle = particle/s%psi_r; energy = energy/s%psi_r
+            o%ion_particle = particle(2:); o%ion_energy = energy(2:)
+            o%ion_charge = sum(s%species(2:)%z*o%ion_particle)
+            o%particle = [particle(1), sum(o%ion_particle)]; o%energy = [energy(1), sum(o%ion_energy)]
         end if
         status = merge(NEOCLASSICAL_OK, NEOCLASSICAL_FAILED, status == SURFACE_OK)
     end subroutine fluxes

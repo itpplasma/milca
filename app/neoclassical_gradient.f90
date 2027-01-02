@@ -60,6 +60,7 @@ program neoclassical_gradient_program
     read (io, nml=gradient, iostat=status, iomsg=reason)
     if (status /= 0) call fail('namelist gradient: '//trim(reason))
     close (io)
+    if (any(options%ion_charge /= 0)) call fail('derivatives only for one kind of ions')
     if (s(1) <= 0 .or. s(1) > 1) call fail('surface outside of 0 < s <= 1')
     if (collisions /= 'full' .and. collisions /= 'momentum') call fail('collisions: full or momentum')
     if (moment .and. options%gpu%bits /= 0) call fail('the moment form runs on the CPU only')

@@ -17,8 +17,10 @@ program test_bundle_routes
     real(dp) :: limit
     integer :: k, j, compared
     call get_command_argument(1, programs); call get_command_argument(2, example)
-    program_ = '"'//trim(programs)//'/milca_bundle"'
-    call shell('rm -rf routes && mkdir -p routes/second')
+    program_ = 'routes/programs/milca_bundle'
+    call shell('rm -rf routes && mkdir -p routes/second routes/programs')
+    call shell('ln -s "'//trim(programs)//'/"* routes/programs/')
+    call coarse_drift_kinetics()
     call shell(program_//' run "'//trim(example)//'" routes/a > routes/a.log')
     call results_read('routes/a', a, message)
     call stop_on(message)
@@ -55,6 +57,18 @@ program test_bundle_routes
     call profiles()
     if (failed) error stop 1
 contains
+    subroutine coarse_drift_kinetics()
+        !! The drift-kinetic equation takes 10 minutes for each run at its own resolution and reads the
+        !! same file in both, so that its results are not compared. A few polynomials test its input
+        integer :: io
+        call shell('rm routes/programs/neoclassical_surfaces')
+        open (newunit=io, file='routes/programs/neoclassical_surfaces', status='new', action='write')
+        write (io, '(a)') '#!/bin/sh', "sed 's/legendre = .*/legendre = 16/; s/ntheta = .*/ntheta = 9/' " &
+            //'"$1" > coarse.nml', 'exec "'//trim(programs)//'/neoclassical_surfaces" coarse.nml'
+        close (io)
+        call shell('chmod +x routes/programs/neoclassical_surfaces')
+    end subroutine coarse_drift_kinetics
+
     subroutine profiles()
         !! The sums of these profiles have numerical errors of 3e-3 to 4e-3, which both runs share
         !! in part, so that a third of it is the limit
