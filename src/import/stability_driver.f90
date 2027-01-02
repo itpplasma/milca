@@ -131,7 +131,7 @@ module milca_stability_driver
     ! Growth rate over v_A/r0 of the last search, the fastest of its modes, 0 if stable.
     real(dp) :: found_growth = 0
     ! Eigenvalue of the last ideal search and number of eigenvalues below the threshold. Of a
-    ! resistive search 1: found, 0: no growing mode up to twice the setting growth, -1: not converged.
+    ! resistive search 1: found, 0: no mode between 0.03 and 2 times the setting growth, -1: not converged.
     real(dp) :: found_lambda = 0
     integer :: found_below = 0
     ! Equilibrium in place of the file, and the mode of the last ideal search with its space.
@@ -629,7 +629,7 @@ contains
             else if (abs(rates(k)) < 1e-2_dp*growth/r0) then
                 ! Gradients a = grad chi do not change the field. They are modes with
                 ! gamma = 0, at the distance growth from the start value.
-                print '(a)', 'no mode between 0 and twice growth: lower growth'
+                print '(a)', 'no mode between 0.03 and 2 times growth: change growth'
                 found_below = max(found_below, 0)
             else
                 print '(a)', 'not converged: this pair is no mode, change growth'
