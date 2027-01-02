@@ -688,7 +688,38 @@ contains
         call require(st == HEAT_OK .and. maxval(abs(state%y - fresh%y)) < 1e-6_dp, &
             'same plasma from another start')
         call require(state%iterations < fresh%iterations, 'shorter path')
+        call thin_cells()
     end subroutine potential
+
+    ! The cells at the plates are thin, a fiftieth of a step, and start with a potential too high by 2 Te.
+    ! The current that is out of balance there heats the electrons however short the time step is,
+    ! unless the potential first settles for the plasma at hand. The plasma has to come back.
+    subroutine thin_cells()
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        type(flow_state_t) :: state, before
+        integer :: i, st
+        call tube_mesh(m, 100.0_dp, 8.02_dp*2*pi/64, 64)
+        call heat_coulomb(model%heat_model_t, 15.0_dp)
+        model%limit = 0.3_dp; model%length = 10
+        model%d = spread(1.0_dp, 1, m%n); model%eta = model%d; model%ds = 1e-3_dp*model%d
+        model%chi = spread(model%d, 1, 2); model%push = 0*model%d
+        model%source = 2e23_dp*m%vol
+        model%heat = spread(1e7_dp*m%vol, 1, 2)
+        state%y = spread([log(50.0_dp), log(50.0_dp), log(1e19_dp), 0.0_dp, 1.0_dp], 2, m%n)
+        call flow_solve(m, model, state, st, verbose=.false.)
+        call require(st == HEAT_OK, 'thin cells at the plates')
+        before = state
+        do i = 1, m%n
+            if (any(m%tri > 0 .and. m%from == i)) &
+                state%y(5, i) = state%y(5, i) + 2*exp(state%y(1, i))/volt
+        end do
+        call flow_solve(m, model, state, st, verbose=.false., begun=.true.)
+        print '(a, 2i5, es10.2)', 'current out of balance at the plates, status, steps, difference', &
+            st, state%iterations, maxval(abs(state%y - before%y))
+        call require(st == HEAT_OK .and. maxval(abs(state%y - before%y)) < 1e-8_dp, &
+            'current out of balance at the plates')
+    end subroutine thin_cells
 
     ! A second matrix with entries that the first one lacks, then the first one again. A new
     ! factorisation solves each within the few iterations that rounding needs.
@@ -1130,25 +1161,30 @@ contains
         type(fa_mesh_t) :: m
         type(flow_model_t) :: model
         real(dp) :: y(5), yp(5), z(2), f(8), fp(8), fm(8), df(8, 5), w(2), dw(2, 5), area, p, n, &
-            error(3), lowest
+            error(3), lowest, slower, fast, last, jump(2)
         real(dp), allocatable :: plasma(:, :), out(:, :)
         integer, allocatable :: order(:)
         real(dp), parameter :: g = 1e-5_dp, u = 3e4_dp
-        integer :: i, j, l, a, up
+        integer :: i, j, k, l, a, up
         logical :: ok, tried
+        real(dp), allocatable :: old(:)
         call tube_mesh(m, 10.0_dp, 7.5_dp*2*pi/36, 36)
         call uniform_model(m, model)
         model%wall_momentum = .false.
         l = findloc(m%tri > 0, .true., 1)
         area = m%area(l)*m%bmean(l)/m%bend(l)
-        error = 0; lowest = 1
+        error = 0; lowest = 1; slower = 0
         do i = 0, 4
             y = [log(30.0_dp), log(50.0_dp), log(2e19_dp), 3e4_dp*i, 90.0_dp]
             call target_state(model, m, l, y, z, f, df, w, dw, ok)
             call require(ok, 'plate with the density of the node')
             n = exp(y(3)); p = qe*sum(exp(z))
             error(1) = max(error(1), abs(f(3)/(area*n*sqrt(p/model%mass(2))) - 1))
-            error(2) = max(error(2), abs(f(6)/(area*n*(2*p - qe*sum(exp(y(:2))))) - 1))
+            ! Flow faster than sound arrives slower by less than a tenth of the speed of sound.
+            fast = y(4)/sqrt(p/model%mass(2)) - 1
+            last = f(6)/(area*n*p) - (2 - qe*sum(exp(y(:2)))/p)
+            if (fast < 0) error(2) = max(error(2), abs(last))
+            if (fast > 0) slower = max(slower, fast - last, last - fast + 0.1_dp)
             do j = 1, 5
                 yp = y; yp(j) = y(j) + g*merge(1e5_dp, 1.0_dp, j == 4)
                 call target_state(model, m, l, yp, z, fp, df, w, dw, ok)
@@ -1167,6 +1203,8 @@ contains
             error, ' ions from the momentum over these', lowest
         call require(all(error(:2) < 1e-10_dp) .and. error(3) < 1e-7_dp .and. lowest < 0.8_dp, &
             'density of the node at the plate')
+        print '(a, f7.3)', 'flow faster than sound, loss of speed at the plate over that of sound', slower
+        call require(slower > 0 .and. slower < 0.1_dp, 'flow faster than sound at the plate')
         ! The same pressure everywhere, hence no flow from its difference.
         model%d = 0*model%d; model%eta = model%d; model%ds = model%d
         model%upstream_density = .true.
@@ -1192,7 +1230,61 @@ contains
         print '(a, es10.2, i6)', 'density upstream along the field, error, nodes', error(1), &
             count(order == 0)
         call require(count(order == 0) > m%n/2 .and. error(1) < 1e-3_dp, 'density upstream')
+        ! Two flows that meet where the pressure falls: the momentum follows the flow without a jump, so
+        ! that its largest change from step to step goes with the step.
+        do k = 1, 2
+            jump(k) = 0
+            do i = 0, 200*k
+                do a = 1, m%n
+                    fast = merge(1.0_dp, -1.0_dp, m%x(2, a) < pi)
+                    plasma(:, a) = [log(30.0_dp), log(30.0_dp), log(1e19_dp*(2.5_dp + 1.5_dp*fast)), &
+                        sign(1.0_dp, m%b(2, a))*(fast*u + (i/(100.0_dp*k) - 1)*u)/speed, 0.0_dp]
+                end do
+                call flow_residual(m, model, plasma, out, ok)
+                if (i > 0) jump(k) = max(jump(k), maxval(abs(out(4, :) - old)))
+                old = out(4, :)
+            end do
+        end do
+        print '(a, 2es10.2)', 'two flows that meet, largest change of the momentum per step and half a step', jump
+        call require(jump(2) < 0.6_dp*jump(1), 'momentum where two flows meet')
+        call pushed_ions()
     end subroutine density_choices
+
+    !> Ions that are pushed to more than the speed of sound between two plates. All of their momentum
+    !> has to reach the plates, or they speed up without end and the wall takes more heat than they have:
+    !> push + n T of both species in the middle = n T + n m c u in front of the plate.
+    subroutine pushed_ions()
+        type(fa_mesh_t) :: m
+        type(flow_model_t) :: model
+        type(flow_state_t) :: state
+        real(dp), parameter :: half = 7.5_dp*2*pi/36, push = 4e5_dp
+        real(dp) :: p(2), c, got, exact
+        integer :: last, middle, st
+        call tube_mesh(m, 10.0_dp, half, 36)
+        call uniform_model(m, model)
+        deallocate (model%ds)
+        model%wall_momentum = .false.
+        model%kap0 = 1e11_dp; model%power = 0; model%limit = 1e9_dp; model%length = 1e9_dp
+        model%d = spread(1.0_dp, 1, m%n); model%eta = model%d; model%chi = spread(model%d, 1, 2)
+        model%source = 1e23_dp*m%vol
+        model%push = push*model%mass(2)*model%source*sign(1.0_dp, m%x(2, :) - pi)*sign(1.0_dp, m%b(2, :))
+        model%heat = spread(100*qe*model%source, 1, 2)
+        state%y = spread([log(20.0_dp), log(20.0_dp), log(1e19_dp), 0.0_dp], 2, m%n)
+        call flow_solve(m, model, state, st, verbose=.false.)
+        call require(st == HEAT_OK, 'ions pushed beyond the speed of sound')
+        last = m%from(findloc(m%tri > 0, .true., 1))
+        middle = minloc(abs(m%x(2, :) - pi), 1)
+        p = [qe*exp(state%y(3, last))*sum(exp(state%y(:2, last))), &
+            qe*exp(state%y(3, middle))*sum(exp(state%y(:2, middle)))]
+        c = sqrt(qe*sum(exp(state%y(:2, last)))/model%mass(2))
+        ! Per cross section of the tube, whose half has the length r0 half.
+        exact = push*model%mass(2)*1e23_dp*10*half + p(2)
+        got = p(1)*(1 + abs(state%y(4, last))*speed/c)
+        print '(a, i4, 3f8.3)', 'ions pushed beyond the speed of sound, steps, u/c, momentum at the plate over the push', &
+            state%iterations, abs(state%y(4, last))*speed/c, got/exact
+        call require(abs(state%y(4, last))*speed > c .and. abs(got/exact - 1) < 0.1_dp, &
+            'momentum of pushed ions')
+    end subroutine pushed_ions
 
     !> Factors of ions with few collisions on closed surfaces. That of the conduction times the
     !> banana to Pfirsch-Schlueter heat flux of Chang and Hinton is the flux 1.6 q^2 rho^2/tau of
@@ -2025,7 +2117,7 @@ contains
         if (present(damping)) part = damping
         if (present(own)) flow = own
         call leg_flow(ln_n, 0.0_dp, log(hot/2), log(0.5_dp), log(hot/2), log(0.5_dp), flow, &
-            away, 1.0_dp, 1.0_dp, (1 + heavy)/2, heavy, 1.0_dp, 1.0_dp, 1.0_dp, 0.0_dp, part, &
+            away, 1.0_dp, 1.0_dp, (1 + heavy)/2, heavy, 1.0_dp, 1.0_dp, 1.0_dp, 0.0_dp, 1.0_dp, part, &
             t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
             t(9, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
             t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), &

@@ -78,8 +78,8 @@ Nine settings bring these closures to the form of published runs of edge codes. 
 | `stress_limit = 0.6667` | 0.5 | SOLPS-ITER limits \(\eta_0\nabla_\parallel u\) to the share 0.5 of \(p_i\) and multiplies by \(\frac43\) afterwards | SOLPS-ITER |
 | `drift_stress = F` | \(W\) of (2a) | \(W=0\), the stress of the flow along the field alone. A rigid rotation then has a stress, which is wrong, but small in front of walls | SOLPS-ITER. Its manual of the equations (B2-SOLPS5.2, 31 August 2022, page 47) multiplies the strain of both drifts by zero, and the published state of TCV-X21 keeps the momentum without them, on closed surfaces as well |
 | `coulomb_log_cold` | \(24-\ln(\sqrt n/T_e)\) above \(e^2\) eV | \(23-\ln(\sqrt n/T_e^{3/2})\) everywhere | SOLPS-ITER. The formulary limits it to cold electrons, and at 75 eV it is 9 % too large |
-| `wall_density = 'cell'` | \(n_t\) from the momentum, (17a) | \(n_t=n\) of the cell in front of the plate, whose ions leave with \(c_s\) even if the flow there is faster | SOLPS-ITER. In the published states of TCV-X21 ([Zenodo](https://doi.org/10.5281/zenodo.23217588)) the ion flux to the plates is \(nc_s\) of the last cell. (17a) gives half of it for plasma at rest in the cell and the same at \(u=c_s\), and keeps the momentum between cell and plate |
-| `flow_density = 'upstream'` | mean flux of both ends in (12) | the density of the upstream end times the mean of \(u\) | SOLPS-ITER, the same states. Of first order in the step, where the mean is of second |
+| `wall_density = 'cell'` | \(n_t\) from the momentum, (17a) | \(n_t=n\) of the cell in front of the plate, of which \(nc_s\) ions leave even if the flow there is faster. They keep the momentum and the energy of their own speed, see below | SOLPS-ITER. In the published states of TCV-X21 ([Zenodo](https://doi.org/10.5281/zenodo.23217588)) the ion flux to the plates is \(nc_s\) of the last cell. (17a) gives half of it for plasma at rest in the cell and the same at \(u=c_s\), and keeps the momentum between cell and plate |
+| `flow_density = 'upstream'` | mean flux of both ends in (12) | the density of the end that the mean flow leaves times the mean of \(u\). Momentum and heat belong to the end that the whole flux (12) leaves | SOLPS-ITER, the same states. Of first order in the step, where the mean is of second |
 | `centrifugal_drift = F` | \(G_n,G_u,G_E\) [below](#potential-and-drifts) | \(G_n=nT_i\), \(G_u=2nuT_i\), \(G_E=n(\frac52T_i^2+3kT_i)\), which leaves \(\frac52nT_i^2\) as the heat | SOLPS-ITER, whose published magnetic drift is that of \(p_i\) alone. At \(u=0.5\sqrt{T_i/m_i}\) the centrifugal force adds 13 % to the drift of the ions |
 
 **Thermal force with a limit.** The manual of SOLPS-ITER (B2-SOLPS5.2, 31 August 2022) limits the thermal force in Ohm's law and leaves the 0.71 in the electron heat flux without a limit. The seven published states of TCV-X21 ([Zenodo](https://doi.org/10.5281/zenodo.23217588)) show both.
@@ -272,6 +272,12 @@ A quadratic fit to the nodes around carries the fields between grids. A mean of 
 With `atom_rounds` the particles start directly in this plasma, in the first round with steps from \(10^{-8}\) s on another grid and \(10^{-4}\) s on the same one. A solution with fluid atoms in between may lie far from both: in TCV-X21 with reversed field it empties the region at the X-point.
 
 On the way to the solution the current in (4) contains the inertia of the ions, \(-\nabla\cdot\big(\tfrac{nm_i}{B^2}\,\partial_t\nabla_\perp\phi\big)\), which vanishes in the steady state. It acts once the drifts have set in. Without it nothing ties the potential of a closed surface to its value before the step, and jumps of 50 to 100 V heat electrons until Newton fails.
+
+In steps of at most 10 ms the potential is solved first, for the plasma at hand, by Newton with a line search until it changes by less than \(10^{-2}T_e/e\). Nothing else brings the current (4) into balance, and a surplus heats the electrons of a thin cell at a plate however short the step is.
+The steady state does not depend on this.
+
+With `wall_density = 'cell'` the plates of SOLPS-ITER set \(u=c_s\) (boundary condition 13 of its manual), and its plasma is hardly ever faster. Where \(u>c_s\) in the last cell, momentum and energy leave with \(c_s+(u-c_s)^2/(u-0.9c_s)\), which is \(c_s\) at \(u=c_s\) and \(u\) less a tenth of \(c_s\) at most.
+With \(c_s\) for both, the plasma keeps the rest of its momentum and speeds up further, and the heat of the ions pays for the lost energy until none is left: no steady state exists.
 TCV-X21 with atoms and conduction without the
 kinetic reduction (`free_length_m` below zero) converges from there in 21 steps, from the start at rest it stalls.
 
@@ -580,6 +586,9 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | isothermal flow between two plates, exact solution, 45 planes | \(T\) 0.2 %, \(n\) 2.4 %, Mach number 0.029, orders 1.0, 0.8, 0.75 |
 | the same, power on the wall | \(<10^{-8}\) |
 | uniform plasma at rest in a varying field, change of \(n\) and \(u\) | \(2\cdot10^{-14}\) |
+| ions pushed to 1.3 times the speed of sound between two plates, `wall_density = 'cell'`: momentum at the plate over the push (`density_choices`) | 0.97 |
+| two flows that meet where the pressure falls, `flow_density = 'upstream'`: largest change of the momentum per step of \(u\), step halved (`density_choices`) | 0.50 of it |
+| potential \(2T_e/e\) too high in thin cells at the plates, plasma found again (`potential`) | \(3\cdot10^{-14}\) |
 | Jacobian with flow | \(6\cdot10^{-9}\) |
 | Jacobian with potential and drifts | \(6\cdot10^{-9}\) |
 | potential between the middle of a tube and the plate, (14) | 66.136 V against 66.135 V |

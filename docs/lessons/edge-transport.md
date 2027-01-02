@@ -79,3 +79,7 @@ a node and the next plane or a wall, the private region lies below the X-point b
   many out. The flux of a leg held an empty end back only against a flow up to the speed of sound at the other one, and the flow there was faster.
 - **Cells that feed themselves.** What flows in with the density of the cell itself belongs to its own coefficient, with the sign of growth. If outflow with the mean of two cells does not cover it, only a nonlinear term bounds the density, and Newton jumps between its solutions.
   Halved steps only hid this. One row of the matrix, printed at the cell with the largest change, showed it.
+- **Three causes behind one picture.** On thin cells at the plates Newton fell back to steps of microseconds again and again, always near the plates. Each cause showed only when the one before was gone.
+  The current was out of balance and heated the electrons, whatever the time step. Ions faster than sound left less momentum at the plate than they had, which has no steady state. And where the mean flow and the pressure drive plasma opposite ways, the density was taken from the wrong end and the momentum jumped.
+- **No short step helps against a surplus that has no inertia.** If the change of a quantity does not fall with the time step, the equation that drives it lacks a time derivative and has to be solved first.
+- **Scan the state through the switch.** An upstream choice may switch only where the flux that it multiplies is zero. A test that halves the step of a scan shows a jump, and a check of derivatives at single states does not.
