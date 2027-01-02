@@ -268,7 +268,7 @@ Performance:
   | 9 | vacuum for the family with n = 0: done, agrees with GPEC.jl ([results](docs/stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl)) | B1 | L1, L10, C4 |
   | 10 | ideal wall of any shape from a file: done, vacuum matrix and beta limit agree with GPEC.jl and DCON ([results](docs/stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl)) | B3 | L1, M2, C1, C4 |
   | | **C. Conductors** | | |
-  | 11 | closed thin resistive wall: cylinder agrees with M3D-C1 ([results](docs/stability-benchmarks.md#external-kink-with-a-resistive-wall)), tokamak within 1.3 %, open is the cylinder at a wall time of 1e2: 0.2 to 0.6 % of the 1.4 % have no known cause, the rest comes from the wall in M3D-C1 | B4 | C2 (d), N3 |
+  | 11 | closed thin resistive wall: done, cylinder within 0.1 % of M3D-C1 at wall times of 10 and 1e2, tokamak within 0.3 % at 1 and 10 and 1 % at 1e2 ([results](docs/stability-benchmarks.md#external-kink-with-a-resistive-wall)), open is the cylinder of 100 m length, 1.9 % | B4 | C2 (d), N3 |
   | 12 | ports, separate parts and coils as conductors: conductors alone agree with ThinCurr, open is a second code with plasma | B5 | M2, M3, C6, N4 |
   | 13 | feedback coils: vertical mode agrees with straight filaments, open is a second code with plasma | B5 | L2 with a feedback current on the wall harmonic, zero gain equals task 12, N4 |
   | | **D. Device report** | | |
