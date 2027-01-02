@@ -10,14 +10,14 @@
 module milca_gk_tube_species
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_gk_tube_nonlinear, only: gk_nl_t, gk_nl_geometry_t, gk_nl_init, gk_nl_rhs, gk_nl_dt, gk_nl_moments, gk_nl_heat_flux, &
-        gk_nl_add_bracket, gk_nl_combine
+        gk_nl_add_bracket, gk_nl_combine, gk_nl_noise, GK_POWERS
     use milca_gk_tube_gradient, only: gk_nl_product, gk_nl_parameter_terms, gk_nl_adjoint_terms, &
         gk_nl_adjoint_total, gk_nl_real_lines, gk_nl_differentiable, GK_PARAMETERS
     use milca_gk_tube_leaves, only: gk_tube_potential, gk_tube_induction
     implicit none
     private
     public :: gk_plasma_t, gk_state_t, gk_plasma_init, gk_plasma_fields, gk_plasma_rhs, gk_plasma_step, gk_plasma_dt, &
-        gk_plasma_product, gk_plasma_energy, gk_plasma_jvp, gk_plasma_vjp
+        gk_plasma_measure_rate, gk_plasma_product, gk_plasma_energy, gk_plasma_jvp, gk_plasma_vjp
 
     type :: gk_state_t
         complex(dp), allocatable :: q(:, :, :, :, :)
@@ -123,6 +123,7 @@ contains
         integer :: n, e
         p%s%dt_step = dt
         if (present(full)) p%s%dt_step = full
+        where (p%s%ends_step > 0) p%s%dt_step = p%s%ends_step
         u = x; total = x
         do n = 1, 4
             call gk_plasma_rhs(p, u, k)
@@ -137,6 +138,34 @@ contains
         end do
         p%s%t = p%s%t + dt
     end subroutine gk_plasma_step
+
+    !> Spectral radius of the linear terms of all species with their common fields, for every rate_lin (gk_nl_measure_rate).
+    subroutine gk_plasma_measure_rate(p, status)
+        type(gk_plasma_t), intent(inout) :: p
+        integer, intent(out) :: status
+        type(gk_state_t) :: x(size(p%s)), y(size(p%s))
+        logical :: nonlinear(size(p%s))
+        real(dp) :: length, size_y
+        integer :: n, e
+        status = merge(1, 0, any(p%s%damp_ends > 0 .and. .not. p%s%ends_step > 0))
+        if (status /= 0) return
+        nonlinear = p%s%nonlinear; p%s%nonlinear = .false.
+        where (p%s%ends_step > 0) p%s%dt_step = p%s%ends_step
+        do e = 1, size(x)
+            call gk_nl_noise(p%s(e), x(e)%q)
+        end do
+        length = 1
+        do n = 1, GK_POWERS
+            call gk_plasma_rhs(p, x, y)
+            size_y = norm2([(norm2([norm2(y(e)%q%re), norm2(y(e)%q%im)]), e=1, size(y))])
+            if (n > GK_POWERS/2) length = length*size_y
+            do e = 1, size(x)
+                x(e)%q = y(e)%q/size_y
+            end do
+        end do
+        p%s%rate_lin = 1.05_dp*length**(2.0_dp/GK_POWERS)
+        p%s%nonlinear = nonlinear
+    end subroutine gk_plasma_measure_rate
 
     !> Largest step for the state x (gk_nl_dt).
     real(dp) function gk_plasma_dt(p, x) result(dt)

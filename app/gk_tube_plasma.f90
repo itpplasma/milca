@@ -6,6 +6,7 @@
 !! per k_y of every species, OUT.phi2.dat: t, <|phi|^2> per k_y, then per k_x, and with phi_out the stream OUT.phi.bin:
 !! nz, nkx, nky, then t and phi(z, k_x, k_y). Prints the averages over t >= t_avg with the standard error from the
 !! integrated autocorrelation time. The CPU writes OUT.q.dat and OUT.phi.bin alone.
+!! ends_step > 0: fixed damping at the ends and longer steps, as in gk_tube_turb.
 !! device = 'gpu' takes the steps on the card (MILCA_ENABLE_CUDA), in precision = 'single' or 'double'.
 !! usage: gk_tube_plasma INPUT.nml
 program gk_tube_plasma
@@ -13,7 +14,7 @@ program gk_tube_plasma
     use milca_gk_eik, only: gk_eik_t, gk_eik_read
     use milca_gk_tube_nonlinear, only: gk_nl_geometry_t, gk_nl_segment, gk_nl_random_state, gk_nl_heat_flux
     use milca_gk_tube_species, only: gk_plasma_t, gk_state_t, gk_plasma_init, gk_plasma_dt, gk_plasma_step, gk_plasma_energy, &
-        gk_plasma_fields
+        gk_plasma_fields, gk_plasma_measure_rate
     use milca_gk_tube_gpu, only: gk_gpu_group_t, gk_gpu_join, gk_gpu_part, gk_gpu_put, gk_gpu_group_advance, &
         gk_gpu_group_diagnose, gk_gpu_sums_t
     use milca_series_statistics, only: series_autocorrelation
@@ -24,11 +25,11 @@ program gk_tube_plasma
     integer :: species = 2, nx = 192, ny = 64, nv = 16, nmu = 8, jtwist = 0, seed = 1, p_v = 4
     real(dp), dimension(most) :: charge = 1, mass = 1, density = 1, temperature = 1, fprim = 0, tprim = 0, nu = 0
     real(dp) :: y0 = 28.2_dp, beta = 0, d_perp = 0.05_dp, nu_v = 1, damp_ends = 0.1_dp, cfl = 0.9_dp, t_max = 600, dt_out = 0.5_dp, &
-        t_avg = 300, init_amp = 1e-3_dp, dt_max = 0.05_dp
+        t_avg = 300, init_amp = 1e-3_dp, dt_max = 0.05_dp, ends_step = 0
     logical :: phi_out = .false., nonlinear = .true.
     namelist /plasma/ eik, out, device, precision, species, nx, ny, nv, nmu, jtwist, seed, p_v, charge, mass, density, temperature, &
         fprim, tprim, nu, y0, beta, d_perp, nu_v, damp_ends, cfl, t_max, dt_out, t_avg, init_amp, dt_max, phi_out, &
-        nonlinear
+        nonlinear, ends_step
     type(gk_eik_t) :: e
     type(gk_nl_geometry_t) :: g
     type(gk_plasma_t) :: p
@@ -54,9 +55,10 @@ program gk_tube_plasma
     p%s%temperature = temperature(:species); p%s%fprim = fprim(:species); p%s%tprim = tprim(:species); p%s%nu = nu(:species)
     p%s%nx = nx; p%s%ny = ny; p%s%nv = nv; p%s%nmu = nmu; p%s%jtwist = jtwist; p%s%y0 = y0
     p%s%d_perp = d_perp; p%s%nu_v = nu_v; p%s%p_v = p_v; p%s%nu_v_kpar = .true.; p%s%par_fourier = .true.
-    p%s%damp_ends = damp_ends; p%s%cfl = cfl; p%s%dt_max = dt_max; p%s%nonlinear = nonlinear
+    p%s%damp_ends = damp_ends; p%s%cfl = cfl; p%s%dt_max = dt_max; p%s%nonlinear = nonlinear; p%s%ends_step = ends_step
     call gk_plasma_init(p, g, st)
     if (st /= 0) error stop 'gk_plasma_init'
+    if (ends_step > 0) call gk_plasma_measure_rate(p, st)
     do n = 1, species
         call gk_nl_random_state(p%s(n), init_amp, seed)
         x(n)%q = p%s(n)%q

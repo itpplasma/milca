@@ -256,7 +256,7 @@ contains
         logical, intent(in) :: single, derivatives
         integer, intent(out) :: status
         integer(c_int) :: n(10)
-        real(dp) :: p(13), ly(s%nmu, s%nmu, s%nz), vp(s%nmu, s%nz)
+        real(dp) :: p(14), ly(s%nmu, s%nmu, s%nz), vp(s%nmu, s%nz)
         real(dp), allocatable :: j0(:, :, :, :), j1(:, :, :, :), k2(:, :, :), den(:, :, :), cvd(:, :, :), gbd(:, :, :), endw(:, :, :)
         integer :: i, j, k
         status = 1
@@ -264,7 +264,8 @@ contains
         g%single = single; g%nv = s%nv; g%nmu = s%nmu; g%nz = s%nz; g%nkx = s%nkx; g%nky = s%nky
         g%d_perp = s%d_perp; g%nu_v = s%nu_v
         n = [s%nx, s%ny, s%nv, s%nmu, s%nz, s%nkx, s%nky, merge(1, 0, s%nonlinear), merge(1, 0, s%nu_v > 0), merge(1, 0, derivatives)]
-        p = [s%gradpar, s%tau_ie, s%fprim, s%tprim, s%kxfac, s%damp_ends, s%cfl, s%dt_max, s%rate_lin, s%nu, s%vt, s%zt, s%density*s%charge]
+        p = [s%gradpar, s%tau_ie, s%fprim, s%tprim, s%kxfac, s%damp_ends, s%cfl, s%dt_max, s%rate_lin, s%nu, s%vt, s%zt, s%density*s%charge, &
+            s%ends_step]
         do k = 1, s%nz
             ly(:, :, k) = s%y_matrix(:, :, k)
             call gk_tube_speed(s%mu, s%bmag(k), vp(:, k))

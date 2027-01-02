@@ -99,9 +99,33 @@ program test_gk_tube_gpu
         call gk_gpu_free(g)
     end do
     end do
+    call many_velocities()
     call plasma()
     print '(a)', 'All tests passed!'
 contains
+    !> A column of 96 x 34 velocities, which does not fit into the 48 kB of shared memory of a block.
+    subroutine many_velocities()
+        type(gk_nl_t) :: fresh
+        print '(a)', '96 x 34 velocities'
+        s = fresh
+        s%nx = 8; s%ny = 4; s%nv = 96; s%nmu = 34; s%y0 = 10; s%fprim = 0.8_dp; s%tprim = 2.49_dp; s%par_fourier = .true.
+        s%d_perp = 0.05_dp; s%nu_v = 1; s%nu_v_kpar = .true.; s%damp_ends = 0.1_dp; s%dt_step = 0.02_dp; s%nu = 0.3_dp
+        call gk_nl_init(s, geo, st)
+        if (st /= 0) error stop 'init'
+        call random_state(q, 1.0_dp); call random_state(l, 1.0_dp)
+        a = q; b = q; bound = 1e-12_dp
+        call gk_gpu_init(g, s, .false., .true., st)
+        if (st /= 0) error stop 'gk_gpu_init'
+        call gk_gpu_put(g, 4, q, st); call gk_gpu_put(g, 6, l, st)
+        call gk_nl_rhs(s, q, a)
+        call gk_gpu_rhs(g, 4, 7, s%dt_step, st); call fetch()
+        call check('right-hand side', distance(a, b))
+        call gk_nl_rhs_vjp(s, q, l, a, ap)
+        call gk_gpu_vjp(g, 4, 6, 7, s%dt_step, ag, st); call fetch()
+        call check('adjoint', distance(a, b))
+        call gk_gpu_free(g)
+    end subroutine many_velocities
+
     !> Ions and electrons with fluctuations of phi and A, sharing both fields.
     subroutine plasma()
         type(gk_plasma_t) :: p
@@ -114,7 +138,7 @@ contains
         allocate (p%s(2)); p%beta = 0.01_dp
         p%s%nx = 24; p%s%ny = 12; p%s%nv = 6; p%s%nmu = 3; p%s%y0 = 10; p%s%fprim = 0.8_dp; p%s%tprim = [2.49_dp, 1.5_dp]
         p%s%par_fourier = .true.; p%s%d_perp = 0.05_dp; p%s%nu_v = 1; p%s%nu_v_kpar = .true.; p%s%damp_ends = 0.1_dp
-        p%s%nu = [0.1_dp, 0.3_dp]; p%s%dt_step = 0.01_dp
+        p%s%nu = [0.1_dp, 0.3_dp]; p%s%dt_step = 0.01_dp; p%s%ends_step = 0.01_dp
         p%s(1)%temperature = 1.3_dp; p%s(2)%charge = -1; p%s(2)%mass = 0.01_dp
         call gk_plasma_init(p, geo, st)
         if (st /= 0) error stop 'gk_plasma_init'

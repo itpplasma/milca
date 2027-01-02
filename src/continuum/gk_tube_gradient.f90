@@ -243,7 +243,7 @@ contains
         complex(dp), allocatable :: u(:, :, :, :, :), du(:, :, :, :, :), k(:, :, :, :, :), dk(:, :, :, :, :), sum_k(:, :, :, :, :)
         real(dp), parameter :: a(4) = [0.0_dp, 0.5_dp, 0.5_dp, 1.0_dp], b(4) = [1.0_dp, 2.0_dp, 2.0_dp, 1.0_dp]/6
         integer :: n
-        s%dt_step = dt
+        s%dt_step = merge(s%ends_step, dt, s%ends_step > 0)
         allocate (k, dk, sum_k, mold=q)
         sum_k = 0
         do n = 1, 4
@@ -271,7 +271,7 @@ contains
         complex(dp), allocatable :: u2(:, :, :, :, :), u3(:, :, :, :, :), u4(:, :, :, :, :), k(:, :, :, :, :), &
             back(:, :, :, :, :), total(:, :, :, :, :)
         real(dp) :: ap(GK_PARAMETERS)
-        s%dt_step = dt
+        s%dt_step = merge(s%ends_step, dt, s%ends_step > 0)
         allocate (k, back, mold=q)
         call gk_nl_rhs(s, q, k); u2 = q + dt/2*k
         call gk_nl_rhs(s, u2, k); u3 = q + dt/2*k
