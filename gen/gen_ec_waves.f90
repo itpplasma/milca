@@ -2,11 +2,12 @@ program gen_ec_waves
     ! Kernels of electron cyclotron waves (docs/electron-cyclotron-waves.md): the field of a flux
     ! chart with its derivatives, the cold dispersion relation of the O and X mode, the dielectric
     ! tensor of a hot plasma and its wave equation.
-    use fortsym_expr, only: expr_t, sym, num, sqrt, exp, operator(+), operator(-), operator(*), &
+    use fortsym_expr, only: expr_t, sym, num, rat, pi_expr, sqrt, exp, operator(+), operator(-), operator(*), &
         operator(/), operator(**)
     use fortsym_diff, only: diff
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE
     use milca_gen_support, only: leaf_writer_t, fortsym_revision
+    use, intrinsic :: iso_fortran_env, only: int64
     implicit none
     character(2), parameter :: tensor(6) = ['xx', 'yy', 'zz', 'xy', 'xz', 'yz']
     type(leaf_writer_t) :: w
@@ -31,6 +32,9 @@ program gen_ec_waves
     end do
     call emit_path()
     call emit_path_along()
+    call emit_reflection()
+    call emit_bernstein()
+    call emit_resonant()
     call w%line('end module milca_ec_wave_leaves')
     call w%close()
     print '(a)', 'gen_ec_waves: PASS'
@@ -312,6 +316,181 @@ contains
         call w%emit('ec_path_along', args, [character(4) :: 'p', 'lam', 'dp', 'dlam'], &
             [p, lam, dp, dlam])
     end subroutine emit_path_along
+
+    subroutine emit_reflection()
+        ! Field behind a plane with the normal n, n d < 0, and the surface impedance zeta over that of
+        ! vacuum, from the field e across the direction d. With c = -n d the field along the plane has
+        ! r_s = (zeta c - 1)/(zeta c + 1), the other one r_p = (zeta - c)/(zeta + c), which
+        ! returns as the mirror image of
+        ! r_s e + 2 zeta (e n)(n - d (n d))/((zeta + c)(zeta c + 1)), also at c = 1
+        character(3), parameter :: args(14) = [character(3) :: 'er1', 'er2', 'er3', 'ei1', 'ei2', &
+            'ei3', 'd1', 'd2', 'd3', 'n1', 'n2', 'n3', 'zr', 'zi']
+        type(expr_t) :: e(3, 2), d(3), nn(3), z(2), c, rs(2), rp(2), more(2), f(3, 2), en(2), g(2)
+        type(expr_t) :: power, along, es(2), ep(2), image(3), side(3), flat(3)
+        integer :: i, k
+        do i = 1, 3
+            e(i, 1) = sym(trim(args(i))); e(i, 2) = sym(trim(args(i + 3)))
+            d(i) = sym(trim(args(i + 6))); nn(i) = sym(trim(args(i + 9)))
+        end do
+        z = [sym('zr'), sym('zi')]
+        call reflected(e, d, nn, z, f)
+        ! Against both polarisations with the plane z = 0
+        c = sym('c')
+        along = sqrt(1 - c**2)
+        es = [sym('a1'), sym('a2')]; ep = [sym('b1'), sym('b2')]
+        flat = [along, num(0), 0 - c]; side = [num(0), num(1), num(0)]
+        do k = 1, 2
+            e(:, k) = es(k)*side + ep(k)*[c, num(0), along]
+        end do
+        call reflected(e, flat, [num(0), num(0), num(1)], z, f)
+        rs = ratio([z(1)*c - 1, z(2)*c], [z(1)*c + 1, z(2)*c])
+        rp = ratio([z(1) - c, z(2)], [z(1) + c, z(2)])
+        g = times(rs, es); en = times(rp, ep)
+        image = [c, num(0), 0 - along]
+        do k = 1, 2
+            do i = 1, 3
+                call prove(f(i, k) - g(k)*side(i) - en(k)*image(i), 'reflection of both polarisations')
+            end do
+        end do
+        do i = 1, 3
+            e(i, 1) = sym(trim(args(i))); e(i, 2) = sym(trim(args(i + 3)))
+        end do
+        call reflected(e, d, nn, z, f)
+        power = square(f(:, 1)) + square(f(:, 2))
+        call w%emit('ec_reflection', args, [character(5) :: 'r1', 'r2', 'r3', 's1', 's2', 's3', 'power'], &
+            [f(:, 1)/sqrt(power), f(:, 2)/sqrt(power), power/(square(e(:, 1)) + square(e(:, 2)))], ad=.true.)
+        ! Mean of both polarisations, for a wave without one
+        more = (rs(1)**2 + rs(2)**2 + rp(1)**2 + rp(2)**2)/2
+        call w%emit('ec_reflection_mean', [character(2) :: 'c', 'zr', 'zi'], ['power'], more(1:1), ad=.true.)
+        ! Surface impedance (1 - i) r at the frequency f, mu: that of vacuum, light: its speed
+        call w%emit('ec_impedance', [character(5) :: 'f', 'eta', 'mu', 'light'], ['r'], &
+            [sqrt(pi_expr()*sym('f')*sym('eta')/sym('mu'))/sym('light')], ad=.true.)
+    end subroutine emit_reflection
+
+    subroutine reflected(e, d, nn, z, f)
+        type(expr_t), intent(in) :: e(3, 2), d(3), nn(3), z(2)
+        type(expr_t), intent(out) :: f(3, 2)
+        type(expr_t) :: c, rs(2), more(2), en(2), v(3, 2), a(2)
+        integer :: i, k
+        c = 0 - dot(d, nn)
+        do k = 1, 2
+            v(:, k) = e(:, k) - d*dot(e(:, k), d)
+            en(k) = dot(v(:, k), nn)
+        end do
+        rs = ratio([z(1)*c - 1, z(2)*c], [z(1)*c + 1, z(2)*c])
+        more = ratio(2*z, times([z(1) + c, z(2)], [z(1)*c + 1, z(2)*c]))
+        more = times(more, en)
+        do i = 1, 3
+            a = times(rs, v(i, :))
+            f(i, :) = a + more*(nn(i) + d(i)*c)
+        end do
+        do k = 1, 2
+            f(:, k) = f(:, k) - 2*nn*dot(f(:, k), nn)
+        end do
+    end subroutine reflected
+
+    subroutine emit_bernstein()
+        ! D = N^2 + (2X/u) (1 + zeta_0 sum_n Gamma_n(b) Z(zeta_n)) with b = N_perp^2 u/(2 Y^2),
+        ! zeta_n = (1 - n Y)/width and width = |N_par| sqrt(u). Sums over the harmonics n of
+        ! s = Gamma Z, sb = Gamma' Z, sz = Gamma Z' zeta_n, sy = -Gamma Z' n/width, real and imaginary.
+        ! bend = d ln(width)/d N_par, 0 where the width is held
+        character(6), parameter :: args(15) = [character(6) :: 'perp2', 'par', 'x', 'y', 'u', 'width', &
+            'bend', 'sr', 'si', 'sbr', 'sbi', 'szr', 'szi', 'syr', 'syi']
+        character(4), parameter :: part(2) = ['r', 'i']
+        type(expr_t) :: perp2, par, u, width, zeta, gam, slope, z(2), dz(2), term(4, 2), s(4, 2), at(4, 2)
+        type(expr_t) :: n, d(2), g(5, 2), b, factor, of(5), v(5), db(5), dw(5), dzeta(5), out(12)
+        integer :: i, k
+        perp2 = sym('perp2'); par = sym('par'); u = sym('u'); width = sym('width'); n = sym('n')
+        v = [perp2, par, x, y, u]
+        gam = sym('gam'); slope = sym('slope')
+        zeta = (1 - n*y)/width
+        z = [sym('zr'), sym('zi')]
+        ! Z' = -2 (1 + zeta Z)
+        dz = [-2*(1 + zeta*z(1)), -2*zeta*z(2)]
+        do k = 1, 2
+            term(:, k) = [gam*z(k), slope*z(k), gam*dz(k)*zeta, 0 - gam*dz(k)*n/width]
+        end do
+        call w%emit('ec_bernstein_harmonic', [character(5) :: 'n', 'y', 'width', 'gam', 'slope', 'zr', 'zi'], &
+            args(8:15), [((term(i, k), k=1, 2), i=1, 4)])
+        b = perp2*u/(2*y**2); factor = 2*x/u
+        do k = 1, 2
+            s(:, k) = [sym('s'//trim(part(k))), sym('sb'//trim(part(k))), sym('sz'//trim(part(k))), &
+                sym('sy'//trim(part(k)))]
+            d(k) = factor*s(1, k)/width
+            if (k == 1) d(k) = d(k) + perp2 + par**2 + factor
+            do i = 1, 5
+                db(i) = diff(b, v(i))
+                dw(i) = num(0)
+                if (i == 2) dw(i) = sym('bend')
+                if (i == 5) dw(i) = 1/(2*u)
+                g(i, k) = diff(d(k), v(i)) + factor/width*(s(2, k)*db(i) - dw(i)*(s(1, k) + s(3, k)))
+                if (i == 4) g(i, k) = g(i, k) + factor/width*s(4, k)
+            end do
+        end do
+        ! One harmonic has these derivatives by the chain rule through Gamma(b) and Z(zeta)
+        do k = 1, 2
+            at = term
+            do i = 1, 5
+                dzeta(i) = diff(zeta, v(i)) - zeta*dw(i)
+                of(i) = diff(d(k), v(i)) + factor/width*(slope*db(i)*z(k) + gam*dz(k)*dzeta(i) &
+                    - gam*z(k)*dw(i))
+                call prove(put(g(i, k), s, at) - put(of(i), s, at), 'derivatives of a harmonic')
+            end do
+        end do
+        out = [(d(k), (g(i, k), i=1, 5), k=1, 2)]
+        call w%emit('ec_bernstein', args, [character(3) :: 'dr', 'g1r', 'g2r', 'g3r', 'g4r', 'g5r', &
+            'di', 'g1i', 'g2i', 'g3i', 'g4i', 'g5i'], out)
+    end subroutine emit_bernstein
+
+    subroutine emit_resonant()
+        ! Electrons of the energy gamma = ny + p u_par on the resonance of the harmonic ny = n Y: square
+        ! of the argument N_perp u_perp/Y of the Bessel function J, and their weight gamma^2 J^2 exp(-(gamma - 1)/theta)
+        ! per du_par. prefactor: pi X/(2 theta^2 K_2(1/theta) exp(1/theta)), the next term of the
+        ! series of K_2 is 0.3 theta^4
+        type(expr_t) :: u, g, theta, j
+        u = sym('u'); theta = sym('theta'); j = sym('j')
+        g = sym('ny') + sym('p')*u
+        call w%emit('ec_resonant_argument', [character(5) :: 'u', 'ny', 'p', 'perp2', 'y'], ['square'], &
+            [sym('perp2')*(g**2 - 1 - u**2)/y**2])
+        call w%emit('ec_resonant_weight', [character(5) :: 'u', 'ny', 'p', 'theta', 'j'], ['weight'], &
+            [g**2*j**2*exp(0 - (g - 1)/theta)])
+        call w%emit('ec_resonant_prefactor', [character(5) :: 'x', 'theta'], ['prefactor'], &
+            [pi_expr()*x/(2*theta**2*sqrt(pi_expr()*theta/2)*(1 + theta*(15 + theta*(rat(105_int64, 16_int64) &
+            - theta*rat(315_int64, 128_int64)))/8))])
+    end subroutine emit_resonant
+
+    function put(e, from, to) result(r)
+        use fortsym_subs, only: subs_many
+        type(expr_t), intent(in) :: e, from(4, 2), to(4, 2)
+        type(expr_t) :: r
+        r = subs_many(e, [from(:, 1), from(:, 2)], [to(:, 1), to(:, 2)])
+    end function put
+
+    function dot(a, b) result(r)
+        type(expr_t), intent(in) :: a(3), b(3)
+        type(expr_t) :: r
+        r = a(1)*b(1) + a(2)*b(2) + a(3)*b(3)
+    end function dot
+
+    function square(a) result(r)
+        type(expr_t), intent(in) :: a(3)
+        type(expr_t) :: r
+        r = dot(a, a)
+    end function square
+
+    function times(a, b) result(c)
+        ! Complex product of pairs
+        type(expr_t), intent(in) :: a(2), b(2)
+        type(expr_t) :: c(2)
+        c = [a(1)*b(1) - a(2)*b(2), a(1)*b(2) + a(2)*b(1)]
+    end function times
+
+    function ratio(a, b) result(c)
+        type(expr_t), intent(in) :: a(2), b(2)
+        type(expr_t) :: c(2)
+        c = times(a, [b(1), 0 - b(2)])
+        c = c/(b(1)**2 + b(2)**2)
+    end function ratio
 
     function label(n) result(text)
         integer, intent(in) :: n

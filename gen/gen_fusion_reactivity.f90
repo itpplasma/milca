@@ -41,6 +41,7 @@ program gen_fusion_reactivity
     call w%line('module milca_fusion_reactivity_leaves')
     call w%line('implicit none')
     call w%line('contains')
+    call emit_mixture()
     ! Bosch-Hale Pade S factor, S in keV mb (Table IV)
     call w%emit('bosch_hale_s', ['e ', 'a1', 'a2', 'a3', 'a4', 'a5', 'b1', 'b2', 'b3', 'b4'], &
         ['s'], [(a(1) + e*(a(2) + e*(a(3) + e*(a(4) + e*a(5)))))/ &
@@ -79,6 +80,28 @@ program gen_fusion_reactivity
     call w%close()
 
 contains
+
+    ! (F1) and (F2) of docs/fuel-mixture.md: mean of g over the fuel ions with the amounts a and its
+    ! derivatives in the logarithm of each amount, pairs of two isotopes with the shares xa and xb and
+    ! their change with both
+    subroutine emit_mixture()
+        character(5), parameter :: args(8) = [character(5) :: 'a1', 'a2', 'a3', 'a4', 'g1', 'g2', 'g3', 'g4']
+        type(expr_t) :: amount(4), g(4), mean, of(4), xa, xb, pairs
+        integer :: j
+        do j = 1, 4
+            amount(j) = sym(trim(args(j))); g(j) = sym(trim(args(j + 4)))
+        end do
+        mean = (amount(1)*g(1) + amount(2)*g(2) + amount(3)*g(3) + amount(4)*g(4))/ &
+            (amount(1) + amount(2) + amount(3) + amount(4))
+        do j = 1, 4
+            of(j) = amount(j)*diff(mean, amount(j))
+        end do
+        call w%emit('fuel_mean', args, [character(4) :: 'mean', 'by1', 'by2', 'by3', 'by4'], [mean, of])
+        xa = sym('xa'); xb = sym('xb')
+        pairs = sym('once')*xa*xb
+        call w%emit('fuel_pairs', [character(4) :: 'once', 'xa', 'xb', 'dxa', 'dxb'], &
+            [character(6) :: 'pairs', 'change'], [pairs, diff(pairs, xa)*sym('dxa') + diff(pairs, xb)*sym('dxb')])
+    end subroutine emit_mixture
 
     ! a decimal string such as 2.31e-4 as the exact rational 231/10^6
     function num_r(text) result(v)

@@ -7,6 +7,32 @@ implicit none
 private :: dp
 contains
 
+pure elemental subroutine fuel_mean(a1, a2, a3, a4, g1, g2, g3, g4, mean, by1, by2, by3, by4)
+    real(dp), intent(in) :: a1, a2, a3, a4, g1, g2, g3, g4
+    real(dp), intent(out) :: mean, by1, by2, by3, by4
+    real(dp) :: inv_a1_p_a2_p_a3_p_a4, prod
+
+    inv_a1_p_a2_p_a3_p_a4 = 1.0_dp/(a1 + a2 + a3 + a4)
+    prod = inv_a1_p_a2_p_a3_p_a4*(a1*g1 + a2*g2 + a3*g3 + a4*g4)
+    mean = prod
+    by1 = inv_a1_p_a2_p_a3_p_a4*a1*(g1 - prod)
+    by2 = inv_a1_p_a2_p_a3_p_a4*a2*(g2 - prod)
+    by3 = inv_a1_p_a2_p_a3_p_a4*a3*(g3 - prod)
+    by4 = inv_a1_p_a2_p_a3_p_a4*a4*(g4 - prod)
+
+end subroutine fuel_mean
+
+
+pure elemental subroutine fuel_pairs(once, xa, xb, dxa, dxb, pairs, change)
+    real(dp), intent(in) :: once, xa, xb, dxa, dxb
+    real(dp), intent(out) :: pairs, change
+
+    pairs = once*xa*xb
+    change = once*(dxa*xb + dxb*xa)
+
+end subroutine fuel_pairs
+
+
 pure elemental subroutine bosch_hale_s(e, a1, a2, a3, a4, a5, b1, b2, b3, b4, s)
     real(dp), intent(in) :: e, a1, a2, a3, a4, a5, b1, b2, b3, b4
     real(dp), intent(out) :: s

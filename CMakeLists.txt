@@ -371,7 +371,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/gk_slab_pic_metal.f90
     src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_line.f90 src/continuum/gk_line_gradient.f90 src/continuum/gk_miller.f90
     src/continuum/gk_turbulent_flux.f90
-    src/generated/milca_gk_tube_leaves.f90 src/generated/milca_gk_tube_batch.f90 src/continuum/gk_tube_nonlinear.f90
+    src/generated/milca_gk_line_leaves.f90 src/generated/milca_gk_tube_leaves.f90 src/generated/milca_gk_tube_batch.f90 src/continuum/gk_tube_nonlinear.f90
     src/continuum/gk_tube_gradient.f90 src/continuum/gk_tube_modes.f90 src/continuum/gk_tube_species.f90 src/continuum/gk_tube_gpu.f90
     src/continuum/gk_dougherty.f90 src/continuum/gk_tube_moments.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
@@ -2554,7 +2554,7 @@ if(MILCA_FORTSYM_BUILD)
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
             jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport
-            current_quench plasma_closures bootstrap neutral_beam wall_heat ion_cyclotron vertical_stability neoclassical_mc beam_fusion)
+            current_quench plasma_closures bootstrap neutral_beam wall_heat ion_cyclotron vertical_stability neoclassical_mc beam_fusion gk_line)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
@@ -2686,6 +2686,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(beam_fusion_leaf_regeneration fast CLASSES empirical
         TARGETS gen_beam_fusion)
+    add_test(NAME gk_line_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_gk_line>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_gk_line_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/gk-line-regeneration
+        -DLEAF=milca_gk_line_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(gk_line_leaf_regeneration fast CLASSES continuum
+        TARGETS gen_gk_line)
     add_test(NAME boozer_orbit_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_boozer_orbit>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_boozer_orbit_leaves.f90

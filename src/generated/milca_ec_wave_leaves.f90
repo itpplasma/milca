@@ -3158,4 +3158,790 @@ pure elemental subroutine ec_path_along(u, ny, np, b, p, lam, dp, dlam)
 
 end subroutine ec_path_along
 
+
+pure elemental subroutine ec_reflection(er1, er2, er3, ei1, ei2, ei3, d1, d2, d3, n1, n2, n3, zr, &
+        zi, r1, r2, r3, s1, s2, s3, power)
+    real(dp), intent(in) :: er1, er2, er3, ei1, ei2, ei3, d1, d2, d3, n1, n2, n3, zr, zi
+    real(dp), intent(out) :: r1, r2, r3, s1, s2, s3, power
+    real(dp) :: d1_n1_p_d2_n2_p_d3_n3, n1_m_prod, d1_ei1_p_d2_ei2_p_d3_ei3, ei1_m_prod, ei2_m_prod, &
+        ei3_m_prod, total, d1_n1_p_d2_n2_p_d3_n3_zi, d1_n1_p_d2_n2_p_d3_n3_zr, one_m_prod, total_2, total_3, &
+        one_m_prod_p_prod, zi_total, d1_er1_p_d2_er2_p_d3_er3, er1_m_prod, er2_m_prod, er3_m_prod, total_4, &
+        one_m_prod_p_prod_zi, total_5, inv_total, two_total_inv_total, sq, inv_sq_p_one_m_prod_sq, prod, &
+        two_prod, prod_2, total_6, n2_m_prod, total_7, n3_m_prod, total_8, total_9, total_10, total_11, &
+        total_12, two_total_inv_total_2, prod_p_prod_2_ei1_m_prod, er1_m_prod_prod, er2_m_prod_prod, &
+        prod_2_ei2_m_prod_p_prod, er3_m_prod_prod, prod_2_ei3_m_prod_p_prod, total_13, total_14, total_15, &
+        total_16, norm_sq, inv_sqrt_norm_sq, two_inv_sqrt_norm_sq
+
+    d1_n1_p_d2_n2_p_d3_n3 = d1*n1 + d2*n2 + d3*n3
+    n1_m_prod = n1 - d1_n1_p_d2_n2_p_d3_n3*d1
+    d1_ei1_p_d2_ei2_p_d3_ei3 = d1*ei1 + d2*ei2 + d3*ei3
+    ei1_m_prod = ei1 - d1_ei1_p_d2_ei2_p_d3_ei3*d1
+    ei2_m_prod = ei2 - d1_ei1_p_d2_ei2_p_d3_ei3*d2
+    ei3_m_prod = ei3 - d1_ei1_p_d2_ei2_p_d3_ei3*d3
+    total = ei1_m_prod*n1 + ei2_m_prod*n2 + ei3_m_prod*n3
+    d1_n1_p_d2_n2_p_d3_n3_zi = d1_n1_p_d2_n2_p_d3_n3*zi
+    d1_n1_p_d2_n2_p_d3_n3_zr = d1_n1_p_d2_n2_p_d3_n3*zr
+    one_m_prod = 1 - d1_n1_p_d2_n2_p_d3_n3_zr
+    total_2 = d1_n1_p_d2_n2_p_d3_n3 - zr
+    total_3 = d1_n1_p_d2_n2_p_d3_n3_zi*zi - one_m_prod*total_2
+    one_m_prod_p_prod = one_m_prod + d1_n1_p_d2_n2_p_d3_n3*total_2
+    zi_total = zi*(total_3 - one_m_prod_p_prod*zr)
+    d1_er1_p_d2_er2_p_d3_er3 = d1*er1 + d2*er2 + d3*er3
+    er1_m_prod = er1 - d1_er1_p_d2_er2_p_d3_er3*d1
+    er2_m_prod = er2 - d1_er1_p_d2_er2_p_d3_er3*d2
+    er3_m_prod = er3 - d1_er1_p_d2_er2_p_d3_er3*d3
+    total_4 = er1_m_prod*n1 + er2_m_prod*n2 + er3_m_prod*n3
+    one_m_prod_p_prod_zi = one_m_prod_p_prod*zi
+    total_5 = total_3*zr + one_m_prod_p_prod_zi*zi
+    inv_total = 1.0_dp/(total_3**2 + one_m_prod_p_prod_zi**2)
+    two_total_inv_total = inv_total*(zi_total*total - total_4*total_5)*2
+    sq = d1_n1_p_d2_n2_p_d3_n3_zi**2
+    inv_sq_p_one_m_prod_sq = 1.0_dp/(sq + one_m_prod**2)
+    prod = inv_sq_p_one_m_prod_sq*d1_n1_p_d2_n2_p_d3_n3_zi
+    two_prod = prod*2
+    prod_2 = inv_sq_p_one_m_prod_sq*(sq - one_m_prod*(d1_n1_p_d2_n2_p_d3_n3_zr + 1))
+    total_6 = er1_m_prod*prod_2 - n1_m_prod*two_total_inv_total + two_prod*ei1_m_prod
+    n2_m_prod = n2 - d1_n1_p_d2_n2_p_d3_n3*d2
+    total_7 = er2_m_prod*prod_2 - two_total_inv_total*n2_m_prod + two_prod*ei2_m_prod
+    n3_m_prod = n3 - d1_n1_p_d2_n2_p_d3_n3*d3
+    total_8 = er3_m_prod*prod_2 - two_total_inv_total*n3_m_prod + two_prod*ei3_m_prod
+    total_9 = total_6*n1 + total_7*n2 + total_8*n3
+    total_10 = total_6*0.5_dp - total_9*n1
+    total_11 = total_7*0.5_dp - total_9*n2
+    total_12 = total_8*0.5_dp - total_9*n3
+    two_total_inv_total_2 = inv_total*(zi_total*total_4 + total_5*total)*2
+    prod_p_prod_2_ei1_m_prod = n1_m_prod*two_total_inv_total_2 + prod_2*ei1_m_prod
+    er1_m_prod_prod = er1_m_prod*prod
+    er2_m_prod_prod = er2_m_prod*prod
+    prod_2_ei2_m_prod_p_prod = prod_2*ei2_m_prod + n2_m_prod*two_total_inv_total_2
+    er3_m_prod_prod = er3_m_prod*prod
+    prod_2_ei3_m_prod_p_prod = prod_2*ei3_m_prod + n3_m_prod*two_total_inv_total_2
+    total_13 = n2*(er2_m_prod_prod*2 - prod_2_ei2_m_prod_p_prod) - n1*(prod_p_prod_2_ei1_m_prod - &
+        er1_m_prod_prod*2) + n3*(er3_m_prod_prod*2 - prod_2_ei3_m_prod_p_prod)
+    total_14 = prod_p_prod_2_ei1_m_prod - (er1_m_prod_prod - total_13*n1)*2
+    total_15 = prod_2_ei2_m_prod_p_prod - (er2_m_prod_prod - total_13*n2)*2
+    total_16 = prod_2_ei3_m_prod_p_prod - (er3_m_prod_prod - total_13*n3)*2
+    norm_sq = total_14**2 + total_15**2 + total_16**2 + total_10**2*4 + total_11**2*4 + total_12**2* &
+        4
+    inv_sqrt_norm_sq = 1.0_dp/sqrt(norm_sq)
+    two_inv_sqrt_norm_sq = inv_sqrt_norm_sq*2
+    r1 = total_10*two_inv_sqrt_norm_sq
+    r2 = total_11*two_inv_sqrt_norm_sq
+    r3 = total_12*two_inv_sqrt_norm_sq
+    s1 = total_14*inv_sqrt_norm_sq
+    s2 = total_15*inv_sqrt_norm_sq
+    s3 = total_16*inv_sqrt_norm_sq
+    power = norm_sq/(ei1**2 + ei2**2 + ei3**2 + er1**2 + er2**2 + er3**2)
+
+end subroutine ec_reflection
+
+
+pure elemental subroutine ec_reflection_jvp(er1, er2, er3, ei1, ei2, ei3, d1, d2, d3, n1, n2, n3, &
+        zr, zi, der1, der2, der3, dei1, dei2, dei3, dd1, dd2, dd3, dn1, dn2, dn3, dzr, dzi, dr1, dr2, dr3, &
+        ds1, ds2, ds3, dpower)
+    real(dp), intent(in) :: er1, er2, er3, ei1, ei2, ei3, d1, d2, d3, n1, n2, n3, zr, zi, der1, &
+        der2, der3, dei1, dei2, dei3, dd1, dd2, dd3, dn1, dn2, dn3, dzr, dzi
+    real(dp), intent(out) :: dr1, dr2, dr3, ds1, ds2, ds3, dpower
+    real(dp) :: d1_er1_p_d2_er2_p_d3_er3, er1_m_prod, d1_n1_p_d2_n2_p_d3_n3, &
+        d1_n1_p_d2_n2_p_d3_n3_zi, sq, d1_n1_p_d2_n2_p_d3_n3_zr, one_m_prod, inv_sq_p_one_m_prod_sq, total, &
+        prod_p_total_zr, prod, prod_2, total_zi, prod_2_p_total_zi, prod_3, total_2, total_3, &
+        sq_m_total_2_one_m_prod, prod_4, prod_m_prod_3, prod_5, er1_m_prod_prod_5, n1_m_prod, total_4, &
+        one_m_prod_p_prod, one_m_prod_p_prod_zi, total_5, inv_total, d1_ei1_p_d2_ei2_p_d3_ei3, ei1_m_prod, &
+        ei2_m_prod, ei3_m_prod, total_6, total_5_dzi, dzr_m_total, total_7, one_m_prod_p_prod_dzi, total_8, &
+        total_8_zr, dr1_total, total_9, er2_m_prod, er3_m_prod, total_10, total_11, total_12, total_13, &
+        total_14, total_15, total_16, zi_total, total_17, total_18, total_19, total_20, total_21, &
+        prod_p_total_5_total_7, two_total_inv_total, total_22, dr1_prod, prod_6, two_prod_6, &
+        dn1_m_prod_p_total_d1, prod_7, prod_m_prod, total_23, dr1_total_2, prod_8, prod_6_prod_8, &
+        ei1_m_prod_prod_6_prod_8, n2_m_prod, dr1_prod_n2_m_prod, prod_9, dn2_m_prod_p_total_d2, two_prod_5, &
+        total_24, total_24_p_19_two_prod_6, n3_m_prod, dr1_prod_n3_m_prod, dn3_m_prod_p_total_d3, total_25, &
+        total_25_p_20_two_prod_6, prod_10, prod_m_prod_2, prod_m_prod_4, prod_m_prod_5, total_26, &
+        dr1_total_3, total_27, prod_p_total_27_dn1, half_dr1_total_2_m_total, total_28, four_total_28, &
+        two_prod_6_prod_8, prod_p_total_27_dn2, prod_11, ei2_m_prod_prod_11, half_total, total_29, &
+        four_total_29, prod_p_total_27_dn3, ei3_m_prod_prod_11, half_total_2, total_30, four_total_30, &
+        total_inv_total, two_total_inv_total_2, total_31, total_inv_total_2, prod_12, prod_p_prod, &
+        prod_4_ei1_m_prod, er1_m_prod_prod_6, two_er1_m_prod_prod_6, total_32, total_32_p_prod, &
+        total_11_prod_6, two_n1, two_n2_m_prod, dr1_prod_2, total_12_prod_6, total_33, total_34, &
+        two_n3_m_prod, dr1_prod_3, total_13_prod_6, total_35, total_36, er3_m_prod_prod_6, &
+        prod_p_prod_4_ei3_m_prod, total_37, prod_4_ei1_m_prod_p_prod, total_38, er2_m_prod_prod_6, &
+        prod_p_prod_4_ei2_m_prod, total_39, total_40, dr1_total_4, total_41, total_11_prod_6_m_41_dn1, &
+        total_42, two_total_42, total_43, total_12_prod_6_m_41_dn2, total_44, total_13_prod_6_m_41_dn3, &
+        total_45, inv_sqrt_total_45, inv_sqrt_total_45_sq, two_inv_sqrt_total_45, total_46, prod_13, &
+        prod_13_n2_m_prod, four_prod_8, total_47, prod_13_n3_m_prod, total_48, total_49, total_50, prod_14, &
+        prod_14_n1_m_prod, two_n2_m_prod_prod_14, two_n3_m_prod_prod_14, total_51, total_52, total_53, &
+        total_54, total_55, prod_15, inv_norm_sq
+
+    d1_er1_p_d2_er2_p_d3_er3 = d1*er1 + d2*er2 + d3*er3
+    er1_m_prod = er1 - d1_er1_p_d2_er2_p_d3_er3*d1
+    d1_n1_p_d2_n2_p_d3_n3 = d1*n1 + d2*n2 + d3*n3
+    d1_n1_p_d2_n2_p_d3_n3_zi = d1_n1_p_d2_n2_p_d3_n3*zi
+    sq = d1_n1_p_d2_n2_p_d3_n3_zi**2
+    d1_n1_p_d2_n2_p_d3_n3_zr = d1_n1_p_d2_n2_p_d3_n3*zr
+    one_m_prod = 1 - d1_n1_p_d2_n2_p_d3_n3_zr
+    inv_sq_p_one_m_prod_sq = 1.0_dp/(sq + one_m_prod**2)
+    total = d1*dn1 + d2*dn2 + d3*dn3 + dd1*n1 + dd2*n2 + dd3*n3
+    prod_p_total_zr = d1_n1_p_d2_n2_p_d3_n3*dzr + total*zr
+    prod = prod_p_total_zr*one_m_prod
+    prod_2 = d1_n1_p_d2_n2_p_d3_n3*dzi
+    total_zi = total*zi
+    prod_2_p_total_zi = prod_2 + total_zi
+    prod_3 = prod_2_p_total_zi*d1_n1_p_d2_n2_p_d3_n3_zi
+    total_2 = d1_n1_p_d2_n2_p_d3_n3_zr + 1
+    total_3 = prod_p_total_zr*total_2 - prod + prod_3*2
+    sq_m_total_2_one_m_prod = sq - total_2*one_m_prod
+    prod_4 = sq_m_total_2_one_m_prod*inv_sq_p_one_m_prod_sq
+    prod_m_prod_3 = prod - prod_3
+    prod_5 = inv_sq_p_one_m_prod_sq*(total_3*0.5_dp + prod_4*prod_m_prod_3)
+    er1_m_prod_prod_5 = er1_m_prod*prod_5
+    n1_m_prod = n1 - d1_n1_p_d2_n2_p_d3_n3*d1
+    total_4 = d1_n1_p_d2_n2_p_d3_n3 - zr
+    one_m_prod_p_prod = one_m_prod + total_4*d1_n1_p_d2_n2_p_d3_n3
+    one_m_prod_p_prod_zi = one_m_prod_p_prod*zi
+    total_5 = d1_n1_p_d2_n2_p_d3_n3_zi*zi - total_4*one_m_prod
+    inv_total = 1.0_dp/(one_m_prod_p_prod_zi**2 + total_5**2)
+    d1_ei1_p_d2_ei2_p_d3_ei3 = d1*ei1 + d2*ei2 + d3*ei3
+    ei1_m_prod = ei1 - d1_ei1_p_d2_ei2_p_d3_ei3*d1
+    ei2_m_prod = ei2 - d1_ei1_p_d2_ei2_p_d3_ei3*d2
+    ei3_m_prod = ei3 - d1_ei1_p_d2_ei2_p_d3_ei3*d3
+    total_6 = ei1_m_prod*n1 + ei2_m_prod*n2 + ei3_m_prod*n3
+    total_5_dzi = total_5*dzi
+    dzr_m_total = dzr - total
+    total_7 = prod_p_total_zr*total_4 + dzr_m_total*one_m_prod + zi*(total_zi + prod_2*2)
+    one_m_prod_p_prod_dzi = one_m_prod_p_prod*dzi
+    total_8 = one_m_prod_p_prod_dzi - zi*(prod_p_total_zr - total_4*total + d1_n1_p_d2_n2_p_d3_n3* &
+        dzr_m_total)
+    total_8_zr = total_8*zr
+    dr1_total = total_5_dzi - total_8_zr + zi*(total_7 - one_m_prod_p_prod*dzr)
+    total_9 = one_m_prod_p_prod_zi*zi + total_5*zr
+    er2_m_prod = er2 - d1_er1_p_d2_er2_p_d3_er3*d2
+    er3_m_prod = er3 - d1_er1_p_d2_er2_p_d3_er3*d3
+    total_10 = d1*der1 + d2*der2 + d3*der3 + dd1*er1 + dd2*er2 + dd3*er3
+    total_11 = der1 - (d1_er1_p_d2_er2_p_d3_er3*dd1 + total_10*d1)
+    total_12 = der2 - (d1_er1_p_d2_er2_p_d3_er3*dd2 + total_10*d2)
+    total_13 = der3 - (d1_er1_p_d2_er2_p_d3_er3*dd3 + total_10*d3)
+    total_14 = er1_m_prod*dn1 + er2_m_prod*dn2 + er3_m_prod*dn3 + total_11*n1 + total_12*n2 + &
+        total_13*n3
+    total_15 = er1_m_prod*n1 + er2_m_prod*n2 + er3_m_prod*n3
+    total_16 = total_5*dzr + total_7*zr + zi*(one_m_prod_p_prod_dzi + total_8)
+    zi_total = zi*(total_5 - one_m_prod_p_prod*zr)
+    total_17 = d1*dei1 + d2*dei2 + d3*dei3 + dd1*ei1 + dd2*ei2 + dd3*ei3
+    total_18 = dei1 - (d1_ei1_p_d2_ei2_p_d3_ei3*dd1 + total_17*d1)
+    total_19 = dei2 - (d1_ei1_p_d2_ei2_p_d3_ei3*dd2 + total_17*d2)
+    total_20 = dei3 - (d1_ei1_p_d2_ei2_p_d3_ei3*dd3 + total_17*d3)
+    total_21 = ei1_m_prod*dn1 + ei2_m_prod*dn2 + ei3_m_prod*dn3 + total_18*n1 + total_19*n2 + &
+        total_20*n3
+    prod_p_total_5_total_7 = one_m_prod_p_prod_zi*total_8 + total_5*total_7
+    two_total_inv_total = inv_total*(total_6*zi_total - total_9*total_15)*2
+    total_22 = total_9*total_14 + total_15*total_16 - zi_total*total_21 + prod_p_total_5_total_7* &
+        two_total_inv_total
+    dr1_prod = inv_total*(total_6*dr1_total - total_22)
+    prod_6 = d1_n1_p_d2_n2_p_d3_n3_zi*inv_sq_p_one_m_prod_sq
+    two_prod_6 = prod_6*2
+    dn1_m_prod_p_total_d1 = dn1 - (d1_n1_p_d2_n2_p_d3_n3*dd1 + total*d1)
+    prod_7 = prod_2_p_total_zi*(total_2 + one_m_prod)
+    prod_m_prod = two_total_inv_total*dn1_m_prod_p_total_d1 - inv_sq_p_one_m_prod_sq* &
+        (sq_m_total_2_one_m_prod*total_11 + ei1_m_prod*prod_7)
+    total_23 = total_18*two_prod_6 - prod_m_prod
+    dr1_total_2 = total_23 + er1_m_prod_prod_5*2 - n1_m_prod*dr1_prod*2
+    prod_8 = prod_m_prod_3*inv_sq_p_one_m_prod_sq
+    prod_6_prod_8 = prod_6*prod_8
+    ei1_m_prod_prod_6_prod_8 = ei1_m_prod*prod_6_prod_8
+    n2_m_prod = n2 - d1_n1_p_d2_n2_p_d3_n3*d2
+    dr1_prod_n2_m_prod = dr1_prod*n2_m_prod
+    prod_9 = inv_sq_p_one_m_prod_sq*(prod_7 + prod_m_prod_3*prod_6*4)
+    dn2_m_prod_p_total_d2 = dn2 - (d1_n1_p_d2_n2_p_d3_n3*dd2 + total*d2)
+    two_prod_5 = prod_5*2
+    total_24 = prod_4*total_12 + er2_m_prod*two_prod_5 - two_total_inv_total*dn2_m_prod_p_total_d2
+    total_24_p_19_two_prod_6 = total_24 + total_19*two_prod_6
+    n3_m_prod = n3 - d1_n1_p_d2_n2_p_d3_n3*d3
+    dr1_prod_n3_m_prod = dr1_prod*n3_m_prod
+    dn3_m_prod_p_total_d3 = dn3 - (d1_n1_p_d2_n2_p_d3_n3*dd3 + total*d3)
+    total_25 = prod_4*total_13 + er3_m_prod*two_prod_5 - two_total_inv_total*dn3_m_prod_p_total_d3
+    total_25_p_20_two_prod_6 = total_25 + total_20*two_prod_6
+    prod_10 = d1_n1_p_d2_n2_p_d3_n3_zi*2
+    prod_m_prod_2 = two_total_inv_total*n3_m_prod - inv_sq_p_one_m_prod_sq*(sq_m_total_2_one_m_prod* &
+        er3_m_prod + ei3_m_prod*prod_10)
+    prod_m_prod_4 = n1_m_prod*two_total_inv_total - inv_sq_p_one_m_prod_sq*(sq_m_total_2_one_m_prod* &
+        er1_m_prod + ei1_m_prod*prod_10)
+    prod_m_prod_5 = two_total_inv_total*n2_m_prod - inv_sq_p_one_m_prod_sq*(sq_m_total_2_one_m_prod* &
+        er2_m_prod + ei2_m_prod*prod_10)
+    total_26 = prod_m_prod_2*dn3 + prod_m_prod_4*dn1 + prod_m_prod_5*dn2
+    dr1_total_3 = n1*(dr1_total_2 + ei1_m_prod_prod_6_prod_8*4) - total_26 + n2* &
+        (total_24_p_19_two_prod_6 + ei2_m_prod*prod_9 - dr1_prod_n2_m_prod*2) + n3* &
+        (total_25_p_20_two_prod_6 + ei3_m_prod*prod_9 - dr1_prod_n3_m_prod*2)
+    total_27 = prod_m_prod_2*n3 + prod_m_prod_4*n1 + prod_m_prod_5*n2
+    prod_p_total_27_dn1 = ei1_m_prod_prod_6_prod_8*2 + total_27*dn1
+    half_dr1_total_2_m_total = dr1_total_2*0.5_dp - (dr1_total_3*n1 - prod_p_total_27_dn1)
+    total_28 = prod_m_prod_4*0.5_dp - total_27*n1
+    four_total_28 = total_28*4
+    two_prod_6_prod_8 = prod_6_prod_8*2
+    prod_p_total_27_dn2 = ei2_m_prod*two_prod_6_prod_8 + total_27*dn2
+    prod_11 = prod_7*inv_sq_p_one_m_prod_sq
+    ei2_m_prod_prod_11 = ei2_m_prod*prod_11
+    half_total = (total_24_p_19_two_prod_6 + ei2_m_prod_prod_11)*0.5_dp
+    total_29 = prod_m_prod_5*0.5_dp - total_27*n2
+    four_total_29 = total_29*4
+    prod_p_total_27_dn3 = ei3_m_prod*two_prod_6_prod_8 + total_27*dn3
+    ei3_m_prod_prod_11 = ei3_m_prod*prod_11
+    half_total_2 = (ei3_m_prod_prod_11 + total_25_p_20_two_prod_6)*0.5_dp
+    total_30 = prod_m_prod_2*0.5_dp - total_27*n3
+    four_total_30 = total_30*4
+    total_inv_total = inv_total*(total_6*total_9 + total_15*zi_total)
+    two_total_inv_total_2 = total_inv_total*2
+    total_31 = total_6*total_16 - two_total_inv_total_2*prod_p_total_5_total_7 + total_9*total_21 + &
+        total_14*zi_total
+    total_inv_total_2 = inv_total*(total_31 + dr1_total*total_15)
+    prod_12 = inv_sq_p_one_m_prod_sq*0.5_dp
+    prod_p_prod = total_inv_total*dn1_m_prod_p_total_d1 + prod_12*(sq_m_total_2_one_m_prod* &
+        total_18 - er1_m_prod*prod_7)
+    prod_4_ei1_m_prod = prod_4*ei1_m_prod
+    er1_m_prod_prod_6 = er1_m_prod*prod_6
+    two_er1_m_prod_prod_6 = er1_m_prod_prod_6*2
+    total_32 = prod_p_prod + prod_12*total_3*ei1_m_prod + prod_8*(prod_4_ei1_m_prod - &
+        two_er1_m_prod_prod_6)
+    total_32_p_prod = total_32 + total_inv_total_2*n1_m_prod
+    total_11_prod_6 = total_11*prod_6
+    two_n1 = n1*2
+    two_n2_m_prod = n2_m_prod*2
+    dr1_prod_2 = total_inv_total_2*two_n2_m_prod
+    total_12_prod_6 = total_12*prod_6
+    total_33 = two_total_inv_total_2*dn2_m_prod_p_total_d2 + prod_4*total_19 + ei2_m_prod* &
+        two_prod_5 - er2_m_prod*prod_9
+    total_34 = total_12_prod_6*2 - total_33
+    two_n3_m_prod = n3_m_prod*2
+    dr1_prod_3 = total_inv_total_2*two_n3_m_prod
+    total_13_prod_6 = total_13*prod_6
+    total_35 = two_total_inv_total_2*dn3_m_prod_p_total_d3 + prod_4*total_20 + ei3_m_prod* &
+        two_prod_5 - er3_m_prod*prod_9
+    total_36 = total_13_prod_6*2 - total_35
+    er3_m_prod_prod_6 = er3_m_prod*prod_6
+    prod_p_prod_4_ei3_m_prod = two_total_inv_total_2*n3_m_prod + prod_4*ei3_m_prod
+    total_37 = er3_m_prod_prod_6*2 - prod_p_prod_4_ei3_m_prod
+    prod_4_ei1_m_prod_p_prod = prod_4_ei1_m_prod + two_total_inv_total_2*n1_m_prod
+    total_38 = prod_4_ei1_m_prod_p_prod - two_er1_m_prod_prod_6
+    er2_m_prod_prod_6 = er2_m_prod*prod_6
+    prod_p_prod_4_ei2_m_prod = two_total_inv_total_2*n2_m_prod + prod_4*ei2_m_prod
+    total_39 = er2_m_prod_prod_6*2 - prod_p_prod_4_ei2_m_prod
+    total_40 = total_37*dn3 - total_38*dn1 + total_39*dn2
+    dr1_total_4 = two_n1*(total_32_p_prod - total_11_prod_6) - total_40 + n2*(dr1_prod_2 - total_34) &
+        + n3*(dr1_prod_3 - total_36)
+    total_41 = total_37*n3 - total_38*n1 + total_39*n2
+    total_11_prod_6_m_41_dn1 = total_11_prod_6 - total_41*dn1
+    total_42 = prod_4_ei1_m_prod_p_prod - (er1_m_prod_prod_6 - total_41*n1)*2
+    two_total_42 = total_42*2
+    total_43 = prod_p_prod_4_ei2_m_prod - (er2_m_prod_prod_6 - total_41*n2)*2
+    total_12_prod_6_m_41_dn2 = total_12_prod_6 - total_41*dn2
+    total_44 = prod_p_prod_4_ei3_m_prod - (er3_m_prod_prod_6 - total_41*n3)*2
+    total_13_prod_6_m_41_dn3 = total_13_prod_6 - total_41*dn3
+    total_45 = total_42**2 + total_43**2 + total_44**2 + four_total_29*total_29 + total_30* &
+        four_total_30 + total_28*four_total_28
+    inv_sqrt_total_45 = 1.0_dp/sqrt(total_45)
+    inv_sqrt_total_45_sq = inv_sqrt_total_45**2
+    two_inv_sqrt_total_45 = inv_sqrt_total_45*2
+    total_46 = total_8_zr + one_m_prod_p_prod_zi*dzr - (total_5_dzi + total_7*zi)
+    prod_13 = inv_total*(total_22 + total_46*total_6)
+    prod_13_n2_m_prod = prod_13*n2_m_prod
+    four_prod_8 = prod_8*4
+    total_47 = er1_m_prod_prod_5 + prod_13*n1_m_prod
+    prod_13_n3_m_prod = prod_13*n3_m_prod
+    total_48 = n1*(total_47*2 + prod_6*(four_prod_8*ei1_m_prod + total_18*2) - prod_m_prod) - &
+        total_26 + n2*(total_24 + ei2_m_prod_prod_11 + prod_13_n2_m_prod*2 + prod_6*(four_prod_8* &
+        ei2_m_prod + total_19*2)) + n3*(ei3_m_prod_prod_11 + total_25 + prod_13_n3_m_prod*2 + prod_6* &
+        (four_prod_8*ei3_m_prod + total_20*2))
+    total_49 = prod_13_n2_m_prod + half_total - (total_48*n2 - prod_p_total_27_dn2)
+    total_50 = half_total_2 + prod_13_n3_m_prod - (total_48*n3 - prod_p_total_27_dn3)
+    prod_14 = inv_total*(total_31 - total_46*total_15)
+    prod_14_n1_m_prod = prod_14*n1_m_prod
+    two_n2_m_prod_prod_14 = two_n2_m_prod*prod_14
+    two_n3_m_prod_prod_14 = two_n3_m_prod*prod_14
+    total_51 = total_40 - two_n1*(prod_p_prod + prod_14_n1_m_prod - total_11_prod_6 - er1_m_prod* &
+        two_prod_6_prod_8 + prod_5*ei1_m_prod) + n2*(total_34 - two_n2_m_prod_prod_14) + n3*(total_36 - &
+        two_n3_m_prod_prod_14)
+    total_52 = total_32 + prod_14_n1_m_prod - (total_11_prod_6_m_41_dn1 - total_51*n1)
+    total_53 = total_33 + two_n2_m_prod_prod_14 - (total_12_prod_6_m_41_dn2 - total_51*n2)*2
+    total_54 = total_35 + two_n3_m_prod_prod_14 - (total_13_prod_6_m_41_dn3 - total_51*n3)*2
+    total_55 = four_total_29*total_49 + four_total_30*total_50 - two_total_42*total_52 - total_43* &
+        total_53 - total_44*total_54 + four_total_28*(total_47 + total_23*0.5_dp - (total_48*n1 - &
+        prod_p_total_27_dn1))
+    prod_15 = inv_sqrt_total_45_sq*total_55
+    inv_norm_sq = 1.0_dp/(ei1**2 + ei2**2 + ei3**2 + er1**2 + er2**2 + er3**2)
+    dr1 = two_inv_sqrt_total_45*(half_dr1_total_2_m_total + inv_sqrt_total_45_sq*total_28* &
+        (four_total_29*(dr1_prod_n2_m_prod - half_total - (prod_p_total_27_dn2 - dr1_total_3*n2)) + &
+        four_total_30*(dr1_prod_n3_m_prod - half_total_2 - (prod_p_total_27_dn3 - dr1_total_3*n3)) + &
+        two_total_42*(total_32_p_prod - (total_11_prod_6_m_41_dn1 + dr1_total_4*n1)) + total_43* &
+        (dr1_prod_2 + total_33 - (total_12_prod_6_m_41_dn2 + dr1_total_4*n2)*2) + total_44*(dr1_prod_3 + &
+        total_35 - (total_13_prod_6_m_41_dn3 + dr1_total_4*n3)*2) - half_dr1_total_2_m_total*four_total_28))
+    dr2 = two_inv_sqrt_total_45*(total_49 - prod_15*total_29)
+    dr3 = two_inv_sqrt_total_45*(total_50 - total_30*prod_15)
+    ds1 = two_inv_sqrt_total_45*(total_52 + total_42*prod_15*0.5_dp)
+    ds2 = inv_sqrt_total_45*(total_53 + total_43*prod_15)
+    ds3 = inv_sqrt_total_45*(total_54 + total_44*prod_15)
+    dpower = -inv_norm_sq*(total_55 + total_45*inv_norm_sq*(dei1*ei1 + dei2*ei2 + dei3*ei3 + der1* &
+        er1 + der2*er2 + der3*er3))*2
+
+end subroutine ec_reflection_jvp
+
+
+pure elemental subroutine ec_reflection_vjp(er1, er2, er3, ei1, ei2, ei3, d1, d2, d3, n1, n2, n3, &
+        zr, zi, br1, br2, br3, bs1, bs2, bs3, bpower, ger1, ger2, ger3, gei1, gei2, gei3, gd1, gd2, gd3, &
+        gn1, gn2, gn3, gzr, gzi)
+    real(dp), intent(in) :: er1, er2, er3, ei1, ei2, ei3, d1, d2, d3, n1, n2, n3, zr, zi, br1, br2, &
+        br3, bs1, bs2, bs3, bpower
+    real(dp), intent(out) :: ger1, ger2, ger3, gei1, gei2, gei3, gd1, gd2, gd3, gn1, gn2, gn3, gzr, &
+        gzi
+    real(dp) :: d1_n1_p_d2_n2_p_d3_n3, d1_n1_p_d2_n2_p_d3_n3_zr, one_m_prod, total, &
+        one_m_prod_p_prod, one_m_prod_p_prod_zi, d1_n1_p_d2_n2_p_d3_n3_zi, prod_m_one_m_prod_total, &
+        inv_total, zi_total, n1_m_prod, d1_ei1_p_d2_ei2_p_d3_ei3, ei1_m_prod, ei2_m_prod, ei3_m_prod, &
+        total_2, d1_er1_p_d2_er2_p_d3_er3, er1_m_prod, er2_m_prod, er3_m_prod, total_3, total_4, total_5, &
+        two_total_5_inv_total, sq, inv_sq_p_one_m_prod_sq, prod, two_prod, total_6, sq_m_total_6_one_m_prod, &
+        prod_2, total_7, n2_m_prod, total_8, n3_m_prod, total_9, total_10, total_11, total_12, total_13, &
+        total_14, two_total_14_inv_total, prod_p_ei1_m_prod_prod_2, er1_m_prod_prod, total_15, &
+        er2_m_prod_prod, ei2_m_prod_prod_2_p_prod, total_16, er3_m_prod_prod, ei3_m_prod_prod_2_p_prod, &
+        total_17, total_18, total_19, total_20, total_21, norm_sq, inv_sqrt_norm_sq, inv_norm_sq, &
+        inv_norm_sq_bpower, total_22, two_total_22, total_23, total_24, total_25, total_26, two_n1, &
+        total_23_m_26_two_n1, two_n2, total_24_m_26_two_n2, two_n3, total_25_m_26_two_n3, &
+        prod_p_prod_p_prod, four_total_22, total_27, total_28, total_29, total_30, total_31, total_32, &
+        total_33, total_34, prod_p_total_4_total_34, prod_3, total_35, prod_4, total_35_m_two_prod_4, &
+        prod_5, total_36, two_prod_5_m_total_36, prod_6, total_37, two_prod_6_m_total_37, total_38, prod_7, &
+        two_prod_7, zi_total_total_34_m_prod, prod_8, prod_m_prod, prod_m_prod_2, prod_m_prod_3, total_39, &
+        prod_zi, prod_9, total_40, total_41, gd1_prod, prod_10, two_prod_m_prod, total_2_total_34_m_prod, &
+        prod_p_total_3_total_34, prod_m_prod_4, gd1_total, inv_total_zi, inv_total_zi_zi, total_41_p_prod, &
+        prod_11, prod_12, prod_13, prod_14, prod_13_p_zi_total, two_inv_total, half_zr, total_inv_total, &
+        total_42, prod_15, total_5_total_31_m_prod, total_5_total_32_m_prod, total_5_total_33_m_prod, &
+        total_43, prod_16, prod_9_total_42_m_prod, two_prod_m_prod_2, prod_13_p_zi_total_2, prod_17, &
+        prod_m_prod_4_m_prod, prod_17_p_prod, prod_18, prod_15_m_prod, prod_19, total_44, total_45, total_46
+
+    d1_n1_p_d2_n2_p_d3_n3 = d1*n1 + d2*n2 + d3*n3
+    d1_n1_p_d2_n2_p_d3_n3_zr = d1_n1_p_d2_n2_p_d3_n3*zr
+    one_m_prod = 1 - d1_n1_p_d2_n2_p_d3_n3_zr
+    total = d1_n1_p_d2_n2_p_d3_n3 - zr
+    one_m_prod_p_prod = one_m_prod + d1_n1_p_d2_n2_p_d3_n3*total
+    one_m_prod_p_prod_zi = one_m_prod_p_prod*zi
+    d1_n1_p_d2_n2_p_d3_n3_zi = d1_n1_p_d2_n2_p_d3_n3*zi
+    prod_m_one_m_prod_total = d1_n1_p_d2_n2_p_d3_n3_zi*zi - one_m_prod*total
+    inv_total = 1.0_dp/(one_m_prod_p_prod_zi**2 + prod_m_one_m_prod_total**2)
+    zi_total = zi*(prod_m_one_m_prod_total - one_m_prod_p_prod*zr)
+    n1_m_prod = n1 - d1_n1_p_d2_n2_p_d3_n3*d1
+    d1_ei1_p_d2_ei2_p_d3_ei3 = d1*ei1 + d2*ei2 + d3*ei3
+    ei1_m_prod = ei1 - d1_ei1_p_d2_ei2_p_d3_ei3*d1
+    ei2_m_prod = ei2 - d1_ei1_p_d2_ei2_p_d3_ei3*d2
+    ei3_m_prod = ei3 - d1_ei1_p_d2_ei2_p_d3_ei3*d3
+    total_2 = ei1_m_prod*n1 + ei2_m_prod*n2 + ei3_m_prod*n3
+    d1_er1_p_d2_er2_p_d3_er3 = d1*er1 + d2*er2 + d3*er3
+    er1_m_prod = er1 - d1_er1_p_d2_er2_p_d3_er3*d1
+    er2_m_prod = er2 - d1_er1_p_d2_er2_p_d3_er3*d2
+    er3_m_prod = er3 - d1_er1_p_d2_er2_p_d3_er3*d3
+    total_3 = er1_m_prod*n1 + er2_m_prod*n2 + er3_m_prod*n3
+    total_4 = one_m_prod_p_prod_zi*zi + prod_m_one_m_prod_total*zr
+    total_5 = zi_total*total_2 - total_3*total_4
+    two_total_5_inv_total = total_5*inv_total*2
+    sq = d1_n1_p_d2_n2_p_d3_n3_zi**2
+    inv_sq_p_one_m_prod_sq = 1.0_dp/(sq + one_m_prod**2)
+    prod = inv_sq_p_one_m_prod_sq*d1_n1_p_d2_n2_p_d3_n3_zi
+    two_prod = prod*2
+    total_6 = d1_n1_p_d2_n2_p_d3_n3_zr + 1
+    sq_m_total_6_one_m_prod = sq - total_6*one_m_prod
+    prod_2 = inv_sq_p_one_m_prod_sq*sq_m_total_6_one_m_prod
+    total_7 = ei1_m_prod*two_prod - n1_m_prod*two_total_5_inv_total + er1_m_prod*prod_2
+    n2_m_prod = n2 - d1_n1_p_d2_n2_p_d3_n3*d2
+    total_8 = ei2_m_prod*two_prod + er2_m_prod*prod_2 - two_total_5_inv_total*n2_m_prod
+    n3_m_prod = n3 - d1_n1_p_d2_n2_p_d3_n3*d3
+    total_9 = ei3_m_prod*two_prod + er3_m_prod*prod_2 - two_total_5_inv_total*n3_m_prod
+    total_10 = total_7*n1 + total_8*n2 + total_9*n3
+    total_11 = total_7*0.5_dp - total_10*n1
+    total_12 = total_8*0.5_dp - total_10*n2
+    total_13 = total_9*0.5_dp - total_10*n3
+    total_14 = zi_total*total_3 + total_2*total_4
+    two_total_14_inv_total = total_14*inv_total*2
+    prod_p_ei1_m_prod_prod_2 = n1_m_prod*two_total_14_inv_total + ei1_m_prod*prod_2
+    er1_m_prod_prod = er1_m_prod*prod
+    total_15 = prod_p_ei1_m_prod_prod_2 - er1_m_prod_prod*2
+    er2_m_prod_prod = er2_m_prod*prod
+    ei2_m_prod_prod_2_p_prod = ei2_m_prod*prod_2 + n2_m_prod*two_total_14_inv_total
+    total_16 = er2_m_prod_prod*2 - ei2_m_prod_prod_2_p_prod
+    er3_m_prod_prod = er3_m_prod*prod
+    ei3_m_prod_prod_2_p_prod = ei3_m_prod*prod_2 + n3_m_prod*two_total_14_inv_total
+    total_17 = er3_m_prod_prod*2 - ei3_m_prod_prod_2_p_prod
+    total_18 = total_16*n2 - total_15*n1 + total_17*n3
+    total_19 = prod_p_ei1_m_prod_prod_2 - (er1_m_prod_prod - total_18*n1)*2
+    total_20 = ei2_m_prod_prod_2_p_prod - (er2_m_prod_prod - total_18*n2)*2
+    total_21 = ei3_m_prod_prod_2_p_prod - (er3_m_prod_prod - total_18*n3)*2
+    norm_sq = total_19**2 + total_20**2 + total_21**2 + total_11**2*4 + total_12**2*4 + total_13**2* &
+        4
+    inv_sqrt_norm_sq = 1.0_dp/sqrt(norm_sq)
+    inv_norm_sq = 1.0_dp/(ei1**2 + ei2**2 + ei3**2 + er1**2 + er2**2 + er3**2)
+    inv_norm_sq_bpower = inv_norm_sq*bpower
+    total_22 = inv_norm_sq_bpower - inv_sqrt_norm_sq**3*(total_11*br1*2 + total_12*br2*2 + total_13* &
+        br3*2 + total_19*bs1 + total_20*bs2 + total_21*bs3)*0.5_dp
+    two_total_22 = total_22*2
+    total_23 = total_19*two_total_22 + inv_sqrt_norm_sq*bs1
+    total_24 = total_20*two_total_22 + inv_sqrt_norm_sq*bs2
+    total_25 = total_21*two_total_22 + inv_sqrt_norm_sq*bs3
+    total_26 = total_23*n1 + total_24*n2 + total_25*n3
+    two_n1 = n1*2
+    total_23_m_26_two_n1 = total_23 - total_26*two_n1
+    two_n2 = n2*2
+    total_24_m_26_two_n2 = total_24 - total_26*two_n2
+    two_n3 = n3*2
+    total_25_m_26_two_n3 = total_25 - total_26*two_n3
+    prod_p_prod_p_prod = n1_m_prod*total_23_m_26_two_n1 + n2_m_prod*total_24_m_26_two_n2 + &
+        n3_m_prod*total_25_m_26_two_n3
+    four_total_22 = total_22*4
+    total_27 = total_11*four_total_22 + inv_sqrt_norm_sq*br1
+    total_28 = total_12*four_total_22 + inv_sqrt_norm_sq*br2
+    total_29 = total_13*four_total_22 + inv_sqrt_norm_sq*br3
+    total_30 = total_27*n1 + total_28*n2 + total_29*n3
+    total_31 = total_27 - two_n1*total_30
+    total_32 = total_28 - two_n2*total_30
+    total_33 = total_29 - two_n3*total_30
+    total_34 = n1_m_prod*total_31 + n2_m_prod*total_32 + n3_m_prod*total_33
+    prod_p_total_4_total_34 = zi_total*prod_p_prod_p_prod + total_4*total_34
+    prod_3 = prod_p_total_4_total_34*inv_total
+    total_35 = prod_2*total_31 + two_n1*prod_3
+    prod_4 = prod*total_23_m_26_two_n1
+    total_35_m_two_prod_4 = total_35 - prod_4*2
+    prod_5 = prod*total_24_m_26_two_n2
+    total_36 = prod_2*total_32 + two_n2*prod_3
+    two_prod_5_m_total_36 = prod_5*2 - total_36
+    prod_6 = prod*total_25_m_26_two_n3
+    total_37 = prod_2*total_33 + two_n3*prod_3
+    two_prod_6_m_total_37 = prod_6*2 - total_37
+    total_38 = two_prod_5_m_total_36*d2 - total_35_m_two_prod_4*d1 + two_prod_6_m_total_37*d3
+    prod_7 = norm_sq*inv_norm_sq*inv_norm_sq_bpower
+    two_prod_7 = prod_7*2
+    zi_total_total_34_m_prod = zi_total*total_34 - total_4*prod_p_prod_p_prod
+    prod_8 = inv_total*zi_total_total_34_m_prod
+    prod_m_prod = prod_2*total_23_m_26_two_n1 - (prod_8*n1 - prod*total_31)*2
+    prod_m_prod_2 = prod_2*total_24_m_26_two_n2 - (prod_8*n2 - prod*total_32)*2
+    prod_m_prod_3 = prod_2*total_25_m_26_two_n3 - (prod_8*n3 - prod*total_33)*2
+    total_39 = prod_m_prod_3*d3 + prod_m_prod*d1 + prod_m_prod_2*d2
+    prod_zi = prod*zi
+    prod_9 = d1_n1_p_d2_n2_p_d3_n3_zi*2
+    total_40 = er1_m_prod*total_23_m_26_two_n1 - ei2_m_prod*total_32 - ei3_m_prod*total_33 + &
+        er2_m_prod*total_24_m_26_two_n2 + er3_m_prod*total_25_m_26_two_n3
+    total_41 = ei2_m_prod*total_24_m_26_two_n2 + ei3_m_prod*total_25_m_26_two_n3 + er1_m_prod* &
+        total_31 + er2_m_prod*total_32 + er3_m_prod*total_33
+    gd1_prod = inv_sq_p_one_m_prod_sq*(total_41*sq_m_total_6_one_m_prod - prod_9*total_40 + &
+        ei1_m_prod*(prod_9*total_31 + sq_m_total_6_one_m_prod*total_23_m_26_two_n1))
+    prod_10 = prod_m_one_m_prod_total*inv_total
+    two_prod_m_prod = (total_2*zi_total_total_34_m_prod - total_3*prod_p_total_4_total_34)*2
+    total_2_total_34_m_prod = total_2*total_34 - total_3*prod_p_prod_p_prod
+    prod_p_total_3_total_34 = total_2*prod_p_prod_p_prod + total_3*total_34
+    prod_m_prod_4 = total_2_total_34_m_prod*zi - prod_p_total_3_total_34*zr
+    gd1_total = prod_10*two_prod_m_prod - prod_m_prod_4
+    inv_total_zi = inv_total*zi
+    inv_total_zi_zi = inv_total_zi*zi
+    total_41_p_prod = total_41 + ei1_m_prod*total_23_m_26_two_n1
+    prod_11 = total_41_p_prod*inv_sq_p_one_m_prod_sq*total_6
+    prod_12 = inv_sq_p_one_m_prod_sq*one_m_prod
+    prod_13 = total_2_total_34_m_prod*zr
+    prod_14 = one_m_prod_p_prod*inv_total
+    prod_13_p_zi_total = prod_13 + zi*(prod_p_total_3_total_34 + two_prod_m_prod*prod_14)
+    two_inv_total = inv_total*2
+    half_zr = zr*0.5_dp
+    total_inv_total = total*inv_total
+    total_42 = total_40 - ei1_m_prod*total_31
+    prod_15 = total_42*inv_sq_p_one_m_prod_sq*(total_6 + one_m_prod)*0.5_dp
+    total_5_total_31_m_prod = total_5*total_31 - total_14*total_23_m_26_two_n1
+    total_5_total_32_m_prod = total_5*total_32 - total_14*total_24_m_26_two_n2
+    total_5_total_33_m_prod = total_5*total_33 - total_14*total_25_m_26_two_n3
+    total_43 = prod_zi*total_41_p_prod + inv_total*(total_5_total_31_m_prod*d1 + &
+        total_5_total_32_m_prod*d2 + total_5_total_33_m_prod*d3)
+    prod_16 = d1_n1_p_d2_n2_p_d3_n3*inv_total*2
+    prod_9_total_42_m_prod = prod_9*total_42 - total_41_p_prod*sq_m_total_6_one_m_prod
+    two_prod_m_prod_2 = (zi_total*total_2_total_34_m_prod - prod_p_total_3_total_34*total_4)*2
+    prod_13_p_zi_total_2 = prod_13 + zi*(prod_p_total_3_total_34 + prod_14*two_prod_m_prod_2)
+    prod_17 = inv_total_zi*prod_13_p_zi_total_2
+    prod_m_prod_4_m_prod = prod_m_prod_4 - prod_10*two_prod_m_prod_2
+    prod_17_p_prod = prod_17 + total_inv_total*prod_m_prod_4_m_prod
+    prod_18 = prod_m_prod_4_m_prod*one_m_prod
+    prod_15_m_prod = prod_15 - total_inv_total*prod_13_p_zi_total_2
+    prod_19 = prod_9_total_42_m_prod*inv_sq_p_one_m_prod_sq
+    total_44 = total_43 + prod_zi*prod_19 - inv_total_zi_zi*prod_m_prod_4_m_prod - prod_15_m_prod* &
+        zi + inv_total*(prod_18 + prod_13_p_zi_total_2*d1_n1_p_d2_n2_p_d3_n3_zi)
+    total_45 = prod_12*(total_41_p_prod + prod_19*2) - prod_11 + prod_17_p_prod*2
+    total_46 = total_44 - half_zr*total_45
+    ger1 = total_35 + total_38*d1 - (prod_4 + prod_7*er1)*2
+    ger2 = total_36 + total_38*d2 - (prod_5 + prod_7*er2)*2
+    ger3 = total_37 + total_38*d3 - (prod_6 + prod_7*er3)*2
+    gei1 = prod_m_prod - total_39*d1 - two_prod_7*ei1
+    gei2 = prod_m_prod_2 - total_39*d2 - two_prod_7*ei2
+    gei3 = prod_m_prod_3 - total_39*d3 - two_prod_7*ei3
+    gd1 = two_n1*(total_43 - prod_zi*gd1_prod + gd1_total*inv_total_zi_zi + half_zr*(prod_11 + &
+        prod_12*(gd1_prod*2 - total_41_p_prod) - two_inv_total*(prod_13_p_zi_total*zi - gd1_total*total)) + &
+        inv_total*(prod_13_p_zi_total*d1_n1_p_d2_n2_p_d3_n3_zi - gd1_total*one_m_prod) + zi* &
+        (prod_13_p_zi_total*total_inv_total - prod_15)) - (total_39*ei1 + d1_ei1_p_d2_ei2_p_d3_ei3* &
+        prod_m_prod - total_5_total_31_m_prod*prod_16 + d1_er1_p_d2_er2_p_d3_er3*total_35_m_two_prod_4 - &
+        total_38*er1)
+    gd2 = -two_n2*(zr*(prod_17_p_prod + inv_sq_p_one_m_prod_sq*(total_41_p_prod*(one_m_prod - &
+        total_6)*0.5_dp + prod_12*prod_9_total_42_m_prod)) - total_44) - (total_39*ei2 + &
+        d1_ei1_p_d2_ei2_p_d3_ei3*prod_m_prod_2 - total_5_total_32_m_prod*prod_16 - d1_er1_p_d2_er2_p_d3_er3* &
+        two_prod_5_m_total_36 - total_38*er2)
+    gd3 = total_46*two_n3 - (prod_m_prod_3*d1_ei1_p_d2_ei2_p_d3_ei3 + total_39*ei3 - &
+        total_5_total_33_m_prod*prod_16 - d1_er1_p_d2_er2_p_d3_er3*two_prod_6_m_total_37 - total_38*er3)
+    gn1 = -(inv_total*(total_5_total_31_m_prod + ei1_m_prod*zi_total_total_34_m_prod - er1_m_prod* &
+        prod_p_total_4_total_34) - total_46*d1 - (total_18*total_23 - total_7*total_30 - total_10*total_27 - &
+        total_15*total_26))*2
+    gn2 = -(inv_total*(total_5_total_32_m_prod + ei2_m_prod*zi_total_total_34_m_prod - er2_m_prod* &
+        prod_p_total_4_total_34) - total_46*d2 - (total_16*total_26 - total_8*total_30 - total_10*total_28 + &
+        total_18*total_24))*2
+    gn3 = -(inv_total*(total_5_total_33_m_prod + ei3_m_prod*zi_total_total_34_m_prod - er3_m_prod* &
+        prod_p_total_4_total_34) - total_46*d3 - (total_17*total_26 - total_9*total_30 - total_10*total_29 + &
+        total_18*total_25))*2
+    gzr = -(d1_n1_p_d2_n2_p_d3_n3*(total_45 + prod_17*2)*0.5_dp - inv_total* &
+        (total_2_total_34_m_prod*one_m_prod_p_prod_zi + prod_p_total_3_total_34*prod_m_one_m_prod_total - &
+        prod_18))*2
+    gzi = (inv_total*(prod_13_p_zi_total_2*one_m_prod - total_2_total_34_m_prod* &
+        prod_m_one_m_prod_total) - d1_n1_p_d2_n2_p_d3_n3*prod_15_m_prod + zi*(prod_p_total_3_total_34* &
+        prod_14 - d1_n1_p_d2_n2_p_d3_n3*(two_inv_total*prod_m_prod_4_m_prod - d1_n1_p_d2_n2_p_d3_n3* &
+        inv_sq_p_one_m_prod_sq*(total_41_p_prod + prod_19))))*2
+
+end subroutine ec_reflection_vjp
+
+
+pure elemental subroutine ec_reflection_mean(c, zr, zi, power)
+    real(dp), intent(in) :: c, zr, zi
+    real(dp), intent(out) :: power
+    real(dp) :: zi_sq, zi_sq_c_sq, c_zr, c_zr_p_one, one_m_c_zr, c_p_zr, c_m_zr
+
+    zi_sq = zi**2
+    zi_sq_c_sq = zi_sq*c**2
+    c_zr = c*zr
+    c_zr_p_one = c_zr + 1
+    one_m_c_zr = 1 - c_zr
+    c_p_zr = c + zr
+    c_m_zr = c - zr
+    power = (((zi_sq - c_p_zr*c_m_zr)**2 + zi_sq*(c_p_zr + c_m_zr)**2)/(zi_sq + c_p_zr**2)**2 + &
+        ((zi_sq_c_sq - c_zr_p_one*one_m_c_zr)**2 + zi_sq_c_sq*(c_zr_p_one + one_m_c_zr)**2)/(zi_sq_c_sq + &
+        c_zr_p_one**2)**2)*0.5_dp
+
+end subroutine ec_reflection_mean
+
+
+pure elemental subroutine ec_reflection_mean_jvp(c, zr, zi, dc, dzr, dzi, dpower)
+    real(dp), intent(in) :: c, zr, zi, dc, dzr, dzi
+    real(dp), intent(out) :: dpower
+    real(dp) :: c_zr, c_zr_p_one, c_zi, c_zi_sq, dpower_recip, one_m_c_zr, c_zr_p_one_p_one_m_c_zr, &
+        dpower_prod, c_dzi_p_dc_zi, c_zi_c_dzi_p_dc_zi, c_dzr_p_dc_zr, c_dzr_p_dc_zr_c_zr_p_one, two_total, &
+        dpower_prod_2, zi_sq, c_p_zr, inv_zi_sq_p_c_p_zr_sq, c_m_zr, c_p_zr_p_c_m_zr, dpower_prod_3, dzi_zi, &
+        dc_p_dzr, dpower_prod_4, dc_m_dzr, dpower_prod_5
+
+    c_zr = c*zr
+    c_zr_p_one = c_zr + 1
+    c_zi = c*zi
+    c_zi_sq = c_zi**2
+    dpower_recip = 1.0_dp/(c_zi_sq + c_zr_p_one**2)
+    one_m_c_zr = 1 - c_zr
+    c_zr_p_one_p_one_m_c_zr = c_zr_p_one + one_m_c_zr
+    dpower_prod = c_zi*dpower_recip*c_zr_p_one_p_one_m_c_zr
+    c_dzi_p_dc_zi = c*dzi + dc*zi
+    c_zi_c_dzi_p_dc_zi = c_zi*c_dzi_p_dc_zi
+    c_dzr_p_dc_zr = c*dzr + dc*zr
+    c_dzr_p_dc_zr_c_zr_p_one = c_dzr_p_dc_zr*c_zr_p_one
+    two_total = (c_zi_c_dzi_p_dc_zi + c_dzr_p_dc_zr_c_zr_p_one)*2
+    dpower_prod_2 = dpower_recip*(c_zi_sq - c_zr_p_one*one_m_c_zr)
+    zi_sq = zi**2
+    c_p_zr = c + zr
+    inv_zi_sq_p_c_p_zr_sq = 1.0_dp/(zi_sq + c_p_zr**2)
+    c_m_zr = c - zr
+    c_p_zr_p_c_m_zr = c_p_zr + c_m_zr
+    dpower_prod_3 = inv_zi_sq_p_c_p_zr_sq*c_p_zr_p_c_m_zr*zi
+    dzi_zi = dzi*zi
+    dc_p_dzr = dc + dzr
+    dpower_prod_4 = (dzi_zi + c_p_zr*dc_p_dzr)*2
+    dc_m_dzr = dc - dzr
+    dpower_prod_5 = inv_zi_sq_p_c_p_zr_sq*(zi_sq - c_p_zr*c_m_zr)
+    dpower = inv_zi_sq_p_c_p_zr_sq*(dpower_prod_3*(c_p_zr_p_c_m_zr*dzi - dpower_prod_3* &
+        dpower_prod_4 + zi*(dc_p_dzr + dc_m_dzr)) - dpower_prod_5*(c_p_zr*dc_m_dzr + c_m_zr*dc_p_dzr - &
+        dzi_zi*2 + dpower_prod_4*dpower_prod_5)) - dpower_recip*(dpower_prod*(two_total*dpower_prod - &
+        c_zr_p_one_p_one_m_c_zr*c_dzi_p_dc_zi) - dpower_prod_2*(c_dzr_p_dc_zr_c_zr_p_one + &
+        c_zi_c_dzi_p_dc_zi*2 - c_dzr_p_dc_zr*one_m_c_zr - two_total*dpower_prod_2))
+
+end subroutine ec_reflection_mean_jvp
+
+
+pure elemental subroutine ec_reflection_mean_vjp(c, zr, zi, bpower, gc, gzr, gzi)
+    real(dp), intent(in) :: c, zr, zi, bpower
+    real(dp), intent(out) :: gc, gzr, gzi
+    real(dp) :: zi_sq, zi_sq_c_sq, c_zr, c_zr_p_one, inv_total, one_m_c_zr, zi_sq_c_sq_m_prod, sq, &
+        two_total_inv_total, prod, c_p_zr, zr_m_c, c_p_zr_m_zr_m_c, zi_sq_c_p_zr_m_zr_m_c, &
+        zi_sq_p_c_p_zr_zr_m_c, prod_2, inv_zi_sq_p_c_p_zr_sq, inv_zi_sq_p_c_p_zr_sq_sq, prod_3, prod_4, &
+        c_inv_total, prod_5
+
+    zi_sq = zi**2
+    zi_sq_c_sq = zi_sq*c**2
+    c_zr = c*zr
+    c_zr_p_one = c_zr + 1
+    inv_total = 1.0_dp/(zi_sq_c_sq + c_zr_p_one**2)
+    one_m_c_zr = 1 - c_zr
+    zi_sq_c_sq_m_prod = zi_sq_c_sq - c_zr_p_one*one_m_c_zr
+    sq = (c_zr_p_one + one_m_c_zr)**2
+    two_total_inv_total = inv_total*(zi_sq_c_sq_m_prod**2 + zi_sq_c_sq*sq)*2
+    prod = inv_total*(one_m_c_zr*zi_sq_c_sq_m_prod - c_zr_p_one*(zi_sq_c_sq_m_prod - &
+        two_total_inv_total))
+    c_p_zr = c + zr
+    zr_m_c = zr - c
+    c_p_zr_m_zr_m_c = c_p_zr - zr_m_c
+    zi_sq_c_p_zr_m_zr_m_c = zi_sq*c_p_zr_m_zr_m_c
+    zi_sq_p_c_p_zr_zr_m_c = zi_sq + c_p_zr*zr_m_c
+    prod_2 = c_p_zr*zi_sq_p_c_p_zr_zr_m_c
+    inv_zi_sq_p_c_p_zr_sq = 1.0_dp/(zi_sq + c_p_zr**2)
+    inv_zi_sq_p_c_p_zr_sq_sq = inv_zi_sq_p_c_p_zr_sq**2
+    prod_3 = inv_zi_sq_p_c_p_zr_sq*(zi_sq_p_c_p_zr_zr_m_c**2 + c_p_zr_m_zr_m_c* &
+        zi_sq_c_p_zr_m_zr_m_c)
+    prod_4 = inv_zi_sq_p_c_p_zr_sq_sq*(c_p_zr*prod_3*2 - zr_m_c*zi_sq_p_c_p_zr_zr_m_c)
+    c_inv_total = inv_total*c
+    prod_5 = c_inv_total*inv_total*(sq + zi_sq_c_sq_m_prod*2 - two_total_inv_total)
+    gc = -bpower*(prod_4 - zi_sq*(prod_5 + c_p_zr_m_zr_m_c*inv_zi_sq_p_c_p_zr_sq_sq) + prod* &
+        inv_total*zr - inv_zi_sq_p_c_p_zr_sq_sq*(zi_sq_c_p_zr_m_zr_m_c - prod_2))
+    gzr = -bpower*(prod_4 + prod*c_inv_total - prod_2*inv_zi_sq_p_c_p_zr_sq_sq)
+    gzi = bpower*zi*(inv_zi_sq_p_c_p_zr_sq_sq*(c_p_zr_m_zr_m_c**2 + zi_sq_p_c_p_zr_zr_m_c*2 - &
+        prod_3*2) + prod_5*c)
+
+end subroutine ec_reflection_mean_vjp
+
+
+pure elemental subroutine ec_impedance(f, eta, mu, light, r)
+    real(dp), intent(in) :: f, eta, mu, light
+    real(dp), intent(out) :: r
+    real(dp) :: pi
+
+    pi = 3.141592653589793_dp
+    r = sqrt(pi*eta*f/mu)/light
+
+end subroutine ec_impedance
+
+
+pure elemental subroutine ec_impedance_jvp(f, eta, mu, light, df, deta, dmu, dlight, dr)
+    real(dp), intent(in) :: f, eta, mu, light, df, deta, dmu, dlight
+    real(dp), intent(out) :: dr
+    real(dp) :: inv_light, pi, eta_inv_mu, sqrt_pi_eta_inv_mu_f, half_pi
+
+    inv_light = 1.0_dp/light
+    pi = 3.141592653589793_dp
+    eta_inv_mu = eta/mu
+    sqrt_pi_eta_inv_mu_f = sqrt(pi*eta_inv_mu*f)
+    half_pi = 1.5707963267948966_dp
+    dr = -inv_light*(inv_light*sqrt_pi_eta_inv_mu_f*dlight - half_pi*(df*eta + f*(deta - eta_inv_mu* &
+        dmu))/(sqrt_pi_eta_inv_mu_f*mu))
+
+end subroutine ec_impedance_jvp
+
+
+pure elemental subroutine ec_impedance_vjp(f, eta, mu, light, br, gf, geta, gmu, glight)
+    real(dp), intent(in) :: f, eta, mu, light, br
+    real(dp), intent(out) :: gf, geta, gmu, glight
+    real(dp) :: pi, eta_f_inv_mu, sqrt_pi_eta_f_inv_mu, half_pi, half_pi_br_inv_prod
+
+    pi = 3.141592653589793_dp
+    eta_f_inv_mu = eta*f/mu
+    sqrt_pi_eta_f_inv_mu = sqrt(pi*eta_f_inv_mu)
+    half_pi = 1.5707963267948966_dp
+    half_pi_br_inv_prod = half_pi*br/(sqrt_pi_eta_f_inv_mu*light*mu)
+    gf = half_pi_br_inv_prod*eta
+    geta = half_pi_br_inv_prod*f
+    gmu = -eta_f_inv_mu*half_pi_br_inv_prod
+    glight = -sqrt_pi_eta_f_inv_mu*br/light**2
+
+end subroutine ec_impedance_vjp
+
+
+pure elemental subroutine ec_bernstein_harmonic(n, y, width, gam, slope, zr, zi, sr, si, sbr, sbi, &
+        szr, szi, syr, syi)
+    real(dp), intent(in) :: n, y, width, gam, slope, zr, zi
+    real(dp), intent(out) :: sr, si, sbr, sbi, szr, szi, syr, syi
+    real(dp) :: gam_zi, inv_width, inv_width_one_m_n_y, gam_total, two_inv_width_one_m_n_y, prod, &
+        two_inv_width_n
+
+    gam_zi = gam*zi
+    inv_width = 1.0_dp/width
+    inv_width_one_m_n_y = inv_width*(1 - n*y)
+    gam_total = gam*(inv_width_one_m_n_y*zr + 1)
+    two_inv_width_one_m_n_y = inv_width_one_m_n_y*2
+    prod = gam_zi*inv_width_one_m_n_y
+    two_inv_width_n = inv_width*n*2
+    sr = gam*zr
+    si = gam_zi
+    sbr = slope*zr
+    sbi = slope*zi
+    szr = -gam_total*two_inv_width_one_m_n_y
+    szi = -two_inv_width_one_m_n_y*prod
+    syr = gam_total*two_inv_width_n
+    syi = prod*two_inv_width_n
+
+end subroutine ec_bernstein_harmonic
+
+
+pure elemental subroutine ec_bernstein(perp2, par, x, y, u, width, bend, sr, si, sbr, sbi, szr, szi, &
+        syr, syi, dr, g1r, g2r, g3r, g4r, g5r, di, g1i, g2i, g3i, g4i, g5i)
+    real(dp), intent(in) :: perp2, par, x, y, u, width, bend, sr, si, sbr, sbi, szr, szi, syr, syi
+    real(dp), intent(out) :: dr, g1r, g2r, g3r, g4r, g5r, di, g1i, g2i, g3i, g4i, g5i
+    real(dp) :: inv_u, inv_width, inv_u_inv_width_sr_p_one, inv_width_x, inv_y, inv_y_sq, &
+        inv_y_sq_sbr, sr_p_szr, inv_u_inv_width_x, inv_u_inv_width_x_bend, prod, inv_y_perp2, &
+        two_inv_width_x, inv_y_perp2_inv_y, inv_y_sq_sbi, si_p_szi, inv_u_si
+
+    inv_u = 1.0_dp/u
+    inv_width = 1.0_dp/width
+    inv_u_inv_width_sr_p_one = inv_u*(inv_width*sr + 1)
+    inv_width_x = inv_width*x
+    inv_y = 1.0_dp/y
+    inv_y_sq = inv_y**2
+    inv_y_sq_sbr = inv_y_sq*sbr
+    sr_p_szr = sr + szr
+    inv_u_inv_width_x = inv_u*inv_width_x
+    inv_u_inv_width_x_bend = inv_u_inv_width_x*bend
+    prod = inv_u_inv_width_sr_p_one*2
+    inv_y_perp2 = inv_y*perp2
+    two_inv_width_x = inv_width_x*2
+    inv_y_perp2_inv_y = inv_y_perp2*inv_y
+    inv_y_sq_sbi = inv_y_sq*sbi
+    si_p_szi = si + szi
+    inv_u_si = inv_u*si
+    dr = perp2 + par**2 + inv_u_inv_width_sr_p_one*x*2
+    g1r = inv_width_x*inv_y_sq_sbr + 1
+    g2r = (par - inv_u_inv_width_x_bend*sr_p_szr)*2
+    g3r = prod
+    g4r = -two_inv_width_x*(inv_y_perp2*inv_y_sq_sbr - inv_u*syr)
+    g5r = -inv_u*x*(prod - inv_width*(inv_y_perp2_inv_y*sbr - inv_u*sr_p_szr))
+    di = inv_u_inv_width_x*si*2
+    g1i = inv_y_sq_sbi*inv_width_x
+    g2i = -inv_u_inv_width_x_bend*si_p_szi*2
+    g3i = inv_u_si*inv_width*2
+    g4i = -two_inv_width_x*(inv_y_perp2*inv_y_sq_sbi - inv_u*syi)
+    g5i = -inv_u_inv_width_x*(inv_u_si*2 - (inv_y_perp2_inv_y*sbi - inv_u*si_p_szi))
+
+end subroutine ec_bernstein
+
+
+pure elemental subroutine ec_resonant_argument(u, ny, p, perp2, y, square)
+    real(dp), intent(in) :: u, ny, p, perp2, y
+    real(dp), intent(out) :: square
+
+    square = perp2*((ny + p*u)**2 - (u**2 + 1))/y**2
+
+end subroutine ec_resonant_argument
+
+
+pure elemental subroutine ec_resonant_weight(u, ny, p, theta, j, weight)
+    real(dp), intent(in) :: u, ny, p, theta, j
+    real(dp), intent(out) :: weight
+    real(dp) :: ny_p_p_u
+
+    ny_p_p_u = ny + p*u
+    weight = exp((1 - ny_p_p_u)/theta)*ny_p_p_u**2*j**2
+
+end subroutine ec_resonant_weight
+
+
+pure elemental subroutine ec_resonant_prefactor(x, theta, prefactor)
+    real(dp), intent(in) :: x, theta
+    real(dp), intent(out) :: prefactor
+    real(dp) :: pi, half_pi
+
+    pi = 3.141592653589793_dp
+    half_pi = 1.5707963267948966_dp
+    prefactor = pi*x*0.5_dp/(sqrt(half_pi*theta)*theta**2*(theta*(theta*(6.5625_dp - theta* &
+        2.4609375_dp) + 15)*0.125_dp + 1))
+
+end subroutine ec_resonant_prefactor
+
 end module milca_ec_wave_leaves

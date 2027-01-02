@@ -2,7 +2,7 @@ module milca_fusion_channels
     !! The four fusion reactions of hydrogen isotopes and helium-3 with their energies, and plasmas
     !! with any mixture of this fuel (docs/fuel-mixture.md). Energies in keV.
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use milca_fusion_reactivity_leaves, only: bosch_hale_product
+    use milca_fusion_reactivity_leaves, only: bosch_hale_product, fuel_mean, fuel_pairs
     use milca_power_ledger, only: channels, CHANNEL_DT, CHANNEL_DDN, CHANNEL_DDP, CHANNEL_DHE3, &
         reaction_energy, neutron_energy
     implicit none
@@ -64,24 +64,30 @@ contains
         !! amount: of H, D, T and He-3 in any unit, not all zero
         real(dp), intent(in) :: amount(isotopes)
         real(dp), parameter :: z(isotopes) = isotope_charge
+        real(dp) :: one(isotopes), pairs(isotopes)
         integer :: i, k
-        mix%share = amount/sum(amount)
         do i = 1, isotopes
-            mix%dshare(:, i) = -mix%share*mix%share(i)
-            mix%dshare(i, i) = mix%dshare(i, i) + mix%share(i)
+            one = 0; one(i) = 1
+            call mean(one, mix%share(i), mix%dshare(i, :))
         end do
-        mix%charge = sum(mix%share*z); mix%dcharge = matmul(z, mix%dshare)
-        mix%square = sum(mix%share*z**2); mix%dsquare = matmul(z**2, mix%dshare)
-        mix%mass = sum(mix%share*isotope_mass); mix%dmass = matmul(isotope_mass, mix%dshare)
-        mix%slowing = sum(mix%share*z**2/isotope_mass)
-        mix%dslowing = matmul(z**2/isotope_mass, mix%dshare)
+        call mean(z, mix%charge, mix%dcharge)
+        call mean(z**2, mix%square, mix%dsquare)
+        call mean(isotope_mass, mix%mass, mix%dmass)
+        call mean(z**2/isotope_mass, mix%slowing, mix%dslowing)
         do k = 1, channels
-            associate (a => channel_first(k), b => channel_second(k), once => channel_once)
-                mix%pairs(k) = once(k)*mix%share(a)*mix%share(b)
-                mix%dpairs(k, :) = once(k)*(mix%dshare(a, :)*mix%share(b) &
-                    + mix%share(a)*mix%dshare(b, :))
+            associate (a => channel_first(k), b => channel_second(k))
+                call fuel_pairs(channel_once(k), mix%share(a), mix%share(b), mix%dshare(a, :), &
+                    mix%dshare(b, :), pairs, mix%dpairs(k, :))
+                mix%pairs(k) = pairs(1)
             end associate
         end do
+    contains
+        pure subroutine mean(g, value, change)
+            real(dp), intent(in) :: g(isotopes)
+            real(dp), intent(out) :: value, change(isotopes)
+            call fuel_mean(amount(1), amount(2), amount(3), amount(4), g(1), g(2), g(3), g(4), value, &
+                change(1), change(2), change(3), change(4))
+        end subroutine mean
     end function fuel_mixture
 
     elemental real(dp) function channel_cross_section(channel, energy) result(sigma)
