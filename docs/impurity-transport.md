@@ -98,13 +98,15 @@ the error of its amplitude.
 
 | ITER ([inputs](profile-transport.md)) | (7), 4.5 keV at the edge | 0.67 to 1.5 times the flux | 3.6 keV at the edge | uniform \(D_t=1\) m²/s, \(V_t=0,-1,1\) m/s |
 |---|---|---|---|---|
-| two thirds of the power without tungsten cross the edge | \(3.2\times10^{-5}\) | 3.5 to \(2.7\times10^{-5}\) | \(2.4\times10^{-5}\) | 3.9, 2.7, \(5.5\times10^{-5}\) |
-| one third | \(6.2\times10^{-5}\) | 7.1 to \(5.3\times10^{-5}\) | \(4.8\times10^{-5}\) | 7.5, 5.0, \(11\times10^{-5}\) |
-| none, extrapolated | \(9.6\times10^{-5}\) | 11 to \(8.0\times10^{-5}\) | \(7.3\times10^{-5}\) | 9.7, 6.3, \(14\times10^{-5}\) |
+| two thirds of the power without tungsten cross the edge | \(3.2\times10^{-5}\) | 3.5 to \(2.7\times10^{-5}\) | \(2.4\times10^{-5}\) | 4.0, 2.7, \(5.5\times10^{-5}\) |
+| one third | \(6.2\times10^{-5}\) | 7.1 to \(5.3\times10^{-5}\) | \(4.8\times10^{-5}\) | 7.6, 5.1, \(11\times10^{-5}\) |
+| none, extrapolated | \(9.6\times10^{-5}\) | 11 to \(8.0\times10^{-5}\) | \(7.3\times10^{-5}\) | 10, 6.8, \(14\times10^{-5}\) |
 
+- The columns with modes were calculated while the bremsstrahlung at tungsten still counted twice, in \(L_W\) and in that of \(Z_{\rm eff}\). The uniform column rose by up to 3 % at two
+  thirds and one third when it was counted once, so the same is expected there.
 - \(n_W/n_e\) falls by 6 % inside of the edge and is 2.3 times the edge value on the axis.
 - Fusion power stays within 3 % between 2 and \(8\times10^{-5}\) (348 to 357 MW). \(T_e(0)\) falls from 30.9 to 27.4 keV, \(T_i(0)\) rises from 17.8 to 18.6 keV.
-- Stellaris, 268 MW after its own radiation, uniform \(D_t=0.7\) m²/s, \(V_t=0,-0.5,0.5\) m/s: tungsten radiates all of it at 3.3, 2.6 and
+- Stellaris, 268 MW after its own radiation, uniform \(D_t=0.7\) m²/s, \(V_t=0,-0.5,0.5\) m/s: tungsten radiates all of it at 3.4, 2.6 and
   \(4.2\times10^{-5}\), without dilution.
 - Stellaris with modes on the same terms: 198 MW cross the edge at \(n_W/n_e=10^{-5}\) and 110 MW at \(2\times10^{-5}\) there, none at 3.2\(\times10^{-5}\), extrapolated.
   The turbulent flux times 0.29 and 3.5 changes the first value to 198 and 195 MW, because tungsten stays nearly as flat as the density.
