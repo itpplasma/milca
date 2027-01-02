@@ -6,7 +6,8 @@
 !> mixture gives what the impurity changes in the plasma.
 module milca_charge_states_3d
     use, intrinsic :: iso_fortran_env, only: dp => real64
-    use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_transpose, fortsparse_status_t
+    use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_matvec, csc_transpose, &
+        fortsparse_status_t
     use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_collision_times, &
         impurity_fluid_force
     use milca_field_aligned_mesh, only: fa_mesh_t
@@ -56,8 +57,13 @@ contains
     !> Density n(charge, node) [m^-3] in the plasma y = (ln Te, ln Ti, ln n, u/speed and, if
     !> present, potential/volt) and ions per time [1/s] into the wall per leg and charge. With
     !> drifts the density guess of a similar plasma and the factors kept from it save steps, and
-    !> carried are the ions through the faces that they pass.
-    subroutine charge_states_solve(m, imp, y, n, wall, ok, guess, kept, carried)
+    !> carried are the ions through the faces that they pass. momentum(1, :) is that
+    !> along the field which the charges carry out of every node per time [N], into it where less
+    !> than 0, (2, :) the mass that they take along [kg/s], by which (1, :) follows the speed of the
+    !> node, and (3, :) their kinetic energy [W] that goes to other nodes, whose sum is 0. It is
+    !> that of ions with the speed of the fuel, at which the plasma carries the heat of all ions and
+    !> the pressure does its work on them.
+    subroutine charge_states_solve(m, imp, y, n, wall, ok, guess, kept, carried, momentum)
         type(fa_mesh_t), intent(in) :: m
         type(impurity_t), intent(in) :: imp
         real(dp), intent(in) :: y(:, :)
@@ -65,7 +71,7 @@ contains
         logical, intent(out) :: ok
         real(dp), intent(in), optional :: guess(:, :)
         type(fa_solver_t), intent(inout), optional, target :: kept
-        real(dp), intent(out), optional :: carried
+        real(dp), intent(out), optional :: carried, momentum(:, :)
         type(fa_solver_t), target :: own
         type(fa_solver_t), pointer :: solver
         type(csc_t) :: a, across, step, back, flux, along
@@ -77,9 +83,15 @@ contains
         !> Drifts of every charge and the largest exchange between cells that they ask for.
         type(csc_t), allocatable :: move(:), back1(:)
         real(dp), allocatable :: old(:)
+        !> The exchange from cell pair(1, :) to pair(2, :) of the charge pair(3, :) is
+        !> by(1, :) n(pair(1, :)) - by(2, :) n(pair(2, :)).
+        integer, allocatable :: pair(:, :)
+        real(dp), allocatable :: by(:, :)
+        integer :: pairs
         real(dp), parameter :: settled = 1e-4_dp
         integer, parameter :: rounds = 30
         z = size(imp%ionisation, 1) + 1
+        pairs = 0
         allocate (give(z, m%nlegs), take(z, m%nlegs), conduct(z, m%nlegs))
         allocate (slip(m%n), rest(2, m%n))
         slip = 1
@@ -110,6 +122,8 @@ contains
                 call csc_transpose(move(k), back1(k), st)
                 top = top + 5*size(move(k)%val)
             end do
+            i = sum([(size(move(k)%val), k=1, z)])
+            allocate (pair(3, i), by(2, i))
         end if
         allocate (row(top), col(top), v(top), b(z*m%n), x(z*m%n), size1(m%n))
         top = 0
@@ -188,7 +202,129 @@ contains
             if (i > 0) wall(:, l) = wall(:, l) + (1 - slip(i))*sound_at(imp, y, i)* &
                 m%ending(i)*m%part(l)*n(:, i)
         end do
+        if (present(momentum)) call momentum_out()
     contains
+        !> The ions of a charge move with the speed of its node, the mean over the legs to other
+        !> nodes of their flux over the density that it comes from. All that leaves a node, by the
+        !> legs, by drifts, by diffusion and into the wall, takes this speed with it. On lines that
+        !> close, where (18) has no flow, and in cells between two walls it is that of the fuel.
+        subroutine momentum_out()
+            real(dp) :: fuel(m%n), u(z, m%n), share(z, m%n), f(z, m%nlegs), dense(z), past(z), at_far(z), &
+                most(z), spread1(z), sg
+            integer :: l1, i1, k1, a1
+            logical :: still(m%n)
+            still = .false.
+            if (allocated(imp%closed)) still = imp%closed
+            u = 0; share = 0
+            do l1 = 1, m%nlegs
+                a1 = m%from(l1)
+                f(:, l1) = give(:, l1)*n(:, a1)
+                if (m%tri(l1) > 0) cycle
+                past = 0; f(:, l1) = f(:, l1) + conduct(:, l1)*n(:, a1)
+                do i1 = m%first(l1), m%first(l1 + 1) - 1
+                    past = past + m%share(i1)*n(:, m%node(i1))
+                    f(:, l1) = f(:, l1) - m%weight(i1)*conduct(:, l1)*n(:, m%node(i1))
+                end do
+                f(:, l1) = f(:, l1) - take(:, l1)*past
+                sg = m%dir(l1)*sign(1.0_dp, m%b(2, a1))
+                dense = max(merge(n(:, a1), past, f(:, l1) > 0), 0.0_dp)
+                ! The accurate weights of the conduction can draw more out of an end that is almost
+                ! empty than positive densities allow.
+                most = (conduct(:, l1) + merge(give(:, l1), take(:, l1), f(:, l1) > 0))*dense
+                most = sg*sign(min(abs(f(:, l1)), most), f(:, l1))
+                dense = m%area(l1)*dense
+                u(:, a1) = u(:, a1) + most; share(:, a1) = share(:, a1) + dense
+                do i1 = m%first(l1), m%first(l1 + 1) - 1
+                    u(:, m%node(i1)) = u(:, m%node(i1)) + m%share(i1)*most
+                    share(:, m%node(i1)) = share(:, m%node(i1)) + m%share(i1)*dense
+                end do
+            end do
+            do a1 = 1, m%n
+                where (still(a1) .or. .not. share(:, a1) > 0)
+                    u(:, a1) = speed*y(4, a1)
+                elsewhere
+                    u(:, a1) = u(:, a1)/share(:, a1)
+                end where
+            end do
+            momentum = 0; fuel = speed*y(4, :)
+            do l1 = 1, m%nlegs
+                a1 = m%from(l1)
+                if (m%tri(l1) > 0) then
+                    call take_along(a1, 0, f(:, l1), u(:, a1), past)
+                    cycle
+                end if
+                ! Ions that flow leave their node with its speed and arrive with the same weights as
+                ! in the balance. What diffuses has the speed of the end that the ions come from.
+                spread1 = conduct(:, l1)*n(:, a1); at_far = 0; past = 0
+                do i1 = m%first(l1), m%first(l1 + 1) - 1
+                    spread1 = spread1 - m%weight(i1)*conduct(:, l1)*n(:, m%node(i1))
+                    at_far = at_far + m%share(i1)*u(:, m%node(i1))
+                    past = past + m%share(i1)*fuel(m%node(i1))
+                end do
+                at_far = merge(u(:, a1), at_far, f(:, l1) > 0)
+                past = merge(fuel(a1), past, f(:, l1) > 0)
+                do i1 = m%first(l1), m%first(l1 + 1) - 1
+                    call take_along(a1, m%node(i1), m%share(i1)*give(:, l1)*n(:, a1), u(:, a1), &
+                        spread(fuel(a1), 1, z))
+                    call take_along(m%node(i1), a1, m%share(i1)*take(:, l1)*n(:, m%node(i1)), &
+                        u(:, m%node(i1)), spread(fuel(m%node(i1)), 1, z))
+                    call take_along(a1, m%node(i1), m%weight(i1)*spread1, at_far, past)
+                end do
+            end do
+            do k1 = 1, z
+                momentum(1, :) = momentum(1, :) + csc_matvec(across, n(k1, :)*u(k1, :))
+                momentum(3, :) = momentum(3, :) + csc_matvec(across, n(k1, :)*fuel**2/2)
+                if (.not. allocated(move)) cycle
+                momentum(1, :) = momentum(1, :) + csc_matvec(move(k1), n(k1, :)*u(k1, :))
+                ! Without what passes the surfaces in the vacuum.
+                momentum(3, :) = momentum(3, :) + csc_matvec(move(k1), n(k1, :)*fuel**2/2) - &
+                    out(:, k1)*n(k1, :)*fuel**2/2
+                do a1 = 1, m%n
+                    associate (val => move(k1)%val(move(k1)%col_ptr(a1):move(k1)%col_ptr(a1 + 1) - 1), &
+                            to => move(k1)%row_idx(move(k1)%col_ptr(a1):move(k1)%col_ptr(a1 + 1) - 1))
+                        ! A face takes the mean of both cells, half of it from here.
+                        momentum(2, a1) = momentum(2, a1) + 2*max(n(k1, a1), 0.0_dp)* &
+                            sum(max(-val, 0.0_dp), to /= a1)
+                    end associate
+                end do
+            end do
+            do i1 = 1, pairs
+                associate (one => pair(1, i1), two => pair(2, i1), q => pair(3, i1))
+                    sg = by(1, i1)*n(q, one) - by(2, i1)*n(q, two)
+                    a1 = merge(one, two, sg > 0)
+                    momentum([1, 3], one) = momentum([1, 3], one) + sg*[u(q, a1), fuel(a1)**2/2]
+                    momentum([1, 3], two) = momentum([1, 3], two) - sg*[u(q, a1), fuel(a1)**2/2]
+                end associate
+            end do
+            do i1 = 1, m%n
+                sg = (1 - slip(i1))*m%ending(i1)*sound_at(imp, y, i1)
+                if (imp%decay > 0) sg = sg + m%side(i1)*imp%d(i1)/imp%decay
+                if (allocated(imp%leak)) sg = sg + imp%leak(i1)*sound_at(imp, y, i1)
+                call take_along(i1, 0, sg*n(:, i1), u(:, i1), past)
+            end do
+            momentum = imp%mass*amu*momentum
+            ! No balance of a single node holds where all share one density.
+            if (allocated(imp%core)) then
+                do i1 = 1, m%n
+                    if (imp%core(i1)) momentum(:, i1) = 0
+                end do
+            end if
+        end subroutine momentum_out
+
+        !> Ions per time with the speed w from node one to node two, where the fuel has the speed v
+        !> at the end that they come from, or out of the plasma if that is 0,
+        !> where the wall gets their energy from the last node with that of the fuel.
+        subroutine take_along(one, two, ions, w, v)
+            integer, intent(in) :: one, two
+            real(dp), intent(in) :: ions(:), w(:), v(:)
+            momentum(1, one) = momentum(1, one) + dot_product(ions, w)
+            momentum(2, one) = momentum(2, one) + sum(ions, ions > 0)
+            if (two == 0) return
+            momentum(3, one) = momentum(3, one) + dot_product(ions, v**2)/2
+            momentum(1, two) = momentum(1, two) - dot_product(ions, w)
+            momentum(3, two) = momentum(3, two) - dot_product(ions, v**2)/2
+        end subroutine take_along
+
         subroutine add(part)
             type(csc_t), intent(in) :: part
             integer :: j1, k1
@@ -212,6 +348,7 @@ contains
         subroutine drifts()
             integer :: k1, j1, i1, p1
             real(dp) :: rate, up, down, ends(2), least(m%n), leaves, own1, share1
+            pairs = 0
             do k1 = 1, z
                 at = (k1 - 1)*m%n
                 call add(move(k1))
@@ -241,6 +378,8 @@ contains
                             share1 = least(merge(i1, j1, move(k1)%val(p1) > 0))
                             up = share1 + (1 - share1)*up; down = share1 + (1 - share1)*down
                         end if
+                        pairs = pairs + 1
+                        pair(:, pairs) = [i1, j1, k1]; by(:, pairs) = rate*[up, down]
                         call put(at + i1, at + i1, rate*up); call put(at + i1, at + j1, -rate*down)
                         call put(at + j1, at + j1, rate*down); call put(at + j1, at + i1, -rate*up)
                     end do
