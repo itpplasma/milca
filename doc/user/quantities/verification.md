@@ -717,6 +717,7 @@ flowchart TB
         island_kinetics["drift kinetics across an island"]
         guiding_centre["orbits of guiding centres"]
         beam_fokker_planck["Fokker-Planck equation of fast ions"]
+        beam_wall["beam lines from the grid through the plasma to the triangles of the wall"]:::lonely
         fast_orbits["orbits of fast ions with collisions, losses and charge exchange"]
         ion_cyclotron_tail["Fokker-Planck equation of ions heated by ion cyclotron waves"]
         alpha_friction["friction of a fast ion on Maxwellian electrons"]
@@ -764,6 +765,7 @@ flowchart TB
         island_kinetics["drift kinetics across an island"]
         guiding_centre["orbits of guiding centres"]
         beam_fokker_planck["Fokker-Planck equation of fast ions"]
+        beam_wall["beam lines from the grid through the plasma to the triangles of the wall"]:::lonely
         fast_orbits["orbits of fast ions with collisions, losses and charge exchange"]
         ion_cyclotron_tail["Fokker-Planck equation of ions heated by ion cyclotron waves"]
         alpha_friction["friction of a fast ion on Maxwellian electrons"]
@@ -1142,6 +1144,7 @@ flowchart TB
 | rays and absorption of the electron Bernstein wave | relativistic mass in the refraction, collisions |
 | energy of captured electrons at the breakdown | avalanche, time of the breakdown, warm electrons |
 | full waves near the gyrofrequencies of the ions | other distributions than Maxwellians, several toroidal modes in a stellarator |
+| beam lines from the grid through the plasma to the triangles of the wall | no second model of beam atoms with a wall and the same cross sections |
 | orbits of fast ions with collisions, losses and charge exchange | wall of a stellarator, rotation |
 | Fokker-Planck equation of ions heated by ion cyclotron waves | orbits of finite width, collisions of the heated ions with each other |
 | radiative limit of the edge density | a local density at the edge. The measured law holds for the line average, so both have no common quantity |

@@ -178,8 +178,9 @@ contains
         logical, intent(in), optional :: closed_only
         real(dp) :: a(3), b(3)
         integer :: n, k
-        ! pieces of at most one cell width keep the cell ranges small
-        n = max(1, ceiling(norm2(p1 - p0)/minval(mesh%h)))
+        ! pieces of at most one cell width keep the cell ranges small. A flat mesh has one cell
+        ! without thickness across it
+        n = max(1, ceiling(norm2(p1 - p0)/minval(mesh%h, mask=mesh%nc > 1 .or. mesh%h >= maxval(mesh%h))))
         do k = 1, n
             a = p0 + (p1 - p0)*(k - 1)/n
             b = p0 + (p1 - p0)*k/n
