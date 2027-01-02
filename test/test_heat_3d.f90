@@ -1070,7 +1070,42 @@ contains
             force(3)), harmonic(1)/full(1)
         call require(abs((force(2) - force(3))/(force(1) - force(3))*full(1)/harmonic(1) - 1) < &
             3e-4_dp, 'limit of the thermal force')
+        call heat_of_current()
     end subroutine limits
+
+    !> Heat of the electrons with a given current that brings G = 0.71 T I, four times the free
+    !> streaming F, against the conduction F x. The limits leave F x/(1 + abs(x)) - G, which rises
+    !> with x everywhere. With a limit on G as well it is (F x - G)/(1 + abs(x)), nowhere below -G,
+    !> and a plasma that asks for less has no steady state.
+    subroutine heat_of_current()
+        use milca_edge_transport_leaves, only: parallel_heat, leg_current
+        real(dp), parameter :: mass = 9.1093837e-31_dp, n = log(1.4e18_dp), temp = log(24.0_dp), &
+            long = 0.58_dp, limit = 0.2_dp, over = 4, steep = 1e4_dp
+        real(dp) :: kap0, free, x, hot, warm, error, t(7, 3), q(5)
+        integer :: i
+        free = limit*exp(n)*qe*sqrt(qe*exp(temp)/mass)*exp(temp)
+        ! A difference of 1/steep in ln T conducts the heat F.
+        kap0 = steep*free*long/exp(3.5_dp*temp)
+        error = 0
+        do i = -40, 40
+            x = i*0.05_dp
+            hot = merge(1.0_dp, 0.0_dp, x > 0)
+            warm = temp + x/steep
+            call parallel_heat(n, n, warm, temp, kap0, 2.5_dp, qe, mass, limit, 1e30_dp, long, &
+                1.0_dp, hot, 1.0_dp, q(1), q(2), q(3), q(4), q(5))
+            ! The potential makes the current large against that of the thermal force.
+            call leg_current(n, n, warm, temp, 100.0_dp, 0.0_dp, kap0, mass, 1e30_dp, long, &
+                1.0_dp, qe, hot, 0.71_dp, limit, 1.0_dp, hot, &
+                t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), &
+                t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
+                t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), t(7, 3))
+            ! Heat per current and temperature, 5/2 of it the enthalpy.
+            error = max(error, abs(q(1)/free + over/0.71_dp*(t(1, 2)/(t(1, 1)*exp(temp + &
+                hot*x/steep)) + 2.5_dp) - (x/(1 + abs(x)) - over)))
+        end do
+        print '(a, es11.3)', 'heat of electrons with a current, error over the free streaming', error
+        call require(error < 1e-3_dp, 'heat of electrons with a current')
+    end subroutine heat_of_current
 
     !> Factors of ions with few collisions on closed surfaces. That of the conduction times the
     !> banana to Pfirsch-Schlueter heat flux of Chang and Hinton is the flux 1.6 q^2 rho^2/tau of

@@ -58,3 +58,10 @@ a node and the next plane or a wall, the private region lies below the X-point b
   factor \(\frac43\), so the share is 0.67. Its stress leaves out the strain of the drifts across the field. Both follow from the coefficients and limit factors
   that the published state contains, and the sum of all terms in each region shows that none is missing.
 - **Finer cells do not cure a missing term.** On cells of 5.5 mm the excess in the private region grew.
+
+## Newton that repeats itself
+
+- **Equations without a solution.** A residual that falls by the same factor in every step, jumps back from the same value and starts again is no matter of the step length. Here the limit of the thermal force also acted on the heat that the current brings, which
+  the reference does not do. The heat of a piece of a field line then had a minimum with a corner at equal temperatures, and the plasma asked for less.
+- **How it was found.** Printed per step: the nodes with the largest difference between the residual and its linear prediction. All belonged to one leg and one equation.
+- **Smoothing hides the cause.** A rounded corner also let Newton converge. The form of the term in the manual and in the published fluxes showed that the corner was an error.

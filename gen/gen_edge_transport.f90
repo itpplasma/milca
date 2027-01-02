@@ -205,9 +205,11 @@ program gen_edge_transport
     d = re*power*exp(lam - bar)
     ti = qe*(re*power*fast - d)
     tm = (exp(ye) + exp(ze))/2
-    ! The thermal force of electrons falls with their conduction where alf limits both.
-    alp = sym('alp')/limiter(heat_ratio(ye, ze, re*exp(li), exp(ye)))
-    te = ph + tm*(log(n) - li) + (1 + alp)*(exp(ze) - exp(ye)) - x*exp(ze)
+    ! The thermal force of electrons falls with their conduction where alf limits both. The heat
+    ! that the current brings does not: see leg_current.
+    alp = sym('alp')
+    te = ph + tm*(log(n) - li) + (1 + alp/limiter(heat_ratio(ye, ze, re*exp(li), exp(ye))))* &
+        (exp(ze) - exp(ye)) - x*exp(ze)
     call emit_all('target_flow', [character(3) :: 'li', 'ye', 'yi', 'ph', 'v', 'ze', 'zi', 'x', 'sl'], &
         [character(4) :: 'area', 'lam', 'gami', 'mi', 'qe', 'kap0', 'm', 'lc', 's', 'tube', &
         'ev', 'two', 're', 'ri', 'alp', 'alf', 'hs', 'on'], &
@@ -240,8 +242,12 @@ program gen_edge_transport
     pa = sym('pa'); pb = sym('pb')
     tm = (exp(ea) + exp(eb))/2; hot = sym('hot')
     n = exp((la + lb)/2)
-    alp = sym('alp')/limiter(heat_ratio(ea, eb, n, hot*exp(ea) + (1 - hot)*exp(eb)))
-    ti = area/s*conductivity(n)*(pa - pb - tm*(la - lb) - (1 + alp)*(exp(ea) - exp(eb)))
+    ! The limit holds in Ohm's law and not for the heat alp T j. With a limit there, the heat of
+    ! the electrons had its minimum -alp T j at equal temperatures where alp T j exceeds the free
+    ! streaming, and a plasma that asks for less had no steady state.
+    alp = sym('alp')
+    ti = area/s*conductivity(n)*(pa - pb - tm*(la - lb) - (1 + alp/limiter(heat_ratio(ea, eb, n, &
+        hot*exp(ea) + (1 - hot)*exp(eb))))*(exp(ea) - exp(eb)))
     call emit_all('leg_current', [character(3) :: 'la', 'lb', 'ea', 'eb', 'pa', 'pb'], &
         [character(4) :: 'kap0', 'm', 'lc', 's', 'area', 'qe', 'up', 'alp', 'alf', 'hs', 'hot'], &
         [character(3) :: 'j', 'q', 'w'], [ti, &
