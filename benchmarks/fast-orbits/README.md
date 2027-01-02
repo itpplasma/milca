@@ -1,0 +1,31 @@
+# Beam ions in MILCA and ASCOT5
+
+Method and findings: [docs/fast-ions.md](../../docs/fast-ions.md#against-ascot5). Results: [data repository](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/fast-orbits).
+
+| File | Content |
+|---|---|
+| `ascot5.py`, `run.sh` | tokamak of `examples/fast-orbits/wall.nml`: births of `neutral_beam` followed by `alpha_orbits` and by ASCOT5 until they are thermal or lost |
+| `w7x.py` | W7-X with the coils and the boundary of simsopt and a wall 10 cm outside of the plasma, full gyration in ASCOT5 |
+
+ASCOT5 is [github.com/itpplasma/ascot5](https://github.com/itpplasma/ascot5) at `5d7ecde1`, version 5.6.4 with fixes that upstream does not have, LGPL-3.0, run outside of this repository. `a5py` and `ascot5_main` are needed.
+
+```sh
+cmake --build ../../build --target alpha_orbits neutral_beam test_fast_outside
+python ascot5.py prepare ../../build work
+cd work && sh ../run.sh ../../../build/alpha_orbits path/to/ascot5_main && cd ..
+python ascot5.py free work > ascot5-free.csv
+python ascot5.py table work > ascot5.csv
+python ascot5.py profiles work > ascot5-profiles.csv
+```
+
+| | MILCA | ASCOT5 |
+|---|---|---|
+| births, plasma, wall | the same file, linear between the same knots of the root of the toroidal flux, no plasma outside of 0.99 of the poloidal flux | the same |
+| field | Boozer chart of the G-EQDSK file inside, splines outside | splines of the file |
+| orbit | guiding centre, last gyration before the wall as a particle | guiding centre, in `against-wall-gyration` and W7-X the particle |
+| steps | error 1e-6 of the orbit, collisions over 0.2 % of their time | 0.1 µs, without collisions an error of 1e-10, as a particle 1/40 of a gyration |
+| classical diffusion of the guiding centre | none | none (`DISABLE_GCDIFF_CCOLL`) in `along` and `against`, on in `*-diffusion` |
+| thermal | below 3/2 T at the guiding centre | below 3/2 T at the marker |
+| Coulomb logarithm | each from its own routine | the same |
+
+The steps of ASCOT5 matter. With its adaptive ones, 5 to 20 degrees long, its pressure and heat were 1 to 2 % off those with 0.1 µs.
