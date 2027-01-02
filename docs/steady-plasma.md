@@ -184,8 +184,9 @@ $v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R
 - Cells packed at a rational surface (`pack_iota`) move with it. The derivative is that at fixed cells and differs by the error of the mesh, 2e-4 in the
   test case.
 - The pressure at a free edge counts as zero. In the ITER example it is 0.2 % of that on the axis.
-- A resistive search converges next to a mode only. Without convergence it is repeated from 0.03 to 30 times `growth` and then stops. No growing
-  mode is reported only where the range up to twice `growth` is free of them.
+- A resistive search finds the mode nearest to its start value, which need not be the fastest. Without convergence it is repeated from 0.03 to 30 times `growth`
+  and then stops. Without a mode between 0.03 and 2 times `growth` it is repeated from ten times `growth`, and the state counts as stable if
+  that search finds none either. Rates below 0.03 `growth` are not seen.
 - Ballooning modes, and the charts `boozer` and `hamada`, need an isotropic pressure.
 
 | Test, circular tokamak with $R_0/a=3$ | Reference | Deviation |

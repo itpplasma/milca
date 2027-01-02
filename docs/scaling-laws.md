@@ -240,6 +240,7 @@ For the ten [stellarators](#stellarators) the exponent of ISS95 itself is 1.03 (
 | Gaussian process against [scikit-learn](https://scikit-learn.org) on twelve rows: marginal likelihood, mean, variance | 4e-10, 1e-10, 5e-12 |
 | the same with all levels and discharges against [SciPy](https://scipy.org) with the covariance of 240 rows: marginal likelihood, its gradient against differences | 6e-11, 3e-7 |
 | process without features in NumPy, 666 rows, 16 devices left out ([script](../benchmarks/scaling-physics/process_rows.py)) | medians within 0.008, half widths within 0.011, score -0.112 and here -0.113 |
+| the same with at most 500 features and ten times the draws in both programs, amplitude 0.3 and length 1 | medians and half widths within 0.005, ln density of each device within 0.024, score -0.087 and here -0.086 |
 | Student errors, NumPyro with the weights of the discharges as parameters, 666 rows ([table](../benchmarks/scaling-engine/README.md#tokamak-set-with-numpyro)) | degrees of freedom 3.47, here 3.44, exponents within 0.004 |
 | marginal likelihood against quadrature in two dimensions | 0.004, 1.2 of its error |
 | new device by update: weights against the full covariance matrix of its rows | 2e-12 |

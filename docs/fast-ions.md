@@ -57,6 +57,7 @@ type above comes from the orbits, in tokamaks and stellarators. The same keys gi
 | orbit | guiding centre in Boozer angles, [(11) of the wall loads](wall-loads.md#confined-region), lost at the last closed surface |
 | collisions | drift and diffusion in energy and pitch on Maxwellian electrons at \(T_e\) and ions at \(T_i\), [as there](wall-loads.md#collisions). Each part is booked for its species |
 | plasma | \(n_e\), \(T_e\), \(T_i\) and births at equal distances of \(\rho\) with straight lines between them, for collisions, stopping and reactions as for the beam in `neutral_beam`. Atoms: straight lines of \(\ln n_0\) |
+| classical diffusion | with `classical_diffusion`: a random step of the centre in both directions across \(\mathbf B\), of the variance \((m/ZeB)^2\langle\Delta v_\perp^2\rangle/2\) of the collisions, once its length reaches 0.3 % of the minor radius. Speed and pitch stay |
 | thermal | an ion at \(E\le\tfrac32T_i\) joins the plasma with its energy, \(p_{th}\) |
 | prompt | lost before the centre has gone once around the axis or turned twice |
 
@@ -125,6 +126,7 @@ Tests `fast_orbits_*`. The references do not use the orbit program. Rows with an
 | births in shells | deposition of `neutral_beam` | 0.7 % of the largest | 1 % |
 | guiding centre | canonical toroidal momentum of the particle | defect 3.6·10⁻⁴ and 9·10⁻⁵ at twice the field: second order | ratio > 3 |
 | ions left in thin gas | \(e^{-\nu_{cx}t}\) | 1.004 ± 0.003, 1.006 ± 0.005, 1.014 ± 0.009 | 4 σ |
+| mean square of the steps of the centre in space, passing ions at 60 keV, each direction across the field | frequencies of the NRL formulary, averaged over the time at each place | 0.995 and 0.990 ± 0.008 | 10⁻² and 4 σ |
 | atoms that leave a dense plasma | quadrature over the angle of gyration | 1.002 ± 0.003 | 4 σ |
 | guiding centre after an exchange without flight | the one before | 5·10⁻⁴ | 5·10⁻³ of the minor radius |
 | \(\sigma_{cx}\) | another fit of the data of Barnett [3] | within 3 % | 5 % |
@@ -133,6 +135,25 @@ Tests `fast_orbits_*`. The references do not use the orbit program. Rows with an
 - The error of the current belongs to the reference, which neglects the layer. Both values of the density support \(\sqrt\nu\), which gives 0.6 % for the second from the first.
 - At 50 times the field two differences of the collisions remain. The orbits take the Coulomb logarithm at the present energy and with the Debye length of electrons and ions, the surface at birth and with that of the electrons alone. This makes the differences of the heat and half of that of the density. The other half is the diffusion in energy, by which an ion of the orbits lives longer.
 - The fit of Lindsay and Stebbings lies up to 25 % above that of Barnett near 20 keV per mass number [3]. Losses by charge exchange have at least this error, besides that of \(n_0\).
+
+## Against ASCOT5
+
+The same births of a beam of 80 keV in a tokamak, in the same field and plasma, followed by `alpha_orbits` and by ASCOT5 until they are thermal or lost
+([scripts and settings](../benchmarks/fast-orbits/README.md), [results](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/fast-orbits)).
+
+| Step | Found |
+|---|---|
+| orbits without collisions, 800 ions, 1 ms | every ion has the same fate in both codes, and is lost at the same time within 0.06 µs of 5 to 12 µs |
+| collisions, guiding centres in both, 40000 ions each along and against the current | density, both pressures, current, heat of electrons and of ions over the plasma agree within 0.6 %, with errors of 0.1 to 0.3 %. The shells scatter as their errors allow |
+| lost ions | 44.7 % in MILCA and 44.8 % in ASCOT5 against the current, difference 0.1 ± 0.15 % of the ions, and 0.3 ± 0.1 % of them more in MILCA along it, where 5 % are lost |
+| energy of the ions when they are thermal | MILCA 1.9 % lower, 0.05 to 0.1 % of the energy of the beam. A collision over 0.2 % of its time carries an ion past \(\tfrac32T_i\). With a quarter of that time (`control%collision_share`) 40 ± 10 of the 59 eV are gone, where the square root of the time predicts 30 |
+| gyration in ASCOT5, wall, 8000 ions against the current | 43.3 and 43.9 % on the wall, difference 0.5 ± 0.3 %. Energy lost 0.9 ± 0.25 % of that of the beam lower in MILCA, 42.7 and 43.6 % |
+
+A collision leaves the ion at its place and so moves the guiding centre, [(8) of the wall loads](wall-loads.md#collisions). `classical_diffusion = .true.` adds this classical diffusion, which ASCOT5 has by default. It is off by default,
+runs on the CPU only and takes 15 % more time. In ASCOT5 it lowers the density and the current near the axis by 1 to 3 %. Without it in MILCA the shells of density, pressures and current along the current are
+two to three of their standard errors apart, with it one to two. The sums over the plasma agree within 0.8 %, the lost ions within 0.3 % of the born ones. A third of the length of its steps changes neither.
+
+It does not explain the energy lost with full gyration. That difference, three standard errors of 8000 ions, is open.
 
 ## Width of the orbits
 
@@ -165,6 +186,7 @@ fall from 3·10¹⁶ m⁻³ at the edge to 10¹³ m⁻³ in the core, an assumpt
 - The plasma does not rotate, atoms of the edge are at rest, and the density of the atoms is a function of \(\rho\). Fast ions do not react with each other.
 - The ionisation of an atom below 10 keV per mass number has the stopping cross section at 10 keV, where the fit begins.
 - Toroidal Alfvén waves and turbulence do not move the ions.
+- Collisions move the guiding centre only with `classical_diffusion`, on the CPU ([effect](#against-ascot5)).
 - The rounding of a marker depends on the others that its thread advances together. Single ions of two runs therefore differ after some collisions, and the sums within their standard errors. A run on one thread is reproducible.
 - A deuteron of 75 keV in the example costs 0.14 s of one core on an EPYC 9455 (2000 ions in 8.7 s on 32 threads), and 20000 ions take 52 s on an RTX PRO 6000 with 16 threads. 4000 ions give the prompt loss to 1 %, later losses to 6 %, the total heat to 1 % and that of one of 20 shells to 2 to 8 %.
 

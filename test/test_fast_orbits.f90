@@ -1,3 +1,46 @@
+!> Steps of the centres by collisions with the sums of the squares of their parts in two directions
+!> across the field and along it [m^2] and their number.
+module watched_scatter
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use milca_edge_orbit, only: orbit_frame
+    use milca_fast_orbits, only: fast_scatter_t
+    use milca_flux_chart, only: flux_point_t, flux_field
+    implicit none
+    private
+    public :: watched_t, sums_of_steps
+    real(dp), target :: sums_of_steps(4) = 0
+    type, extends(fast_scatter_t) :: watched_t
+        real(dp), pointer :: sums(:) => null()
+    contains
+        procedure :: move => watched_move
+    end type
+contains
+    subroutine watched_move(self, place, step, out)
+        class(watched_t), intent(in) :: self
+        real(dp), intent(inout) :: place(3)
+        real(dp), intent(in) :: step(2)
+        logical, intent(out) :: out
+        type(flux_point_t) :: before, after
+        real(dp) :: b(3), e1(3), e2(3), d(3)
+        call chart_point(before)
+        call self%fast_scatter_t%move(place, step, out)
+        call chart_point(after)
+        b = flux_field(before); b = b/norm2(b)
+        call orbit_frame(b, e1, e2)
+        d = after%x - before%x
+        !$omp critical
+        self%sums = self%sums + [dot_product(d, e1)**2, dot_product(d, e2)**2, dot_product(d, b)**2, &
+            1.0_dp]
+        !$omp end critical
+    contains
+        subroutine chart_point(p)
+            type(flux_point_t), intent(out) :: p
+            call self%space%label%eq%evaluate(hypot(place(1), place(2)), atan2(place(2), place(1)), &
+                place(3), p)
+        end subroutine chart_point
+    end subroutine watched_move
+end module watched_scatter
+
 !> Checks of fast ions as orbits, docs/fast-ions.md. Usage: test_fast_orbits CASE WOUT, with the
 !> tokamak of examples/heating.
 program test_fast_orbits
@@ -19,6 +62,7 @@ program test_fast_orbits
     use milca_neutral_beam
     use milca_neutral_beam_leaves, only: beam_exchange
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t
+    use watched_scatter
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), qe = 1.602176634e-19_dp, eps0 = 8.8541878128e-12_dp, &
         dalton = 1.66053906892e-27_dp, deuteron = 2.014_dp*dalton
@@ -51,6 +95,7 @@ program test_fast_orbits
     case ('slowing'); call slowing()
     case ('losses'); call losses()
     case ('places'); call places()
+    case ('scatter'); call scatter()
     case ('exchange'); call exchange_law()
     case ('births'); call births()
     case ('surface'); call surface()
@@ -370,6 +415,51 @@ contains
                 norm2(error(k:k + group - 1)), 0.01_dp)
         end do
     end subroutine places
+
+    ! Classical diffusion: the mean square of the ways of the centres in space, per direction across the
+    ! field the square of m/(Z e B) times the scatter of the velocity across the field, from the
+    ! frequencies of the formulary, averaged over the time that a passing ion spends at a place.
+    subroutine scatter()
+        integer, parameter :: n = 1600, nt = 128
+        real(dp), parameter :: density = 2.0e20_dp, t = 1000, energy = 6.0e4_dp*qe, pitch = 0.8_dp, &
+            logarithm = 17, span = 2.0e-4_dp
+        real(dp) :: given(4, n), rate(2), turn, along, v, b, first, xi2, w, weight, mean, expected, &
+            sums(4)
+        type(watched_t) :: shift
+        type(flux_point_t) :: p
+        integer :: i, k
+        ions%coulomb_log = logarithm
+        call uniform(50.0_dp, density, t, 10)
+        call shift%build(space)
+        shift%reach = 0 ! a step after every collision
+        shift%sums => sums_of_steps
+        do k = 1, n
+            given(:, k) = [0.3025_dp, 0.0_dp, 2*pi*golden(k, 0.438447187_dp), pitch]
+        end do
+        control%t_max = span
+        call boozer_mc_run(f, ions, particle, 1.0_dp, energy, control, ends, status, given, &
+            scatter=shift)
+        if (status /= BOOZER_MC_OK) error stop 'run'
+        sums = sums_of_steps
+        v = sqrt(2*energy/deuteron)
+        call frequencies(v, 2.014_dp, density, t, 2.014_dp, [1, 1]*logarithm, rate, turn, along)
+        mean = 0; weight = 0; first = 0
+        do i = 1, nt
+            call chart%evaluate(0.55_dp, 2*pi*(i - 1)/nt, 0.0_dp, p)
+            b = norm2(flux_field(p))*space%unit
+            if (i == 1) first = b
+            ! (v_par/v)^2, and the time at a place, 1/(B v_par)
+            xi2 = 1 - (1 - pitch**2)*b/first
+            w = 1/(b*sqrt(xi2))
+            mean = mean + w*(deuteron*v/(qe*b))**2*(turn*(1 + xi2) + along*(1 - xi2))/2
+            weight = weight + w
+        end do
+        expected = n*span*mean/weight
+        print '(a, f8.1)', 'steps per ion: ', sums(4)/n
+        call same('across the field', sums(1), expected, sqrt(2/sums(4))*expected, 0.01_dp)
+        call same('the other direction', sums(2), expected, sqrt(2/sums(4))*expected, 0.01_dp)
+        if (sums(3) > 1.0e-6_dp*sums(1)) error stop 'along the field'
+    end subroutine scatter
 
     ! Without collisions in a thin plasma every atom leaves it: the ions left at the age t are
     ! exp(-n_0 sigma v t). In a dense one the share that leaves is the mean of exp(-int n sigma dl)

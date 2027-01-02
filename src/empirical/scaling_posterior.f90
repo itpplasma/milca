@@ -961,7 +961,8 @@ contains
         real(dp), allocatable :: weight(:), smooth(:), gamma(:), noise(:), all(:), centred(:, :), inverse(:, :)
         real(dp) :: f, top, chi, u, total
         integer :: k, i, j, s, c, pass
-        logical :: good, found, valid
+        logical :: good, found
+        logical, allocatable :: valid(:)
         if (self%status == POSTERIOR_INVALID) return
         select type (self)
         type is (scaling_posterior_t)
@@ -970,7 +971,7 @@ contains
         normal%student = .false.; normal%scales = self%scales - merge(1, 0, self%student)
         normal%parameters = self%parameters - merge(1, 0, self%student)
         s = normal%scales; self%status = POSTERIOR_NO_MODE
-        allocate (up(s), points(s, draws), weight(draws), smooth(draws), noise(s))
+        allocate (up(s), points(s, draws), weight(draws), smooth(draws), noise(s), valid(draws))
         allocate (gamma(self%p + 1), all(normal%parameters))
         ! The errors of the inputs enter the variance of a row with the exponents of the last pass
         do pass = 1, merge(6, 1, self%errors)
@@ -1050,16 +1051,19 @@ contains
                 noise = noise/sqrt(chi/tail_degrees); smooth(k) = sum(noise**2)
                 points(:, k) = best + matmul(chol%lower, noise)
             end do
-            good = .true.
-            !$omp parallel do private(f, valid) reduction(.and.: good) schedule(static)
+            !$omp parallel do private(f) schedule(static)
             do k = 1, draws
-                call evaluate(normal, points(:, k), f, valid); good = good .and. valid
+                call evaluate(normal, points(:, k), f, valid(k))
                 weight(k) = f + 0.5_dp*(tail_degrees + s)*log(1 + smooth(k)/tail_degrees)
             end do
             !$omp end parallel do
+            ! Among many draws a few have a standard deviation near e^20, with which the matrix has no factor in
+            ! double precision. The prior leaves them no weight
+            good = count(.not. valid) <= draws/1000
             if (.not. good .and. pass == 1) return
             ! Uneven weights can give a proposal too wide to evaluate: the pass before it stays, with its khat
             if (.not. good) exit
+            where (.not. valid) weight = minval(weight, valid)
             weight = weight - (log_gamma(0.5_dp*(tail_degrees + s)) - log_gamma(0.5_dp*tail_degrees) &
                 - 0.5_dp*s*log(tail_degrees*pi) - sum(log([(chol%lower(i, i), i=1, s)])))
             top = maxval(weight); total = sum(exp(weight - top))/draws

@@ -26,6 +26,8 @@ python3 profiles.py results/minority-96 results/second-96
 | second harmonic of H | 76 MHz, 12 | D, 10 % H | 6 keV |
 | he3 | 25.4 MHz, 8 | D, 3 % ³He | 3 keV |
 | three-ion | 25.4 MHz, 8 | H, 28 % D, 0.5 % ³He | 3 keV |
+| three-ion-inner | as three-ion, antenna at $\rho$ = 0.75 instead of 0.95, its width 0.08 instead of 0.03, collisions 0.05 of ions and electrons | | |
+| three-ion-small | as three-ion-inner, half the size, four times the density | | |
 
 | Setting | AORSA | MILCA | |
 |---|---|---|---|
@@ -71,9 +73,37 @@ Shares of the absorbed power with 64 × 64 and 96 × 96 modes, from `compare.py`
 - **Minority, second harmonic**: agreement within 0.3 % of the power. The last step of both codes is 0.2 % or less, so that for the second harmonic 0.25 % remains between H
   and D without a shown cause.
 - **³He**: within 0.8 %, where both codes still move by 1 % between 64 and 96 modes.
-- **Three ions**: differences up to 1.4 % of the power, as large as the last step of the codes. Undecided until both are converged.
+- **Three ions**: differences up to 1.4 % of the power, as large as the last step of the codes, caused by the antenna next to the wall (next section).
 - **Mean wave number instead of that of the field**: moves up to 1.3 % of the power, in most cases to the electrons, and does not vanish with more modes. It is an estimate of the error of a local
   response.
+
+### Three ions away from the wall
+
+AORSA sets the field to zero at the points beyond $\psi=1$, so that the metal begins at the nearest point. In the small case the distance between the box and the edge (`margin`) was
+changed, which moves the points and no setting of the plasma. Largest change of a share between margins of 0.25 and 2 cm:
+
+| Antenna | Modes | AORSA | MILCA, other numbers of modes, which move the metal by parts of a cell |
+|---|---|---|---|
+| $\rho$ = 0.95 | 48 | 0.031 | 0.002, 42 to 54 modes |
+| $\rho$ = 0.75 | 48, margins 0.5 to 2 cm | 0.012 | 0.001, 44 to 52 modes |
+
+A margin below one cell leaves no metal between the plasma and its periodic image and is a wrong setting. Margins of 1 and 2 cm still differ by 0.021 and 0.006. Shares with the antenna
+at $\rho$ = 0.75 and a margin of 1 cm:
+
+| Case | Species | Modes | AORSA | MILCA, wave number of the field | Difference |
+|---|---|---|---|---|---|
+| three-ion-small | e | 32, 48 | 0.0425, 0.0433 | 0.0436, 0.0438 | +0.0005 |
+| three-ion-small | H | 32, 48 | 0.6087, 0.6100 | 0.6024, 0.6035 | -0.0065 |
+| three-ion-small | D | 32, 48 | 0.2301, 0.2287 | 0.2329, 0.2311 | +0.0024 |
+| three-ion-small | He3 | 32, 48 | 0.1187, 0.1179 | 0.1212, 0.1216 | +0.0037 |
+| three-ion-inner | e | 48, 64 | 0.0089, 0.0068 | 0.0062, 0.0065 | -0.0003 |
+| three-ion-inner | H | 48, 64 | 0.6327, 0.6275 | 0.6230, 0.6215 | -0.0060 |
+| three-ion-inner | D | 48, 64 | 0.2457, 0.2383 | 0.2408, 0.2413 | +0.0030 |
+| three-ion-inner | He3 | 48, 64 | 0.1127, 0.1273 | 0.1300, 0.1307 | +0.0034 |
+
+The codes agree within 0.7 % of the power, as much as AORSA changes with its margin. From 48 to 64 modes MILCA moves by 0.0015 and AORSA by 0.0146, for H and ³He towards MILCA. Without
+collisions of the electrons AORSA gives them a negative power at 64 modes in the small case with the antenna at the wall. On the same 32 cores the small case at 32 × 32 modes takes AORSA
+26 s and MILCA 1 s, the other at 64 × 64 AORSA 189 s and MILCA 16 s.
 
 Power inside of a surface over that of the wave with 96 × 96 modes, electrons, D and H, from `profiles.py`:
 
