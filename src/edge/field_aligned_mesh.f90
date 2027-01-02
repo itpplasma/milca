@@ -766,8 +766,11 @@ contains
 
     !> Weights share of the nodes beside(:, l) that continue a field linearly from the cell a at the
     !> face m%rim(:, l) to a surface at the distance depth(a) [m] along normal(:, a) in (R, Z),
-    !> with the gradient of least squares over the cell and its eight neighbours. Without three
-    !> nodes that are not on a line the field keeps the value of the cell.
+    !> with the gradient of least squares over its eight neighbours. The cell has the share 1 and no
+    !> part in the gradient. With a larger share a flow from the surface into a cell would grow
+    !> faster than what the cell holds, and an excess would feed itself. With a smaller one a flow
+    !> out of an empty cell would go on. Without three neighbours that are not on a line the field
+    !> keeps the value of the cell.
     subroutine fa_onto(m, normal, depth, beside, share)
         type(fa_mesh_t), intent(in) :: m
         real(dp), intent(in) :: normal(:, :), depth(:)
@@ -796,13 +799,14 @@ contains
                     beside(s, l) = b; d(:, s) = m%x([1, 3], b) - m%x([1, 3], a)
                 end do
             end do
+            if (s < 4) cycle
+            d(:, 2:s) = d(:, 2:s) - spread(sum(d(:, 2:s), 2)/(s - 1), 2, s - 1)
             q = [sum(d(1, :)**2), sum(d(1, :)*d(2, :)), sum(d(2, :)**2)]
             det = q(1)*q(3) - q(2)**2
             if (.not. det > 1e-6_dp*q(1)*q(3)) cycle
             g = depth(a)*[q(3)*normal(1, a) - q(2)*normal(2, a), &
                 q(1)*normal(2, a) - q(2)*normal(1, a)]/det
-            share(2:, l) = matmul(g, d(:, 2:))
-            share(1, l) = 1 - sum(share(2:, l))
+            share(2:s, l) = matmul(g, d(:, 2:s))
         end do
     end subroutine fa_onto
 

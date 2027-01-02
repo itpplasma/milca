@@ -24,6 +24,10 @@ a node and the next plane or a wall, the private region lies below the X-point b
   diffusion and \(2\cdot10^{19}\) by drifts.
   On a grid in \(R,Z\) the surface has steps, and the flow along it leaves and enters through them. It has to carry one state
   in both directions, that at the surface. Any other choice makes the steps a source of ions as large as the whole loss.
+  The slope towards the surface belongs to the neighbours of the cell alone. Fitted through the cell itself it made the state at the surface
+  grow faster than the density of the cell. Where the flow enters, a cell with more ions then drew in still more. On 5.5 mm cells in forward field the
+  density at the top of the outermost surface grew to ten times that of its neighbours within 0.1 ms, and Newton failed. A mean with the neighbours is no cure:
+  a flow out of a cell then goes on when the cell is empty.
 - **Atoms beside the plasma.** The particles of the atoms see the plasma as a spline. Where a surface in the vacuum ended
   it, the density fell by ten orders and the label of the surfaces jumped. The spline oscillated over several cells, and a
   quarter of all atoms counted as absorbed by the core while they flew through the private region and the divertor. All fields now go on
