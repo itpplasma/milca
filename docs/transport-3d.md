@@ -63,6 +63,9 @@ with the collision time \(\tau_i\) of the ions, \(v_i\) and \(L_c\) as in (5) fo
 \(W=\frac14\nabla\times\frac{\mathbf b}B\cdot(\nabla\phi+\nabla p_i/(en)+c\nabla T_i/e)\) with \(c=1.61\), and \(c=-k\) where \(k\) is the poloidal flow of (16). \(W\) vanishes with \(u\) in a rigid rotation. The
 stress is half of \(p_i\) in front of the X-point of TCV and 0.01 of it in the cold leg.
 
+The stress acts up to the wall. Between the last node and the wall it follows from the flow with which the ions arrive by (17a) and the density there, takes the momentum \(\pi\) from the node, which slows a flow that speeds up towards the wall, and brings the power
+\(\pi u\) to the wall. Most of the acceleration of a divertor plasma lies on this stretch. Without its stress the nodes at the wall feel only that of their other side, which pushes them towards the wall.
+
 The Coulomb logarithm of \(\kappa_0\), \(\tau_i\) and \(P_{ei}\) is that of the NRL formulary at the \(n_e\) and \(T_e\) of the node, 12 at the edge of TCV. `coulomb_log` > 0 replaces it.
 
 Four options bring these closures to the form of published runs of edge codes. Each is off by default.
@@ -518,6 +521,7 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | given \(\phi\), \(T\), \(n\) and \(u\): heat, kinetic energy and power of the current together | \(<10^{-11}\) |
 | force of the stress (2a) of a given \(u\) and \(T_i\) in a torus, two meshes | 6.6 and 1.4 % |
 | stress of \(u\propto B^{-1/2}\), power of the stress and of its heat together | \(3\cdot10^{-12}\), \(10^{-14}\) |
+| flow with \(u\propto s\) up to the speed at which it reaches two plates, force of its constant stress on any node, heat and power at the plates (`wall_viscosity`) | \(3\cdot10^{-10}\) of the stress, \(<10^{-6}\) |
 | stress of a rigid rotation \(\phi=-\omega\psi\) over that without \(W\), two meshes | 0.4 and 0.7 % |
 | Coulomb logarithm of the NRL formulary at two states, by hand | 12.03 and 9.68 |
 | charge 1 from a uniform source between plates with gradients of all fields, ODE (18), 75 and 225 planes | density in the middle 3.0 % and 0.9 %, largest error 5.8 % and 1.7 % |
