@@ -274,6 +274,8 @@ contains
             ! The Krylov steps show whether the factors are good enough.
             c%whole%options%verify_factor = .false.
             c%whole%options%verify_perturbed = .false.
+            ! Above its limit of growth every solve would be refined up to three times.
+            c%whole%options%pivot_growth_limit = huge(1.0_dp)
             call sparse_factor(c%whole, c%held, st)
             ok = status_ok(st)
             return
