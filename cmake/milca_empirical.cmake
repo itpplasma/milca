@@ -40,9 +40,10 @@ foreach(name model_budget scaling_law scaling_diagnosis scaling_posterior scalin
     add_test(NAME ${name} COMMAND test_${name} ${CMAKE_SOURCE_DIR}/knowledge)
     set_tests_properties(${name} PROPERTIES TIMEOUT 30)
     milca_test_labels(${name} fast CLASSES empirical TARGETS test_${name})
-    if(MILCA_BUILD_EXTRAS AND EXISTS ${CMAKE_SOURCE_DIR}/app/${name}.f90)
+    if(EXISTS ${CMAKE_SOURCE_DIR}/app/${name}.f90)
         add_executable(${name} app/${name}.f90)
         target_link_libraries(${name} PRIVATE milca_empirical)
+        set_target_properties(${name} PROPERTIES EXCLUDE_FROM_ALL $<NOT:$<BOOL:${MILCA_BUILD_EXTRAS}>>)
     endif()
 endforeach()
 # The same map with calculated profiles, which need the geometry of an equilibrium
