@@ -2,7 +2,7 @@ program test_joint_model
     !! Joint model of several plasmas against the exact solution of each plasma, its differences under pushes, and
     !! the mean of simulated measurements
     use, intrinsic :: iso_fortran_env, only: dp => real64, int64
-    use fortnum_rng, only: rng_t, rng_seed
+    use fortnum_rng, only: rng_t, rng_seed, rng_normal
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use milca_joint_model
     use milca_plasma_response
@@ -17,6 +17,8 @@ program test_joint_model
         sum_(measured, n), square(measured, n), by(n), best(n), worst
     real(dp), parameter :: h = 0.05_dp
     integer, parameter :: draws = 4000
+    real(dp), allocatable :: cloud(:, :)
+    real(dp) :: y(unknowns)
     integer :: k, i, j
     logical :: good, failed = .false.
 
@@ -74,6 +76,24 @@ program test_joint_model
     call near%rows(x, mean, row, rv, group, gv, variance, good, full=.true.)
     call check('surfaces around a point', maxval(abs(exact(:measured, :) - mean)), 2e-3_dp)
     call check('their reference', maxval(abs(near%reference - model%reference)), 1e-14_dp)
+    call model%rows(x, mean, row, rv, group, gv, variance, good, full=.true.)
+
+    ! Surfaces that cover draws, whose strengths of the turbulence are correlated, hold at draws far from their mean
+    allocate (cloud(unknowns, 200))
+    call rng_seed(generator, 3_int64, status)
+    do k = 1, size(cloud, 2)
+        cloud(:, k) = x
+        call rng_normal(generator, worst); cloud([LEVEL, EXPONENT_Q], k) = x([LEVEL, EXPONENT_Q]) + [0.5_dp, -0.3_dp]*worst
+        call rng_normal(generator, worst); cloud(LIMIT_I, k) = x(LIMIT_I) + 0.03_dp*worst
+    end do
+    call near%learn(x, within, 500, 7_int64, status, draws=cloud)
+    y = x; y([LEVEL, EXPONENT_Q]) = x([LEVEL, EXPONENT_Q]) + 2*[0.5_dp, -0.3_dp]
+    call near%rows(y, mean, row, rv, group, gv, variance, good, full=.true.)
+    do k = 1, n
+        change = near%shift(y, near%row(k)%class, .false.)
+        call plasma_response(near%row(k)%plasma, change, near%law(y), up, good, top=near%barrier_law(y))
+        call check('surfaces along draws', maxval(abs(up(:measured) - mean(:, k))), 0.03_dp)
+    end do
     call model%rows(x, mean, row, rv, group, gv, variance, good, full=.true.)
 
     ! The density is highest, on average, where the measurements come from

@@ -28,7 +28,8 @@ program joint_posterior
     character(1024) :: input, table, prefix
     character(32) :: left_out(most), prior_name(most)
     real(dp) :: prior_scale(most), prior_centre(most), within(EDGE), truth(unknowns)
-    integer :: points, exact, cells, seed, live, batch, slices, draws, synthetic
+    logical :: exact !! weights of the exact equations for the draws
+    integer :: points, cells, seed, live, batch, slices, draws, synthetic
     real(dp) :: alpha_effect !! width of the effect of alpha heating on turbulence, for which there is no measurement
     logical :: use_energy, use_temperature, use_centre, sample
     real(dp), allocatable :: x(:, :), weight(:)
@@ -63,7 +64,7 @@ program joint_posterior
         call at_draws(16, off, ratio, missing)
         print '(a, 7f8.4)', '# error of the surfaces at draws of a rough posterior', off
         if (sqrt(sum(off**2)/measured) < enough) exit
-        call model%learn(sum(x, 2)/size(x, 2), model%widths(x), points, int(seed + pass, int64), status)
+        call model%learn(sum(x, 2)/size(x, 2), within, points, int(seed + pass, int64), status, draws=x)
         if (status%code /= FORTNUM_OK) call fail(status%msg)
         call report_surfaces()
         call stamp('surfaces around the posterior', points)
@@ -74,9 +75,14 @@ program joint_posterior
     call nested_sample(unknowns, joint_likelihood, options, model, fit, status)
     if (status%code /= FORTNUM_OK) call fail(status%msg)
     call stamp('nested sampling', int(fit%evaluations))
+    allocate (x(unknowns, size(fit%u, 2)))
+    do k = 1, size(x, 2)
+        x(:, k) = joint_unknowns(model%prior, fit%u(:, k))
+    end do
+    if (exact) call correct()
+    call stamp('exact model', size(x, 2))
     call summary()
     call fits()
-    if (exact > 0) call correct()
     if (size(goal) > 0) call predict()
     call stamp('end', 0)
 contains
@@ -96,7 +102,7 @@ contains
             share, peaking
         table = ''; prefix = 'joint'; left_out = ''; prior_name = ''; prior_scale = 1; prior_centre = 0
         within = [1.3_dp, 1.3_dp, 1.1_dp, 0.3_dp, 0.25_dp, 0.3_dp, 0.5_dp, 0.3_dp, 0.6_dp]
-        points = 900; exact = 200; cells = 40; seed = 1; live = 400; batch = 32; slices = 0; draws = 2000; synthetic = 0
+        points = 900; exact = .true.; cells = 40; seed = 1; live = 400; batch = 32; slices = 0; draws = 2000; synthetic = 0
         use_energy = .true.; use_temperature = .true.; use_centre = .true.; sample = .true.; alpha_effect = 0.2_dp
         open (newunit=io, file=trim(input), status='old', action='read', iostat=st)
         if (st /= 0) call fail('cannot open '//trim(input))
@@ -229,11 +235,7 @@ contains
 
     subroutine summary()
         integer :: io, k
-        allocate (x(unknowns, size(fit%u, 2)), weight(size(fit%u, 2)))
-        weight = 1.0_dp/size(weight)
-        do k = 1, size(x, 2)
-            x(:, k) = joint_unknowns(model%prior, fit%u(:, k))
-        end do
+        allocate (weight(size(x, 2))); weight = 1.0_dp/size(weight)
         print '(a, f12.3, a, f7.3)', 'ln evidence', fit%log_evidence, ' +- ', fit%error
         print '(a, f8.2, a, f9.0, 2(a, f7.4))', 'information', fit%information, ' nats, effective draws', fit%samples, &
             ', distance of ranks ', fit%rank_distance, ' limit ', fit%rank_limit
@@ -371,15 +373,29 @@ contains
     end subroutine at_draws
 
     subroutine correct()
-        !! Weights of the exact model, and the error of the surfaces where it matters
-        real(dp) :: smooth(exact), khat
-        call at_draws(exact, off, ratio, missing)
+        !! Draws of the posterior of the exact model: those of the surfaces, drawn again with the ratio of both densities
+        real(dp) :: smooth(size(x, 2)), khat, total, u
+        type(rng_t) :: generator
+        integer :: pick(size(x, 2)), n, j, k
+        n = size(x, 2)
+        call at_draws(n, off, ratio, missing)
         call psis_smooth(ratio, smooth, khat, status)
         print '(a, 7f8.4)', '# error of the surfaces at the draws', off
         print '(a, f8.3, a, f8.3, a, f6.2, a, f7.1, a, i0, a, i0)', 'exact model: correction of ln evidence ', &
-            log_sum(smooth) - log(real(exact, dp)), ', spread ', sqrt(sum((ratio - sum(ratio)/exact)**2)/exact), ', khat ', khat, &
-            ', effective draws ', sum(exp(smooth - maxval(smooth)))**2/sum(exp(2*(smooth - maxval(smooth)))), ' of ', exact, &
+            log_sum(smooth) - log(real(n, dp)), ', spread ', sqrt(sum((ratio - sum(ratio)/n)**2)/n), ', khat ', khat, &
+            ', effective draws ', sum(exp(smooth - maxval(smooth)))**2/sum(exp(2*(smooth - maxval(smooth)))), ' of ', n, &
             ', not solved ', missing
+        smooth = exp(smooth - log_sum(smooth))
+        call rng_seed(generator, int(seed, int64) + 991_int64, status); call rng_uniform(generator, u)
+        ! Systematic resampling: the number of copies differs from n times the weight by less than one
+        k = 1; total = smooth(1)
+        do j = 1, n
+            do while (total*n < j - 1 + u .and. k < n)
+                k = k + 1; total = total + smooth(k)
+            end do
+            pick(j) = k
+        end do
+        x = x(:, pick); fit%log_likelihood = fit%log_likelihood(pick) + ratio(pick)
     end subroutine correct
 
     subroutine predict()

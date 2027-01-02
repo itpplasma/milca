@@ -86,7 +86,7 @@ module milca_joint_model
         procedure :: law => joint_law
         procedure :: barrier_law => joint_barrier
         procedure :: shift => joint_shift
-        procedure :: widths => joint_widths
+        procedure, private :: points => joint_points
         procedure :: rows => joint_rows
         procedure :: density => joint_density
         procedure :: simulate => joint_simulate
@@ -126,17 +126,19 @@ contains
         end do
     end function joint_unknowns
 
-    subroutine joint_learn(self, x0, width, points, seed, status)
-        !! Surfaces through the exact responses at normal points with `width` around the changes at the unknowns x0. The reference of the
+    subroutine joint_learn(self, x0, width, points, seed, status, draws)
+        !! Surfaces through the exact responses at normal points with `width` around the changes at the unknowns x0, or at points
+        !! that cover draws(unknowns, draw) of a posterior. The reference of the
         !! size law is the mean of the local numbers of all plasmas at the first x0 without reduction in small devices
         class(joint_model_t), intent(inout) :: self
         real(dp), intent(in) :: x0(unknowns), width(inputs)
         integer, intent(in) :: points
         integer(int64), intent(in) :: seed
         type(fortnum_status_t), intent(out) :: status
+        real(dp), intent(in), optional :: draws(:, :)
         type(rng_t) :: generator
         type(size_law_t), parameter :: plain = size_law_t()
-        real(dp) :: centre(inputs), x(inputs, points), change(changes), value(responses), other(responses)
+        real(dp) :: scale(inputs), centre(inputs), x(inputs, points), change(changes), value(responses), other(responses)
         real(dp), allocatable :: y(:, :), local(:, :)
         type(size_law_t) :: law
         type(barrier_law_t) :: top
@@ -150,7 +152,12 @@ contains
             end do
             x(:, k) = width*x(:, k)
         end do
-        call self%basis%setup([(0.0_dp, i=1, inputs)], width, degree, x, status)
+        scale = width
+        if (present(draws)) then
+            call self%points(x0, draws, x, generator)
+            scale = sqrt(sum(x**2, 2)/points)
+        end if
+        call self%basis%setup([(0.0_dp, i=1, inputs)], scale, degree, x, status)
         if (status%code /= FORTNUM_OK) return
         if (allocated(self%surface)) deallocate (self%surface, self%rms, self%slope, self%fine, self%offset, self%height)
         allocate (self%surface(self%basis%terms, kept, n), self%rms(kept, n), self%slope(kept, quiet, n), self%fine(n), &
@@ -238,32 +245,35 @@ contains
         end select
     end function joint_shift
 
-    pure function joint_widths(self, x) result(width)
-        !! Widths for surfaces that cover the draws x(unknowns, draw) around their mean
+    subroutine joint_points(self, x0, x, points, generator)
+        !! Changes around those at x0 that cover the draws x(unknowns, draw) with their correlations
         class(joint_model_t), intent(in) :: self
-        real(dp), intent(in) :: x(:, :)
-        real(dp) :: width(inputs)
-        !> The points reach further than the draws. The factor on the turbulence and the deviations of single plasmas add to
-        !! the strengths, those of the barrier to the edge
-        real(dp), parameter :: wider = 1.5_dp, feedback = 0.3_dp, least = 0.03_dp
-        real(dp) :: mean(unknowns), centre(changes), change(changes), square(inputs)
-        integer :: c, k
-        mean = sum(x, 2)/size(x, 2); width = least
-        do c = 1, classes
-            if (.not. any(self%row%class == c)) cycle
-            centre = self%shift(mean, c, .false.); square = 0
-            do k = 1, size(x, 2)
-                change = self%shift(x(:, k), c, .false.)
-                square = square + (change(:inputs) - centre(:inputs))**2/size(x, 2)
+        real(dp), intent(in) :: x0(unknowns), x(:, :)
+        real(dp), intent(out) :: points(:, :)
+        type(rng_t), intent(inout) :: generator
+        !> The points reach further than the draws. The factors on turbulence and barrier, which follow from each plasma, and
+        !! the deviations of single plasmas add to the first three inputs together and to the edge
+        real(dp), parameter :: wider = 1.5_dp, feedback = 0.5_dp, least = 0.03_dp
+        real(dp) :: centre(changes), change(changes), e(inputs + 1)
+        integer :: k, i, j, class
+        class = 0
+        do k = 1, size(points, 2)
+            j = 1 + mod((k - 1)*(size(x, 2)/2 + 1), size(x, 2))
+            do i = 1, classes
+                class = 1 + mod(class, classes)
+                if (any(self%row%class == class)) exit
             end do
-            square([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL, EDGE]) = &
-                square([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL, EDGE]) + feedback**2
-            square(RIPPLE) = ripple_width**2
-            width = max(width, wider*sqrt(square))
+            centre = self%shift(x0, class, .false.); change = self%shift(x(:, j), class, .false.)
+            do i = 1, size(e)
+                call rng_normal(generator, e(i))
+            end do
+            points(:, k) = wider*(change(:inputs) - centre(:inputs)) + least*e(:inputs)
+            points([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL], k) = points([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL], k) &
+                + feedback*e(inputs + 1)
+            points(EDGE, k) = points(EDGE, k) + feedback*e(EDGE)
+            points(RIPPLE, k) = points(RIPPLE, k) + wider*ripple_width*e(RIPPLE)
         end do
-        ! A rough posterior can miss a part of the whole one
-        if (allocated(self%basis%width)) width = max(width, self%basis%width/2)
-    end function joint_widths
+    end subroutine joint_points
 
     subroutine joint_rows(self, x, mean, row, row_variance, group, group_variance, variance, good, full)
         !! Expected logarithms (measured, row) and the loadings (measured, deviation, row) of everything that is
@@ -284,7 +294,6 @@ contains
         type(size_law_t) :: law
         type(barrier_law_t) :: top
         integer :: k, i, j, m, kind
-        real(dp) :: coordinate(inputs, kinds), far(inputs)
         logical :: used(kinds), all_
         all_ = .false.; if (present(full)) all_ = full
         law = self%law(x); top = self%barrier_law(x)
@@ -296,7 +305,7 @@ contains
         do kind = 1, kinds
             if (.not. used(kind)) cycle
             change = self%shift(x, min(kind, classes), kind > classes)
-            change(:inputs) = change(:inputs) - self%base(:, kind); coordinate(:, kind) = change(:inputs)
+            change(:inputs) = change(:inputs) - self%base(:, kind)
             m = 0
             do j = 0, degree
                 do i = 0, degree - j
@@ -374,12 +383,8 @@ contains
             end if
             variance(:, k) = self%row(k)%error**2
             variance(2:, k) = variance(2:, k)*exp(2*x(ERROR_SCALE))
-            ! Error of the surface. The first neglected terms have the degree 4, and the points of the surfaces lie at a mean square
-            ! distance of one per input
-            far = coordinate(:, kind)
-            far([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL]) = far([STRENGTH_I, STRENGTH_E, STRENGTH_RESIDUAL]) + z(1)
-            far(EDGE) = far(EDGE) + z(2)
-            variance(:, k) = variance(:, k) + self%rms(:measured, k)**2*max(1.0_dp, sum((far/self%basis%width)**2)/inputs)**(degree + 1)
+            ! Error of the surface
+            variance(:, k) = variance(:, k) + self%rms(:measured, k)**2
         end do
     contains
         pure logical function stable()
