@@ -79,7 +79,7 @@ conductivity, \(\Phi\) the electrostatic potential, \(S\) the heat source and
 | multi-region relaxed MHD (MRxMHD) | Taylor states between ideal interfaces, \([p+B^2/2\mu_0]=0\) | `milca_mrxmhd` | SPECTRE TOML file | [MRxMHD](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-mrxmhd.md) |
 
 ```sh
-milca_mrxmhd INPUT.toml [MPOL NTOR ELEMENTS DEGREE NPERIOD [COILS CURRENTS] [points=FILE] [steps=N] [mint=K] [stability] [noband]]
+milca_mrxmhd INPUT.toml [MPOL NTOR ELEMENTS DEGREE NPERIOD [COILS CURRENTS] [points=FILE] [steps=N] [mint=K] [stability] [noband] [x2]]
 ```
 
 writes the interfaces to `INPUT.toml.mrx`. With `NPERIOD` > 0 it follows field
@@ -93,6 +93,9 @@ no growth rate. The boundary of the plasma is fixed.
 
 The program also prints an [estimated error](https://github.com/itpplasma/milca/blob/main/docs/equilibrium-mrxmhd.md#input-and-output)
 from two coarser solves. `noband` turns this off.
+
+`x2` after the coils and their currents lets the boundary of a plasma without net current move in unbounded space instead of a vacuum region up to
+a fixed boundary. The [field error for W7-X](https://github.com/itpplasma/milca/blob/main/benchmarks/mrxmhd/README.md#vacuum-field-against-biot-savart) is the same either way.
 
 `coil_box_vacuum` prints the error against the Biot-Savart field,
 `coil_box_equilibrium` pressure and beta, and with `island_turns` the island
