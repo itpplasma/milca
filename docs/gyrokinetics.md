@@ -389,6 +389,7 @@ H_(k+1) = exp(-a) H_k + (dl/u) [S_k int_0^1 (1 - s) e^(-a (1 - s)) ds + S_(k+1) 
 | `M'` with sheared flow `g_p` | differences | as without |
 | straight field line, `g_p` alone | integral over the Maxwellian | 1.9e-3 |
 | `g_p` with `beta` = 0.002, `k_y rho` = 0.1 | 14 against 28 trapped pitch cells | 0.6 % |
+| W7-X at `r/a` = 0.7, `a/L_T` = 4, `a/L_n` = 1, Boltzmann electrons, `k_y rho` = 0.65 to 1.05 | GX on the same 192 points | 0.07 to 0.18 % (complex `omega`) |
 | particle flux of ions and electrons | equal by (I4) | 3e-16, with `A` 3e-15 |
 | kinetic ballooning mode, `beta` = 0.015, `k_y rho` = 0.3, 0.4, 0.5 | GX | 1.1, 0.8, 0.9 % (complex `omega`) |
 | maxima of `B` apart by rounding | equal maxima | 2e-8 |
@@ -641,6 +642,8 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
   follows the modes down in three steps, also between neighbouring wave numbers. The contour integral at the full gradients counts the modes
   found so as known and refines only start values that could outgrow them. Without the second region a weakly driven tokamak case (`a/L_T = 1.66`)
   gave 0.6 of the heat flux, with jumps of 30 % for 1 % of the gradient. With it searched and followed modes agree within 5 %.
+- Of the three modes of a wave number the search misses 2, 8 and 17 % at least in part against one with twice the nodes and the full velocity grid in 27 lines of W7-X.
+  This scatters the fluxes of ions and electrons by 2 % there, by 1 % in LHD and 0.1 % in the tokamak cases.
 - All wave numbers of a line take 250 processor seconds in W7-X and 700 in LHD with two kinetic species and collisions.
   Following the modes of a near state costs a small part of it.
 
