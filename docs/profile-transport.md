@@ -97,7 +97,7 @@ $$\mathbf y(\mathbf g_k)=\mathbf N_k(\mathbf g_1,\dots,\mathbf g_K),\qquad
 - Following modes from the last gradients costs a small part of a new search, so the gradient of a stable surface rises until modes appear.
 - Where a mode appears, $\mathbf y$ can jump across the demand. The state then stays at this gradient, enclosed by the last refused step.
 - A search for further modes checks the last state.
-- Faces, finite steps, wave numbers and nodes of the contour are tasks that share all threads. A profile with four faces takes two to three minutes on 32 cores in W7-X and HSX.
+- Faces, finite steps, wave numbers and nodes of the contour are tasks that share all threads. A profile with four faces takes about three minutes in W7-X and two in HSX on 32 cores.
 - With given density the modes carry the total heat flux, $\mathbf y_k$ without $-\frac52T\Gamma$, because the particle flux that holds this density is unknown.
 - The same modes carry [tungsten](impurity-transport.md#density-and-radiation).
 - Magnetic fluctuations take part with $\beta$ of the state. The line of an ellipse has the pressure gradient of the state and the shift that it causes,
