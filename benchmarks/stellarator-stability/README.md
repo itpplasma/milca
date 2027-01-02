@@ -158,10 +158,14 @@ python3 $B/dcon_compare.py wall tokamak 0.3 wall.txt      # wall_file of mhd_sta
 build/benchmark_vacuum_matrix sol.nc pest 1 -15 11 0 96 16 0 W.txt
 julia -t 16 --project=$gpecjl $B/gpec_vacuum.jl edge.txt 96 64 0
 build/benchmark_vacuum_matrix w7x.nc vmec 1 -6 6 1 72 48 0 W.txt
+julia -t 8 --project=$gpecjl $B/gpec_vacuum_axisymmetric.jl edge.txt 96 64  # writes wall.txt
+build/benchmark_vacuum_matrix tok.nc vmec 0 -6 6 0 144 24 wall.txt W.txt
 ```
 
 - Solov'ev torus: `q0` in `sol.in`. Wall: `a` in `vac.in`, 20 for none.
 - Tokamak: `eq_type="fluxgrid"`, `eq_filename="tok.fg"` and `mpsi=128` in `equil.in`.
+- `benchmark_vacuum_matrix` takes a distance of the wall or a `wall_file`. The file of a tokamak needs `nfp` = 8 or
+  more than 24 toroidal points.
 - `w7x.nc` is the `wout_file` of `examples/nested-equilibrium/spline-fourier-w7x-standard.nml`.
 - `mhd_stability` needs `free = T`, `rows = -1,-4,16`, `gam = 0`, `delta = 1e-8`, `wall_file`, and for the
   tokamak `pack = 30, pack_w = 0.02, pack_iota = 0.5`. The limits without a wall need
