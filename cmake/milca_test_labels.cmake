@@ -340,7 +340,7 @@ milca_test_labels(plummer_equilibrium fast CLASSES classical TARGETS test_plumme
 milca_test_labels(fuzzy_dark_matter_soliton fast CLASSES quantum TARGETS test_fuzzy_soliton)
 milca_test_labels(qumond_limits fast CLASSES continuum TARGETS test_qumond)
 milca_test_labels(qed_ee_power slow CLASSES quantum TARGETS test_qed_ee_power)
-foreach(check conservation exchange_place derivative two_point line order pollution island walk radius boxes loads
+foreach(check conservation exchange_place derivative two_point line order aligned pollution island walk radius boxes loads
         coupled refactor between_grids flute sonic potential sheath conductivity spreading
         diamagnetic closed_surface rotation response drift drift_wall surface_steps drift_sheath
         viscosity wall_viscosity charge_states charge_drifts limits low_collisionality mixture impurity_radius closure
