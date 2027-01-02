@@ -342,7 +342,7 @@ milca_test_labels(qumond_limits fast CLASSES continuum TARGETS test_qumond)
 milca_test_labels(qed_ee_power slow CLASSES quantum TARGETS test_qed_ee_power)
 foreach(check conservation exchange_place derivative two_point line order pollution island walk radius boxes loads
         coupled refactor flute sonic potential sheath conductivity spreading
-        diamagnetic closed_surface rotation response drift drift_wall
+        diamagnetic closed_surface rotation response drift drift_wall drift_sheath
         viscosity charge_states charge_drifts limits low_collisionality mixture impurity_radius closure
         ripple atoms atom_line atoms_kinetic detachment inner_surface inner_drift)
     milca_test_labels(heat_3d_${check} fast CLASSES continuum TARGETS test_heat_3d)

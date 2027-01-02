@@ -16,7 +16,29 @@ module heat_3d_case
     contains
         procedure :: eval => circular_eval
     end type
+    !> Toroidal field f/R and a uniform one b f/R0 across it along Z.
+    type, extends(edge_field_t) :: slab_field_t
+        real(dp) :: f = -40, b = 0.05_dp, r0 = 20
+    contains
+        procedure :: eval => slab_eval
+    end type
 contains
+    subroutine slab_eval(self, x, b, status, jac)
+        class(slab_field_t), intent(in) :: self
+        real(dp), intent(in) :: x(3)
+        real(dp), intent(out) :: b(3)
+        integer, intent(out) :: status
+        real(dp), intent(out), optional :: jac(3, 3)
+        real(dp) :: r2
+        r2 = x(1)**2 + x(2)**2
+        b = [-x(2)*self%f/r2, x(1)*self%f/r2, self%b*abs(self%f)/self%r0]
+        status = FIELD_OK
+        if (.not. present(jac)) return
+        jac = 0
+        jac(1, :2) = self%f*[2*x(1)*x(2), x(2)**2 - x(1)**2]/r2**2
+        jac(2, :2) = self%f*[x(2)**2 - x(1)**2, -2*x(1)*x(2)]/r2**2
+    end subroutine slab_eval
+
     subroutine circular_eval(self, x, b, status, jac)
         class(circular_field_t), intent(in) :: self
         real(dp), intent(in) :: x(3)
@@ -110,6 +132,8 @@ program test_heat_3d
         call drift()
     case ('drift_wall')
         call drift_wall()
+    case ('drift_sheath')
+        call drift_sheath()
     case ('charge_states')
         call charge_states()
     case ('limits')
@@ -1374,9 +1398,9 @@ contains
         real(dp), parameter :: ratio(3) = [0.25_dp, 1.0_dp, 4.0_dp], yield(2) = [0.0_dp, 0.3_dp], &
             drop(3) = [1.5_dp, 3.0_dp, 5.0_dp], te = 20
         integer, parameter :: steps = 20000
-        real(dp) :: y(5), z(2), f(5), df(5, 5), w(2), dw(2, 5), x, area, n, thermal, v, dv, &
+        real(dp) :: y(5), z(2), f(8), df(8, 5), w(2), dw(2, 5), x, area, n, thermal, v, dv, &
             ions, flux, heat, error(2), low, high, density
-        real(dp) :: many(2)
+        real(dp) :: many(2), fast(2)
         integer :: l, i, j, k, q
         logical :: ok
         call tube_mesh(m, 10.0_dp, 7.5_dp*2*pi/36, 36)
@@ -1414,6 +1438,19 @@ contains
                 end do
             end do
         end do
+        ! Plasma three times as fast as sound keeps its flux and its momentum up to the wall, for
+        ! which the heat has to be the same there. Slow plasma arrives with the speed of sound.
+        model%secondary = 0; deallocate (model%rich)
+        model%kap0 = 1e9_dp; model%limit = 1e9_dp
+        thermal = sqrt(2*qe*te/model%mass(2))
+        do k = 1, 2
+            y = [log(te), log(te), log(1e19_dp), merge(3.0_dp, 0.5_dp, k == 1)*thermal, 3*te]
+            call target_state(model, m, l, y, z, f, df, w, dw, ok, x)
+            area = 1e19_dp*m%area(l)*m%bmean(l)/m%bend(l)
+            fast(k) = f(3)/(area*merge(3*thermal, (1 + 0.5_dp**2)/2*thermal, k == 1))
+        end do
+        print '(a, 2f9.5)', 'flux of ions at three and half the speed of sound over the exact one', fast
+        call require(all(abs(fast - 1) < 2e-3_dp), 'fast flow at the plate')
         print '(a, 4f9.4)', 'error of current and heat, current over that of the ions', error, &
             low, high
         call require(low < -1 .and. high > 0.3_dp, 'range of the currents')
@@ -1800,6 +1837,104 @@ contains
         call require(all(error(:, 2) < 0.03_dp .and. error(:, 1)/error(:, 2) > 3), 'drifts')
     end subroutine drift
 
+    ! Isothermal flow between two plates across Z with E x B at the speed V = g b c towards the
+    ! upper one and a uniform source S. With the component b of the field and U = (b u + V)/(b c),
+    ! of 1 and -1 at the plates, the momentum n (U (U - g) + 1) is the same everywhere. The
+    ! plates then get n c b in the ratio (2 + g)/(2 - g), the density at a plate is that of the
+    ! whole flux and particles leave at the rate S.
+    subroutine drift_sheath()
+        use fortsparse, only: csc_t
+        type(slab_field_t) :: field
+        type(fa_mesh_t) :: m
+        type(edge_mesh_t) :: wall
+        type(fa_grid_t) :: grid
+        type(flow_model_t) :: model
+        type(csc_t) :: jac
+        real(dp), allocatable :: y(:, :), r(:, :), full(:, :), step(:), to_wall(:, :)
+        integer, allocatable :: pivot(:)
+        real(dp), parameter :: r0 = 20, half = 0.5_dp, t = 20, rate = 1e22_dp
+        real(dp) :: c, error(2, 2, 2), g, total, x, u, peak, exact(2), h, way(2)
+        integer :: i, j, k, l, it, case, sweep, rows, info
+        logical :: ok
+        c = sqrt(2*qe*t/(2.014_dp*1.66053906892e-27_dp))
+        field%periods = 0; field%r0 = r0
+        do case = 1, 2
+            g = 0.4_dp*case
+            do sweep = 1, 2
+                wall = edge_mesh_t()
+                call mesh_add_revolution(wall, 1, reshape([r0 - 0.3_dp, -half, r0 + 0.3_dp, -half, &
+                    r0 + 0.3_dp, half, r0 - 0.3_dp, half, r0 - 0.3_dp, -half], [2, 5]), 0.0_dp, &
+                    2*pi, 90)
+                call mesh_finalize(wall, 32)
+                grid = fa_grid_t()
+                grid%planes = 120*3**(sweep - 1); grid%order = 2
+                rows = 14*3**(sweep - 1)
+                grid%r = reshape([(r0 - 0.25_dp + (i - 0.5_dp)/10, i=1, 5)], [5, 1])
+                grid%z = reshape([(-half + (i - 0.5_dp)*2*half/rows, i=1, rows)], [rows, 1])
+                call fa_build(m, field, wall, grid, i)
+                call require(i == FA_OK, 'slab')
+                call uniform_model(m, model)
+                model%kap0 = 1e9_dp; model%power = 0; model%limit = 1e9_dp
+                model%drift = 1; model%eta = 1e-6_dp*model%d
+                model%d = model%eta; model%ds = model%eta
+                model%source = rate*m%vol
+                if (allocated(y)) deallocate (y, r, full, step, to_wall, pivot)
+                allocate (y(5, m%n), r(5, m%n), full(2*m%n, 2*m%n), step(2*m%n), pivot(2*m%n), &
+                    to_wall(3, m%nlegs))
+                do i = 1, m%n
+                    y(:, i) = [log(t), log(t), log(1e18_dp), 0.9_dp*m%x(3, i)/half*c/speed, &
+                        -g*field%b*c*field%f/m%x(1, i)*(m%x(1, i) - r0)/volt]
+                end do
+                do it = 1, 200
+                    call flow_residual(m, model, y, r, ok, jac=jac, rate=1e5_dp*0.7_dp**it)
+                    call require(ok, 'plasma between plates')
+                    full = 0
+                    do j = 2*m%n + 1, 4*m%n
+                        do k = jac%col_ptr(j), jac%col_ptr(j + 1) - 1
+                            i = jac%row_idx(k)
+                            if (i > 2*m%n .and. i <= 4*m%n) full(i - 2*m%n, j - 2*m%n) = jac%val(k)
+                        end do
+                    end do
+                    step = -[r(3, :), r(4, :)]
+                    call dgesv(2*m%n, 1, full, 2*m%n, pivot, step, 2*m%n, info)
+                    call require(info == 0, 'step')
+                    h = min(1.0_dp, 0.5_dp/maxval(abs(step)))
+                    y(3, :) = y(3, :) + h*step(:m%n); y(4, :) = y(4, :) + h*step(m%n + 1:)
+                    if (it > 60 .and. maxval(abs(step)) < 1e-9_dp) exit
+                end do
+                call require(it <= 200, 'flow with E x B between plates')
+                call flow_residual(m, model, y, r, ok, wall=to_wall)
+                ! Half of the E x B flow is missing in the columns at the sides.
+                total = rate*sum(m%vol, abs(m%x(1, :) - r0) < 0.15_dp)
+                way = 0
+                do l = 1, m%nlegs
+                    k = merge(1, 2, m%xend(3, l) > 0)
+                    if (abs(m%x(1, m%from(l)) - r0) > 0.15_dp) cycle
+                    if (m%tri(l) > 0) way(k) = way(k) + to_wall(3, l)
+                end do
+                exact = total*[2 + g, 2 - g]/4
+                error(1, sweep, case) = maxval(abs(way - exact))/total
+                error(2, sweep, case) = 0
+                do i = 1, m%n
+                    if (abs(m%x(1, i) - r0) > 0.15_dp) cycle
+                    ! The flux is S (z - z0) with no flow at z0 = -g L/2, so that with x = z/L + g/2
+                    ! x (U (U - g) + 1) = (2 - g^2/2) U.
+                    x = m%x(3, i)/half + g/2
+                    u = g*x + 2 - g**2/2
+                    u = 2*x/(u + sqrt(max(u**2 - 4*x**2, 0.0_dp)))
+                    ! The slope of the profile is infinite at the plate.
+                    peak = rate*half/(field%b*c)*(2 - g**2/2)/(u*(u - g) + 1)
+                    if (abs(u) > 0.5_dp) cycle
+                    error(2, sweep, case) = max(error(2, sweep, case), abs(exp(y(3, i))/peak - 1))
+                end do
+                print '(a, i4, f5.1, 2f9.4, es11.2)', 'rows, g, fluxes, error of the density', rows, g, &
+                    way/total, error(2, sweep, case)
+            end do
+        end do
+        call require(all(error(1, :, :) < 3e-3_dp) .and. all(error(2, 2, :) < 0.08_dp), &
+            'flow with E x B into the plates')
+    end subroutine drift_sheath
+
     ! The magnetic drift 2 G/(e F) along Z at the wall, which no ion passes: a cell keeps what
     ! drifts through its open faces. A pressure that changes along the wall drives nothing into it.
     ! The same for an ion of an impurity with the charge 1.
@@ -2045,7 +2180,7 @@ contains
         type(csc_t) :: jac
         real(dp), allocatable :: y(:, :), v(:, :), rp(:, :), rm(:, :), jv(:, :), lost(:, :)
         real(dp), parameter :: g = 1e-6_dp
-        real(dp) :: side(3), w
+        real(dp) :: side(3), w, beyond(2)
         integer :: i, e, nf
         logical :: ok
         logical, allocatable :: inner(:)
@@ -2076,6 +2211,21 @@ contains
         w = sum(rp(3, :)/(100*qe) + model%source)/(sum(lost(3, :)) + side(3))
         print '(a, es11.2)', 'balance of particles', w - 1
         call require(abs(w - 1) < 1e-10_dp, 'particles')
+        if (nf == 5) then
+            ! What the nodes lose beyond the power into the wall, which the drifts do not change:
+            ! heat, kinetic energy and the power of the current.
+            do e = 1, 2
+                model%drift = 2 - e
+                call flow_residual(m, model, y, rp, ok, wall=lost)
+                beyond(e) = sum(rp(1:2, :)) + sum(y(5, :)*rp(5, :)) + sum(y(4, :)*rp(4, :)) - &
+                    model%mass(2)*speed**2/(200*qe)*sum(y(4, :)**2*rp(3, :)) - sum(lost(:2, :))
+            end do
+            print '(a, es11.2)', 'power of the drifts with walls', &
+                (beyond(1) - beyond(2))/sum(lost(:2, :))
+            call require(abs(beyond(1) - beyond(2)) < 1e-11_dp*sum(lost(:2, :)), &
+                'power of the drifts with walls')
+            model%drift = 1
+        end if
         jv = transpose(reshape(csc_matvec(jac, reshape(transpose(v), [nf*m%n])), [m%n, nf]))
         call flow_residual(m, model, y + g*v, rp, ok)
         call flow_residual(m, model, y - g*v, rm, ok)
