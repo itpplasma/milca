@@ -148,7 +148,9 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-latest
-    container: gcc:16
+    container:
+      image: gcc:16
+      options: --privileged # for swapon
     timeout-minutes: 360
     permissions:
       contents: read
@@ -162,6 +164,14 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Memory
+        # neoclassical_mc_global needs 18 GB for its drift-kinetic reference, a
+        # hosted runner has 16. The file system of the container takes no swap.
+        run: |
+          fallocate -l 8G "$RUNNER_TEMP/swap"
+          chmod 600 "$RUNNER_TEMP/swap"
+          mkswap "$RUNNER_TEMP/swap"
+          swapon "$RUNNER_TEMP/swap"
       - name: Base packages
         run: |
           apt-get update -qq
