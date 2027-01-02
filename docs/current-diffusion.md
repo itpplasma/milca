@@ -93,6 +93,7 @@ cyclotron heating and to THRIFT, which solves (C3) with (C5) ([script, table](..
   discharge had a lower transform than the standard configuration used here.
 - $\tau$ grows about as $T_e^{3/2}$, so the second discharge would need electrons twice as hot. Its figure shows $T_i > T_e$ although only the electrons are heated, which
   makes its $T_e$ doubtful.
+- THRIFT meets the time but not the size of the current: fitted final currents 5.5 and 1.9 kA, measured 16.3 and 10.6 kA.
 - A decision needs the profiles of $T_e$ and $n_e$ as numbers.
 
 ## Derivatives
