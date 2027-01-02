@@ -1065,7 +1065,7 @@ form, and the gradients of every species enter the derivatives. The change of `|
 | complex frequency against the line, `k_y rho = 0.3`, `m_e/m_i = 0.04`, `beta` = 0, 0.002, 0.015, 16 x 8 velocities, 7 turns | 0.56, 0.70, 0.35 % |
 | the same with 24 x 8 and 16 x 12 velocities | 0.98, 0.97, 0.41 % and 0.51, 0.66, 0.36 % |
 | card against CPU, right-hand side, tangent, adjoint and ten steps, double and single precision | 5e-15, 6e-7 |
-| particle fluxes of ions and electrons on the card in single precision, full Cyclone box | equal to 1e-8 |
+| particle fluxes of ions and electrons on the card in single precision, full Cyclone box | equal to 1.1e-7 of the largest flux, the rounding of single precision |
 
 - The end of a chain matters with kinetic electrons: their response reaches beyond the ions. Against the line of the same length, three turns leave 10 % in the frequency, 1.5 % for the kinetic ballooning mode at `beta = 0.015`,
   five turns 2 %, seven and nine turns less than 1 %. The change with the
