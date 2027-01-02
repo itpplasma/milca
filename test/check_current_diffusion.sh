@@ -34,3 +34,17 @@ cat > ramp.nml <<'M'
   final_current = 2e4 /
 M
 "$2" ramp.nml | awk 'NR > 1 {d = $2 - 1e4*$1; if (d*d > 1e-4) exit 1} END {print "last current of the ramp [A]", $2}'
+# The same current from zero against an inductance outside approaches its end with the rate k^2 eta/(mu0 a^2),
+# J_0(k) = l k J_1(k), l = L/(mu0 R), of the cylinder, in the left-handed chart of VMEC. Bound as above
+cat > rise.nml <<'M'
+&diffusion equilibrium = 'wout_bootstrap.nc', resistivity = 5e-8, duration = 500, outputs = 20, hold_current = F,
+  driven_current = 1e4, start_without_current = T, external_inductance = 2e-5 /
+M
+"$2" rise.nml | awk 'function f(k, x, a, b, p, q, m) {x = k*k/4; a = 1; b = 1; p = 1; q = 1
+    for (m = 1; m < 20; m++) {p *= -x/(m*m); q *= -x/(m*(m + 1)); a += p; b += q}
+    return a - l*k*k/2*b}
+  $1 + 0 == 50 {i = $2} $1 + 0 == 100 {j = $2} {last = $2}
+  END {mu0 = 1.2566370614e-6; l = 2e-5/(mu0*10); low = 0; high = 2.4048
+    for (n = 0; n < 60; n++) {k = (low + high)/2; if (f(k) > 0) low = k; else high = k}
+    rate = k*k*5e-8/mu0; got = log((last - i)/(last - j))/50; print "rate of the rise, cylinder [1/s]", got, rate
+    if (!(got/rate > 0.99 && got/rate < 1.01)) exit 1}'

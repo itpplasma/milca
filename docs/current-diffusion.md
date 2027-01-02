@@ -54,7 +54,8 @@ steps. `current_diffusion` ([input](../doc/user/mhd/current-diffusion.md)) reads
 | change of the energy of the poloidal field | $V I_p$ at the edge $-\int V\,dI$ | 1.3e-5, 4e-6 with 200 cells |
 
 Test `current_diffusion_bootstrap`: in a circular tokamak (R_0/a = 10) without loop voltage 13.47 kA remain. `nested_equilibrium` obtains a
-bootstrap current of 13.45 kA by a radial integral over the same surfaces.
+bootstrap current of 13.45 kA by a radial integral over the same surfaces. Driven from zero against an inductance outside, the current of the
+same tokamak approaches its end at the rate of the cylinder in the table within 0.13 %.
 
 ## Comparison with TORAX
 
