@@ -564,8 +564,11 @@ with the time advance of M3D-C1 or without an error in time
 - With `imp_mod = 1` M3D-C1 agrees within 0.15 % on the finest mesh and within 0.7 % on 3432 triangles with the step of 20.
 - With `imp_mod = 0` the errors of step and mesh add up to half of the rate. They fall more slowly than in proportion to the step on the coarse mesh,
   as in W7-A. Extrapolations from such runs are not reliable.
-- W7-A on 858 triangles and 40 planes with a step of 1.3 us gives 2.2e3 1/s with `imp_mod = 0` and 5.6e3 1/s with `imp_mod = 1`, continued from the first.
-  This mesh is too coarse for a comparison with the 7.67e3 1/s of MILCA. In the cylinder it lowers the rate by 18 %.
+- The error for `imp_mod = 0` follows thimp dt, as the added force does. On 3432 triangles thimp = 0.6 with a step of 20 gives 2.340, between 2.390 and 2.180 of
+  thimp = 1 with 10 and 20. A step of 40 with thimp = 1 gives 1.885.
+- W7-A on 858 triangles and 40 planes with a step of 1.3 us gives 5.6e3 1/s with `imp_mod = 1`, from the magnetic energy, and from the kinetic energy the same within 1.2 % at
+  the end. The run with `imp_mod = 0` before it covers 0.16 ms, in which the kinetic energy still falls, so it gives no growth rate.
+- MILCA has 7.67e3 1/s. In the cylinder this mesh lowers the rate by 18 %. Corrected for that, M3D-C1 would have 6.8e3 1/s. The remaining 11 % have no shown cause yet.
 - Open is W7-A with `imp_mod = 1` on 3432 triangles, which the cylinder needs for 1 %. A step of 1.3 us takes 20 s on 80 cores and the run about
   270 steps, 120 of them with `imp_mod = 0`, which damps the Alfven waves of the initial state.
 - On 40 cores M3D-C1 had not made a time step after 6 minutes, because `zernike_polynomial` calls itself twice per order, `vmec_interpl` scales all flux surfaces for
