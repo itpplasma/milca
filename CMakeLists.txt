@@ -604,15 +604,11 @@ target_sources(milca_core PRIVATE src/generated/milca_edge_divertor_leaves.f90
 target_sources(milca_core PRIVATE src/generated/milca_edge_transport_leaves.f90
     src/edge/field_aligned_mesh.f90)
 target_sources(milca_continuum PRIVATE src/edge/field_aligned_solver.f90
-    src/edge/csc_sum.f90 src/edge/state_file.f90 src/edge/heat_3d.f90
+    src/edge/state_file.f90 src/edge/heat_3d.f90
     src/edge/atoms_3d.f90 src/edge/atoms_kinetic_3d.f90 src/edge/flow_3d.f90
     src/edge/transport_profiles.f90 src/edge/edge_probes.f90
     src/edge/charge_states_3d.f90 src/edge/impurity_line.f90 src/edge/line_heat.f90
     src/generated/milca_landau_ring_leaves.f90 src/edge/ion_line.f90)
-add_executable(test_csc_sum test/test_csc_sum.f90)
-target_link_libraries(test_csc_sum PRIVATE milca_continuum)
-add_test(NAME csc_sum COMMAND test_csc_sum)
-set_tests_properties(csc_sum PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(test_heat_3d test/test_heat_3d.f90)
 target_link_libraries(test_heat_3d PRIVATE milca_continuum milca_mhd)
 foreach(check conservation exchange_place derivative two_point line order pollution island walk radius boxes loads
@@ -713,7 +709,7 @@ if(MILCA_ENABLE_CUDA_GS_SOLVE)
     enable_language(CUDA)
     set(FORTSPARSE_ENABLE_NATIVE_CUDA ON CACHE BOOL "" FORCE)
 endif()
-set(MILCA_FORTSPARSE_REVISION "512c04987c2cf03b3bb21e07954a5780ce3354c3")
+set(MILCA_FORTSPARSE_REVISION "689f95741677ae190b0631c75f494dd0cc13ea04")
 set(FORTSPARSE_ENABLE_SUPERLU OFF CACHE BOOL "" FORCE)
 set(FORTSPARSE_ENABLE_UMFPACK_IPC OFF CACHE BOOL "" FORCE)
 set(FORTSPARSE_ENABLE_MUMPS OFF CACHE BOOL "" FORCE)
