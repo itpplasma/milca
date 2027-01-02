@@ -25,6 +25,14 @@ a node and the next plane or a wall, the private region lies below the X-point b
   On a grid in \(R,Z\) the surface has steps, and the flow along it leaves and enters through them. It has to carry one state
   in both directions, that at the surface. Any other choice makes the steps a source of ions as large as the whole loss.
 
+## Path to the solution
+
+- **Another grid as start.** A solution of 9 mm cells carried to 5.5 mm by local means let Newton fail with hot spots at the
+  X-point. Three causes acted together, each with a cure of its own. Means of first order leave jumps in \(\phi\) that drive currents, a quadratic fit does not.
+  The potential of a closed surface had no memory from step to step, which the inertia of the ions gives it. A solution
+  with simpler atoms in between lay farther from both plasmas than they from each other.
+- **Largest change as a probe.** The node with the largest change of a failing step and its neighbours name the cause sooner than any norm.
+
 ## Method of comparison
 
 - **Operators on the state of the reference.** With the published plasma on the nodes of MILCA every term of every
