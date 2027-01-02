@@ -282,8 +282,8 @@ of this page hold on it unchanged. Edge codes for tokamaks use such cells, so th
 - **Along the field.** A leg joins the centres of two cells of one flux tube. Its cross section is the flux of \(\mathbf B\) through the common side over \(|B|\), half for each of the two legs, and its length
   that of the field line from one centre through the side to the other. There is no interpolation and so no conduction across the surfaces by it. At a plate the leg ends on the side of the cell.
 - **Across the field.** Each quarter of a cell takes the gradient from the differences to its two neighbours, with the tensor of the grid in \(R,Z\). Sides need not be at right angles to the surfaces.
-- **Drifts.** \(\mathbf E\times\mathbf B\) moves the volume \(2\pi\frac{R}{B_\phi}(\phi_2-\phi_1)\) per time through the side between the corners 1 and 2. The potential of a corner comes from all cells around it,
-  eight at an X-point, with the weights closest to their mean that are exact for a linear field. One potential per corner keeps the flow of a uniform plasma free of divergence. At the edge of the plasma it is the mean.
+- **Drifts.** \(\mathbf E\times\mathbf B\) moves the volume \(2\pi\frac{R}{B_\phi}(\phi_2-\phi_1)\) per time through the side between the corners 1 and 2. The potential of a corner is the mean of all cells around it,
+  eight at an X-point. One potential per corner keeps the flow of a uniform plasma free of divergence, and a potential constant on the surfaces moves no plasma across them. Weights exact for a field linear in \(R,Z\) lose this: the cells are long and bent, and the value of a cell belongs to its surface and not to its centre of gravity.
 
 Tests: `heat_3d_aligned` solves for a given temperature on straight and twisted cells, also with 1e8 times the conduction along the field, and `heat_3d_aligned_drift` compares the drifts with their exact divergences. Both converge with the square of the cell size.
 
