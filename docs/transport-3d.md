@@ -272,7 +272,8 @@ barriers slow, so runs with many threads set `OMP_PROC_BIND=true`.
 
 Edge codes solve the plasma between a surface inside the separatrix and one in the vacuum. `inner_at_m`, `outer_at_m` and `private_at_m` \(=R,Z\) cut an axisymmetric
 plasma at the surfaces through these places inside the separatrix, outside of it and in the private region. Each is off by default and works without the others. The flux that
-selects the nodes is \(\psi=\int R(B_Z\,dR-B_R\,dZ)\) from the axis, \(\rho\) stays that of the whole plasma. Atoms cross all three surfaces and fly on to the wall without plasma.
+selects the nodes is \(\psi=\int R(B_Z\,dR-B_R\,dZ)\) from the axis, \(\rho\) stays that of the whole plasma. Atoms that reach the inner surface are absorbed. They
+cross the other two and fly on to the wall, and the cells of `edge_cells_t` beyond these are empty while the fields themselves go on smoothly, since a spline would oscillate at a jump.
 
 | Surface | Conditions |
 |---|---|

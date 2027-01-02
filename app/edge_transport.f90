@@ -1682,6 +1682,8 @@ contains
         if (hollow) control%core_depth = 1 - inner_rho
         call cells_build(cells, [r(1) - dr/2, r(size(r)) + dr/2], [z(1) - dz/2, &
             z(size(z)) + dz/2], size(r), size(z), merge(1, nk*max(field%periods, 1), nk > m%stored))
+        if (cut) cells%empty = reshape(spread(beyond == BEYOND_OUTER .or. beyond == BEYOND_PRIVATE, 2, &
+            cells%planes), [cells%n])
     end subroutine atoms_in_plasma
 
     ! Sums of the cells next to each node. Atoms end at the inner boundary, so what they do in a cell
@@ -1690,6 +1692,8 @@ contains
         type(edge_cells_t), intent(in) :: cells
         real(dp), intent(in) :: cell(:, :)
         real(dp) :: tally(size(cell, 1), m%n), x(3), turn
+        integer, parameter :: in_cell(4) = [CELL_NUMBER, CELL_MOLECULES, CELL_ENERGY, &
+            CELL_ENERGY_MOLECULES]
         integer :: k, l
         logical :: plasma(m%n)
         plasma = .true.
@@ -1703,6 +1707,9 @@ contains
             k = minloc((m%x(1, :) - x(1))**2 + (m%x(3, :) - x(3))**2 + merge(0.0_dp, &
                 (x(1)*(modulo(m%x(2, :) - x(2) + turn/2, turn) - turn/2))**2, m%stored == 1), 1, plasma)
             tally(:, k) = tally(:, k) + cell(:, l)
+            ! Atoms in the vacuum meet no plasma. Only an event just across the surface counts.
+            if (.not. allocated(cells%empty)) cycle
+            if (cells%empty(l)) tally(in_cell, k) = tally(in_cell, k) - cell(in_cell, l)
         end do
     end function at_nodes
 
@@ -2004,14 +2011,10 @@ contains
                             abs(z(j) - z2(near(z2(:, l), z(j)), l)) < dz) &
                             a = m%id(near(r2(:, l), r(i)), near(z2(:, l), z(j)), l)
                         if (cut .and. a == 0) then
-                            select case (beyond(near(r2(:, l), r(i)), near(z2(:, l), z(j))))
-                            case (BEYOND_OUTER, BEYOND_PRIVATE)
-                                known(i, k, j) = .true.
-                                values(BG_N, i, k, j) = 1e12_dp
-                            case (BEYOND_INNER)
+                            if (beyond(near(r2(:, l), r(i)), near(z2(:, l), z(j))) == BEYOND_INNER) then
                                 known(i, k, j) = .true.
                                 values([BG_N, BG_RHO], i, k, j) = [inner_density_m3, -1.0_dp]
-                            end select
+                            end if
                         end if
                         if (a == 0) cycle
                         known(i, k, j) = .true.
@@ -2023,7 +2026,8 @@ contains
                 end do
             end do
         end associate
-        ! The plasma fades beside the mesh.
+        ! The plasma fades beside the mesh. A surface that ends it cuts this off (cells%empty). A
+        ! jump here would let the spline oscillate in the plasma.
         do l = 1, size(r) + size(z)
             if (all(known)) exit
             before = known

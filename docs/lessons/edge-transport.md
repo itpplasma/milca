@@ -24,6 +24,13 @@ a node and the next plane or a wall, the private region lies below the X-point b
   diffusion and \(2\cdot10^{19}\) by drifts.
   On a grid in \(R,Z\) the surface has steps, and the flow along it leaves and enters through them. It has to carry one state
   in both directions, that at the surface. Any other choice makes the steps a source of ions as large as the whole loss.
+- **Atoms beside the plasma.** The particles of the atoms see the plasma as a spline. Where a surface in the vacuum ended
+  it, the density fell by ten orders and the label of the surfaces jumped. The spline oscillated over several cells, and a
+  quarter of all atoms counted as absorbed by the core while they flew through the private region and the divertor. All fields now go on
+  smoothly and the cells beyond the surface are empty. The balance of particles closed with this error. Only atoms on the published plasma,
+  counted by the place where they end, showed it.
+- **Wall of the reference.** The wall of the equilibrium file has a baffle that the input of EIRENE does not have. It halved the
+  molecules beside the plasma at the low-field side. The published output of EIRENE contains its wall.
 
 ## Path to the solution
 
