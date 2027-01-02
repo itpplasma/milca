@@ -51,7 +51,7 @@ type above comes from the orbits, in tokamaks and stellarators. The same keys gi
 | Step | Model |
 |---|---|
 | births | points at equal distances in the deposited power along the lines of the beam, for each of the three energies. Power and number of every energy are exact |
-| centre | \(\mathbf X=\mathbf x+m\mathbf v\times\mathbf B/(ZeB^2)\), then \(s,\theta,\zeta\) in Boozer angles by Newton steps. An ion with its centre outside of the plasma is a prompt loss |
+| centre | \(\mathbf X=\mathbf x+m\mathbf v\times\mathbf B/(ZeB^2)\), then \(s,\theta,\zeta\) in Boozer angles by Newton steps. An ion with its centre outside of the plasma is a prompt loss, or [goes on in space](#to-the-wall) |
 | orbit | guiding centre in Boozer angles, [(11) of the wall loads](wall-loads.md#confined-region), lost at the last closed surface |
 | collisions | drift and diffusion in energy and pitch on Maxwellian electrons at \(T_e\) and ions at \(T_i\), [as there](wall-loads.md#collisions). Each part is booked for its species |
 | thermal | an ion at \(E\le\tfrac32T_i\) joins the plasma with its energy, \(p_{th}\) |
@@ -68,10 +68,12 @@ The electrons reduce the current by the factor of [(16) of the neutral beams](ne
 
 With `wall_file`, a case of [`edge_divertor`](edge-divertor.md) with its `&geometry`, an ion that crosses the last closed surface goes on as a guiding centre in space in the field of that case, with
 equal speed and magnetic moment. It ends on the first triangle that it meets, the last gyration as a [particle](wall-loads.md#motion), or comes back into the plasma and goes on in flux coordinates.
-`hits_file` lists triangle, place, energy, time, direction and ions per second of every loss.
+An ion that is born with its centre outside of the plasma starts there, and an atom after a charge exchange flies to the wall on its straight line.
+An atom that meets the plasma again behind the hole of the torus can be ionised there.
+`hits_file` lists triangle, place, energy, time, direction, ions per second and kind of every loss: 1 prompt, 2 later, 3 as an atom. [`wall_heat`](beam-loads.md) makes the load of each triangle from it.
 
 - The fields of both files are compared at the edge. The program stops if they differ by more than `most_field`, 2 %.
-- There are no collisions and no atoms outside of the plasma. An ion that meets no wall within 1 ms is lost and counted apart. The profiles hold the ions inside of the plasma only.
+- There are no collisions and no ionisation of atoms outside of the plasma. An ion that meets no wall within 1 ms is lost and counted apart. The profiles hold the ions inside of the plasma only.
 - Boozer angles of an edge near an X-point jump with too few harmonics. Such an edge is refused. G-EQDSK files are read up to 0.99 of their flux and need a boundary without X-point.
 
 ### Charge exchange
@@ -112,6 +114,10 @@ Tests `fast_orbits_*`. The references do not use the orbit program. Rows with an
 | ions on the wall after 140 m, births at all radii | the same ions in space from birth to wall, Solov'ev field | same end for 400 of 400, 127 came back into the plasma. 24 hits within 0.2 mm | 2 mm |
 | the same | canonical toroidal momentum | 9·10⁻⁶ of the flux, 2·10⁻³ and hits up to 7 cm apart in a chart of half the resolution | 10⁻⁴ |
 | ions that stay outside for 5 ms of a slowing-down time of 20 ms | no collisions there | 0.999 of the energy is left after 0.05 ms inside | 0.98 |
+| 469 ions born between 0.97 and 1 of the radius with the centre outside | canonical toroidal momentum of the particle at birth | on the wall and back in the plasma within 9·10⁻³ of the flux, second order of the radius of gyration. A centre on the wrong side would be off by about 0.1, twice that radius times the gradient of the flux | 2·10⁻² |
+| atoms of fast ions on the wall in a thin plasma | distance of their line from the guiding centre is \(mv_\perp/(ZeB)\), cosine to the field the pitch | 3·10⁻⁹, 2·10⁻¹⁰ | 10⁻⁴, 10⁻⁵ |
+| 1000 atoms in a uniform plasma, some of which meet it again behind the hole of the torus | random depth against the way inside the surface of Solov'ev | the same end for all, 14 ionised on the second passage | all |
+| power on the wall by prompt losses, later losses and atoms | the account of `alpha_orbits` | rounding of the file | 10⁻³ |
 | births in shells | deposition of `neutral_beam` | 0.7 % of the largest | 1 % |
 | guiding centre | canonical toroidal momentum of the particle | defect 3.6·10⁻⁴ and 9·10⁻⁵ at twice the field: second order | ratio > 3 |
 | ions left in thin gas | \(e^{-\nu_{cx}t}\) | 1.004 ± 0.003, 1.006 ± 0.005, 1.014 ± 0.009 | 4 σ |
@@ -151,7 +157,7 @@ fall from 3·10¹⁶ m⁻³ at the edge to 10¹³ m⁻³ in the core, an assumpt
 
 ## Limits and cost
 
-- Without `wall_file` the wall is the last closed surface. Ions that leave it and come back count as lost. An ion whose centre is born outside is lost at birth in any case.
+- Without `wall_file` the wall is the last closed surface. Ions that leave it and come back count as lost. An ion whose centre is born outside is lost at birth without it.
 - The plasma does not rotate, atoms of the edge are at rest, and the density of the atoms is a function of \(\rho\). Fast ions do not react with each other.
 - The ionisation of an atom below 10 keV per mass number has the stopping cross section at 10 keV, where the fit begins.
 - Toroidal Alfvén waves and turbulence do not move the ions.

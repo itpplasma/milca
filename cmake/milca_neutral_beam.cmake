@@ -58,8 +58,8 @@ endif()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/beam-loads)
 add_test(NAME beam_loads_program COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_beam_loads.sh
     $<TARGET_FILE:test_fast_outside> $<TARGET_FILE:neutral_beam> $<TARGET_FILE:wall_heat>
-    ${CMAKE_SOURCE_DIR}/examples WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/beam-loads)
-set_tests_properties(beam_loads_program PROPERTIES TIMEOUT 120 PROCESSORS 4
+    ${CMAKE_SOURCE_DIR}/examples $<TARGET_FILE:alpha_orbits> WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/beam-loads)
+set_tests_properties(beam_loads_program PROPERTIES TIMEOUT 240 PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 milca_test_labels(beam_loads_program fast CLASSES mhd apps
-    TARGETS test_fast_outside neutral_beam wall_heat)
+    TARGETS test_fast_outside neutral_beam wall_heat alpha_orbits)

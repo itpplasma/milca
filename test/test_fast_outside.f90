@@ -25,13 +25,18 @@ end module delayed_return
 !> Ions that leave the plasma of a Solov'ev tokamak and go on in space (docs/fast-ions.md): the same
 !> ions followed in space from their birth have to end at the same time and place.
 program test_fast_outside
-    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64, int64
+    use omp_lib, only: omp_get_thread_num
     use delayed_return, only: delay_t
+    use fortnum_rng, only: rng_t, rng_uniform
+    use milca_beam_stopping, only: beam_stopping_build, beam_cross_section
     use milca_boozer_mc
     use milca_edge_field, only: FIELD_OK
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, MOVE_CENTRE
+    use milca_edge_impurity_mc, only: marker_rng
     use milca_edge_solovev, only: edge_solovev_t, solovev_fit, solovev_jet, solovev_q, SOLOVEV_SN
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
+    use milca_fast_orbits, only: fast_exchange_t
     use milca_fast_outside, only: fast_outside_t, fast_hit_t
     use milca_flux_chart, only: flux_point_t, flux_field
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
@@ -53,7 +58,7 @@ program test_fast_outside
     type(boozer_mc_tally_t) :: tally
     type(mc_plasma_t) :: ions
     type(mc_particle_t) :: particle
-    type(fast_outside_t) :: outside
+    type(fast_outside_t), target :: outside
     type(fast_hit_t), target :: hit(n)
     type(orbit_t) :: o
     type(flux_point_t) :: p
@@ -121,7 +126,170 @@ program test_fast_outside
     end do
     if (lost < n/20 .or. back < 5) error stop 'nothing tested'
     call no_collisions_outside()
+    call centres_outside()
+    call atoms_on_the_wall()
+    call atoms_twice()
 contains
+    !> Ions born in the plasma with their centre outside. The canonical momentum of the particle at
+    !> birth, exact in the field of Solovev, is that of its guiding centre up to the second order of
+    !> the gyration radius over the minor radius, 0.05. A centre on the wrong side is off by 0.1.
+    subroutine centres_outside()
+        real(dp) :: x(3), v(3), born, place(4), field(3), u(3), miss, worst, jet(6)
+        type(rng_t) :: g
+        logical :: lost
+        integer :: on_wall, inside, between, i, m, status
+        type(orbit_t) :: o
+        type(flux_point_t) :: p
+        on_wall = 0; inside = 0; between = 0; worst = 0
+        !$omp parallel do schedule(dynamic) private(x, v, born, place, field, u, miss, jet, g, lost, m, status, o, p) &
+        !$omp reduction(+:on_wall, inside, between) reduction(max:worst)
+        do i = 1, 1500
+            m = 1 + omp_get_thread_num()
+            call chart%evaluate(0.97_dp + 0.03_dp*golden(i, 0.754877666_dp), 2*pi*golden(i, &
+                0.569840291_dp), 2*pi*golden(i, 0.438447187_dp), p)
+            x = p%x
+            call marker_rng(5_int64, i, g)
+            call rng_uniform(g, v(1)); call rng_uniform(g, v(2))
+            v(3) = 2*v(1) - 1
+            v(:2) = sqrt(1 - v(3)**2)*[cos(2*pi*v(2)), sin(2*pi*v(2))]
+            v = speed*v
+            call solovev%eval(x, field, status)
+            o%x = x + deuteron/qe*[v(2)*field(3) - v(3)*field(2), v(3)*field(1) - v(1)*field(3), &
+                v(1)*field(2) - v(2)*field(1)]/dot_product(field, field)
+            call space%find(o%x, u, p, miss)
+            if (miss < 1.0e-3_dp) cycle
+            call solovev_jet(solovev, [hypot(x(1), x(2)), x(3)]/solovev%r0, jet)
+            born = deuteron/qe*(x(1)*v(2) - x(2)*v(1)) + solovev%psi0*jet(1)
+            hit(m) = fast_hit_t()
+            call outside%start(m, x, v, g, place, lost)
+            o%mass = deuteron
+            if (lost) then
+                if (hit(m)%triangle == 0) then
+                    between = between + 1
+                    cycle
+                end if
+                on_wall = on_wall + 1
+                o%x = hit(m)%x
+                o%u = speed*dot_product(hit(m)%direction, direction(hit(m)%x))
+                miss = momentum(o)
+            else
+                inside = inside + 1
+                if (.not. place(1) < 1) error stop 'still outside'
+                call chart%evaluate(sqrt(place(1)), place(2), place(3), p)
+                o%x = p%x; o%u = speed*place(4)
+                miss = momentum(o)
+            end if
+            worst = max(worst, abs(miss - born)/abs(solovev%psi0*solovev%psi_axis))
+        end do
+        !$omp end parallel do
+        print '(a, 3i5, es10.2)', 'centres born outside: on the wall, in the plasma, between, momentum: ', &
+            on_wall, inside, between, worst
+        if (min(on_wall, inside) < 50 .or. between > on_wall + inside) error stop 'no centre outside tested'
+        if (worst > 2.0e-2_dp) error stop 'momentum of a centre born outside'
+    end subroutine centres_outside
+
+    !> Atoms of fast ions in a plasma that is too thin to ionise them: they fly along the tangent
+    !> of a circle with the radius of gyration around the centre, at the pitch of the ion.
+    subroutine atoms_on_the_wall()
+        type(fast_exchange_t) :: exchange
+        real(dp) :: place(3), pitch, field(3), from(3), way(3), radius, worst(3)
+        type(rng_t) :: g
+        logical :: lost
+        integer :: i
+        exchange%space => space; exchange%mass = deuteron; exchange%outside => outside
+        exchange%plasma%rho = [0.0_dp, 1.0_dp]
+        exchange%plasma%density = [1, 1]*1.0e-12_dp; exchange%plasma%temperature = [1.0_dp, 1.0_dp]
+        call beam_stopping_build(2.0_dp, 6, exchange%plasma%stopping, status)
+        worst = 0
+        do i = 1, 200
+            place = [0.6_dp*cos(1.0_dp*i), 0.6_dp*sin(1.0_dp*i), 0.3_dp*i]
+            pitch = 1.9_dp*golden(i, 0.618033989_dp) - 0.95_dp
+            call chart%evaluate(0.6_dp, 1.0_dp*i, 0.3_dp*i, p)
+            from = p%x
+            call solovev%eval(from, field, status)
+            hit(1) = fast_hit_t()
+            call marker_rng(9_int64, i, g)
+            call exchange%flight(1, place, speed, pitch, g, lost)
+            if (.not. lost .or. hit(1)%triangle == 0) error stop 'atom without an end'
+            associate (e => hit(1)%direction, v => wall%v(:, :, hit(1)%triangle))
+                way = hit(1)%x - from
+                way = way - dot_product(way, e)*e
+                radius = deuteron*speed*sqrt(1 - pitch**2)/(qe*norm2(field))
+                worst = max(worst, abs([norm2(way)/radius - 1, dot_product(e, field)/norm2(field) &
+                    - pitch, dot_product(wall%normal(:, hit(1)%triangle), hit(1)%x - v(:, 1))]))
+                if (dot_product(hit(1)%x - from, e) < 0) error stop 'backwards'
+            end associate
+        end do
+        print '(a, 3es10.2)', 'atoms on the wall: distance from the centre, pitch, place: ', worst
+        if (any(worst > [1.0e-4_dp, 1.0e-5_dp, 1.0e-9_dp])) error stop 'atoms on the wall'
+    end subroutine atoms_on_the_wall
+
+    !> Atoms in a uniform plasma: one is ionised again if its random depth is less than the density
+    !> times the cross section times the way in the plasma, which counts every passage in front of
+    !> the wall. The way is measured with the flux of Solovev on the line of the same atom in a thin plasma.
+    subroutine atoms_twice()
+        integer, parameter :: atoms = 1000, points = 1000
+        type(fast_exchange_t) :: exchange(2)
+        type(flux_point_t) :: p
+        real(dp) :: place(3), pitch, from(3), x(3), jet(6), edge, rate, sigma, d(4), u, depth, ways(2), length
+        type(rng_t) :: g
+        logical :: lost, inside, before, again
+        integer :: i, j, k, m, passage, second, other
+        do j = 1, 2
+            exchange(j)%space => space; exchange(j)%mass = deuteron; exchange(j)%outside => outside
+            exchange(j)%plasma%rho = [0.0_dp, 1.0_dp]; exchange(j)%plasma%temperature = [2.0_dp, 2.0_dp]
+            exchange(j)%plasma%density = [1, 1]*merge(1.0e-12_dp, 0.3_dp, j == 1)
+            call beam_stopping_build(2.0_dp, 6, exchange(j)%plasma%stopping, status)
+        end do
+        call beam_cross_section(exchange(2)%plasma%stopping, energy/(2.014_dp*1.0e3_dp*qe), 0.3_dp, 2.0_dp, &
+            exchange(2)%plasma%zeff, sigma, d)
+        rate = 0.3_dp*sigma
+        call chart%evaluate(1.0_dp, 0.5_dp, 0.0_dp, p)
+        call solovev_jet(solovev, [hypot(p%x(1), p%x(2)), p%x(3)]/solovev%r0, jet)
+        edge = jet(1)/solovev%psi_axis
+        second = 0; other = 0
+        !$omp parallel do schedule(dynamic) private(place, pitch, from, x, jet, u, depth, ways, length, g, lost) &
+        !$omp private(inside, before, again, j, k, m, passage, p) reduction(+:second, other)
+        do i = 1, atoms
+            m = 1 + omp_get_thread_num()
+            do j = 1, 2
+                place = [0.9_dp*cos(1.0_dp*i), 0.9_dp*sin(1.0_dp*i), 0.3_dp*i]
+                pitch = 1.9_dp*golden(i, 0.618033989_dp) - 0.95_dp
+                hit(m) = fast_hit_t()
+                call marker_rng(11_int64, i, g)
+                call exchange(j)%flight(m, place, speed, pitch, g, lost)
+                if (j == 2) exit
+                call chart%evaluate(0.9_dp, 1.0_dp*i, 0.3_dp*i, p)
+                from = p%x
+                ! the atom starts at the point of its line next to the centre
+                associate (e => hit(m)%direction)
+                    length = dot_product(hit(m)%x - from, e)
+                    from = hit(m)%x - length*e
+                    ways = 0; passage = 1; before = .false.
+                    do k = 1, points
+                        x = from + (k - 0.5_dp)/points*length*e
+                        call solovev_jet(solovev, [hypot(x(1), x(2)), x(3)]/solovev%r0, jet)
+                        inside = jet(1)/solovev%psi_axis > edge
+                        if (before .and. .not. inside) passage = 2
+                        if (inside) ways(passage) = ways(passage) + length/points
+                        before = inside
+                    end do
+                end associate
+            end do
+            call marker_rng(11_int64, i, g)
+            call rng_uniform(g, u); call rng_uniform(g, u)
+            depth = -log(1 - u)
+            ! the flight finds the edge up to a step, at most three times
+            if (abs(depth - rate*sum(ways)) < 3*rate*exchange(2)%step*space%label%size) cycle
+            again = .not. lost .or. hit(m)%visits > 0
+            if (again .neqv. depth < rate*sum(ways)) other = other + 1
+            if (depth > rate*ways(1) .and. depth < rate*sum(ways)) second = second + 1
+        end do
+        !$omp end parallel do
+        print '(a, 2i5)', 'atoms ionised on their second passage, other end than on the line: ', second, other
+        if (other > 0 .or. second < 10) error stop 'second passage of an atom'
+    end subroutine atoms_twice
+
     ! A hundred times longer outside than inside: the energy lost is that of the collisions inside, where
     ! the slowing-down time is 20 ms and the time 0.05 ms
     subroutine no_collisions_outside()
