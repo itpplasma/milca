@@ -2,7 +2,7 @@
 target_sources(milca_mhd PRIVATE src/generated/milca_neutral_beam_leaves.f90
     src/mhd/flux_line.f90 src/mhd/beam_stopping.f90 src/mhd/fast_ions.f90
     src/mhd/neutral_beam.f90
-    src/mhd/beam_source.f90 src/mhd/wall_heat.f90 src/generated/milca_wall_heat_leaves.f90)
+    src/mhd/beam_source.f90 src/mhd/beam_duct.f90 src/mhd/wall_heat.f90 src/generated/milca_wall_heat_leaves.f90)
 # One fast ion in a uniform plasma, reference of the tests of beams and orbits
 add_library(milca_fast_ion_life STATIC test/support/fast_ion_life.f90)
 add_executable(test_neutral_beam test/test_neutral_beam.f90)
@@ -46,6 +46,10 @@ add_executable(test_beam_loads test/test_beam_loads.f90)
 target_link_libraries(test_beam_loads PRIVATE milca_mhd)
 add_test(NAME beam_loads COMMAND test_beam_loads)
 milca_test_labels(beam_loads fast CLASSES mhd TARGETS test_beam_loads)
+add_executable(test_beam_duct test/test_beam_duct.f90)
+target_link_libraries(test_beam_duct PRIVATE milca_mhd)
+add_test(NAME beam_duct COMMAND test_beam_duct)
+milca_test_labels(beam_duct fast CLASSES mhd TARGETS test_beam_duct)
 if(TARGET gen_wall_heat)
     add_test(NAME wall_heat_leaves_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_wall_heat>
