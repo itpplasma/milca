@@ -402,7 +402,8 @@ the card
    \(D_l\) collisions, electric drift and the constraint of the density, \(U_l\), \(L_l\) streaming and mirror force between
    neighbouring degrees. That is \(n^2\) numbers for \(n\) surface points, in single precision a quarter of the memory of the
    factors on the CPU. \(U_l\), \(L_l\) act as derivatives along \(\theta\) and \(\zeta\) and are not stored;
-2. all drives, and then all transposed right-hand sides, iterate together, so that one pass through the memory serves all;
+2. all drives, and then all transposed right-hand sides, iterate together, so that one pass through the memory serves all. Fluxes at
+   given gradients need one solution with the sum of the drives (`combined`, factors from `surface_drive`);
 3. matrices that do not fit stay in the memory of the host and are copied ahead while the card multiplies.
 
 | Number | Value |
@@ -425,8 +426,7 @@ in the electric field and transposed solutions agree with the CPU within 6e-9 in
 of 1e-10, also with most matrices in the memory of the host. Three stellarators with time, memory and other codes:
 [benchmark](../benchmarks/neoclassical-surfaces/README.md#gpu).
 
-**Limits.** One card. Where the matrices exceed its memory, their copies take most of the time, and a resolved W7-X surface takes longer
-than with SFINCS. Not with `full_local_electric`. The moment form, `dk_mono` and the axisymmetric solvers stay on the CPU.
+**Limits.** One card. Where the matrices exceed its memory, their copies take most of the time. Not with `full_local_electric`. The moment form, `dk_mono` and the axisymmetric solvers stay on the CPU.
 
 #### Effective ripple
 
@@ -727,6 +727,33 @@ Equation with coefficients, both programs and reference values:
 [torus-cloud](https://github.com/itpplasma/plasma-edge/tree/main/cases/particles/torus-cloud).
 
 Sources: Y. Homma et al., Nucl. Fusion 56, 036009 (2016), Eqs. 12–17, 27.
+
+### Gauss points in speed
+
+`collop_gauss_grid(points, ...)`: one polynomial per species through the Gauss points \(x_k\) of the weight \(x^2e^{-x^2}\) on \([0,\infty)\)
+in place of elements on \([0,x_{\max}]\). `neoclassical_surfaces` and `neoclassical_gradient` use 8 of them by default (`options%speeds`),
+24 nodes of 6 elements with `options%elements = 6`.
+
+- Streaming and mirror force carry one power of \(x\), the electric drift none. Their matrices are diagonal in the nodes and exact, since
+  \(N\) points integrate the degree \(2N-1\).
+- Pitch-angle scattering is the full matrix \(\int\phi_i\phi_j\,\nu_D(x)\,x^2e^{-x^2}dx\). On elements \(\nu_D\) stands at the nodes instead. At
+  the Gauss points this loses the exponential convergence, because \(\nu_D\) grows like \(x^{-2}\) to \(x^{-3}\) at small speed.
+- The value at \(x=0\) is free and needs no condensation (next section).
+
+Largest deviation of current, particle and energy fluxes from 40 nodes in elements, in the field of the test `neoclassical_chart_speeds`
+(helical ripple, electric field, both species):
+
+| Points per species | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 24 in 6 elements |
+|---|---|---|---|---|---|---|---|---|
+| full scattering matrix | 4.8e-3 | 2.1e-3 | 3.6e-3 | 7e-4 | 2.6e-4 | 4e-4 | 1.4e-4 | 2.1e-4 |
+| scattering at the nodes | 1.2e-2 | 2.9e-3 | 1.1e-3 | 3.0e-3 | 9e-4 | 7e-4 | 7e-4 | |
+
+In the quasi-axisymmetric field of the [benchmark](../benchmarks/neoclassical-surfaces/README.md) scattering at the nodes gives an ion
+particle flux 63 % too small with 7 points and 10 % with 12, and the full matrix is within 0.1 % with 7.
+
+Related points: [Landreman and Ernst 2013](https://doi.org/10.1016/j.jcp.2013.02.041). From 12 points on the blocks are so badly conditioned
+that the iteration fails in W7-X. Not for the moment form, whose coefficients hold one speed each, a potential on the surface,
+`full_local_electric` and prescribed partners.
 
 ### Isotropic part at zero speed
 

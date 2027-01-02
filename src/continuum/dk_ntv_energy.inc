@@ -453,8 +453,11 @@
         if (st /= COLLOP_OK) return
         call scaled_rows(e, op, species, e%full)
     end if
+    status = NTV_OK
+    if (grid%gauss) return
     ! Pitch-angle scattering lumped like the kinetic masses: nu_D at the
     ! nodes in place of its Galerkin matrix.
+    status = NTV_SINGULAR
     call collop_build(species, lnlambda, grid, COLLOP_LORENTZ, n_leg - 1, op, st)
     if (st /= COLLOP_OK) return
     call scaled_rows(e, op, species, lorentz)
@@ -474,7 +477,8 @@
     !> On request, in the unit-streaming normalisation rows/ratio: energy(k,
     !> kk, a) the energy scattering (the test-particle rows of l = 0),
     !> field(k, kk, a, b, l) the field-particle part and nu(k, a) the lumped
-    !> deflection rate, the test-particle rows being energy - l (l + 1)/2 nu;
+    !> deflection rate, the test-particle rows being energy - l (l + 1)/2 nu
+    !> (not on collop_gauss_grid, where nu couples the nodes);
     !> energy_w(p, k, kk, a) and field_w(p, k, kk, a, b, l) the same two parts
     !> with the speed basis function of grid node p = 1..n inside the speed
     !> integral, for an energy-dependent measure (their sums over p are energy
@@ -535,6 +539,10 @@
             if (l == 1) cycle
             rows(:, :, :, :, l) = 0
             do a = 1, e%ns
+                if (grid%gauss) then
+                    rows(:, :, a, a, l) = l*(l + 1)/2*(e%pre(:, :, a, a, 1) - e%pre(:, :, a, a, 0))
+                    cycle
+                end if
                 do k = 1, e%nx
                     rows(k, k, a, a, l) = l*(l + 1)/2*(e%pre(k, k, a, a, 1) - e%pre(k, k, a, a, 0))
                 end do

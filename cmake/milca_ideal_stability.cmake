@@ -824,7 +824,7 @@ target_sources(milca_ideal_vmec PRIVATE src/import/neoclassical_chart.f90
     src/import/steady_plasma.f90 src/import/plasma_evolution.f90)
 add_executable(test_neoclassical_chart test/test_neoclassical_chart.f90)
 target_link_libraries(test_neoclassical_chart PRIVATE milca_ideal_vmec)
-foreach(case symmetry ambipolar steady ions)
+foreach(case symmetry ambipolar steady ions speeds)
     add_test(NAME neoclassical_chart_${case} COMMAND test_neoclassical_chart ${case})
     set_tests_properties(neoclassical_chart_${case} PROPERTIES TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)

@@ -9,10 +9,11 @@ program neoclassical_gradient_program
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_bootstrap_current, only: bootstrap_plasma_t
     use milca_neoclassical_chart, only: neoclassical_surfaces, neoclassical_options_t, &
-        neoclassical_surface_t, neoclassical_geometry, neoclassical_profiles
+        neoclassical_surface_t, neoclassical_geometry, neoclassical_profiles, neoclassical_speeds, &
+        neoclassical_coarser
     use milca_dk_ambipolar, only: ambipolar_surface_t, ambipolar_point_t, ambipolar_current, &
-        ambipolar_root_t, ambipolar_refine, coarser_resolution, COARSER, AMBIPOLAR_OK
-    use milca_dk_collop, only: collop_make_grid, COLLOP_FULL, COLLOP_MOMENTUM
+        ambipolar_root_t, ambipolar_refine, COARSER, AMBIPOLAR_OK
+    use milca_dk_collop, only: COLLOP_FULL, COLLOP_MOMENTUM
     use milca_dk_moment, only: moment_table_t, moment_table, moment_rows_t, full_collisions, &
         MOMENT_OK
     use milca_dk_moment_gradient, only: moment_gradient_t, moment_flux_gradient, &
@@ -67,6 +68,8 @@ program neoclassical_gradient_program
     if (s(1) <= 0 .or. s(1) > 1) call fail('surface outside of 0 < s <= 1')
     if (collisions /= 'full' .and. collisions /= 'momentum') call fail('collisions: full or momentum')
     if (moment .and. options%gpu%bits /= 0) call fail('the moment form runs on the CPU only')
+    ! Its speeds do not couple by scattering, which the Gauss points need
+    if (moment .and. options%elements == 0) options%elements = 6
     call vmec_flux_read(trim(equilibrium), 1.0_dp, source, status, reason)
     if (status /= 0) call fail(trim(equilibrium)//': '//trim(reason))
     nfp = source%state%nfp
@@ -111,7 +114,7 @@ contains
     subroutine surface_of(opt)
         ! Surface, profiles and speed grid with the resolution opt
         type(neoclassical_options_t), intent(in) :: opt
-        call collop_make_grid(opt%speed, opt%elements, opt%order, base%grid, status)
+        call neoclassical_speeds(opt, base%grid, status)
         if (status /= 0) call fail('speed grid')
         base%n_leg = opt%legendre; base%gpu = opt%gpu
         base%model = merge(COLLOP_FULL, COLLOP_MOMENTUM, collisions == 'full')
@@ -145,8 +148,7 @@ contains
         allocate (band(targets, count_ + 1), source=0.0_dp)
         do direction = 1, COARSER
             given = options; er = field
-            call coarser_resolution(direction, given%ntheta, given%nzeta, given%legendre, &
-                given%elements, status)
+            call neoclassical_coarser(direction, given, status)
             if (status /= 0) call fail('the resolution is the lowest')
             call surface_of(given)
             call derive()

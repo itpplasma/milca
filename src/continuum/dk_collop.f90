@@ -34,7 +34,7 @@ module milca_dk_collop
     implicit none
     private
     public :: collop_species_t, collop_grid_t, collop_t
-    public :: collop_make_grid, collop_build, collop_build_jvp, collop_mass
+    public :: collop_make_grid, collop_gauss_grid, collop_build, collop_build_jvp, collop_mass
     public :: collop_basis, collop_nuhat, collop_vth, collop_deflection, collop_moments, collop_weighted
     integer, parameter, public :: COLLOP_LORENTZ = 1, COLLOP_TEST_PARTICLE = 2, &
         COLLOP_FULL = 3, COLLOP_KROOK = 4
@@ -65,6 +65,7 @@ module milca_dk_collop
     type :: collop_grid_t
         integer :: order = 0, nelem = 0, n = 0
         real(dp), allocatable :: edges(:), x(:), w(:), xi(:), d(:, :)
+        logical :: gauss = .false. !! collop_gauss_grid
     end type
 
     type :: collop_t
@@ -123,6 +124,81 @@ contains
         status = COLLOP_OK
     end subroutine collop_make_grid
 
+    !> Gauss points of the weight x^2 exp(-x^2) on [0, oo) behind x = 0, for one polynomial of degree
+    !! points - 1. With them the lumped streaming int phi_i phi_j x^3 exp(-x^2) dx and the electric
+    !! drift with x^2 are exact. Solvers leave out the first node, which has no basis function here, so
+    !! that the value at x = 0 is free. Pitch-angle scattering must not be lumped: nu_D ~ 1/x^3 is no
+    !! polynomial, and the convergence falls from exponential to algebraic (collision_part). Similar
+    !! points: Landreman and Ernst 2013, doi:10.1016/j.jcp.2013.02.041.
+    subroutine collop_gauss_grid(points, grid, status)
+        integer, intent(in) :: points
+        type(collop_grid_t), intent(out) :: grid
+        integer, intent(out) :: status
+        real(dp), parameter :: top = 12 !! exp(-x^2) is below rounding
+        real(dp), allocatable :: x(:), w(:), p(:), before(:), next(:)
+        real(dp) :: a(points), b(points), zero(0:points + 1, 0:points), low, high, middle, norm, last
+        integer :: k, j, it
+        status = COLLOP_BAD_INPUT
+        if (points < 3) return
+        call panel_rule([0.0_dp, top], x, w)
+        w = w*x**2*exp(-x**2)
+        ! Recurrence p_k+1 = (x - a) p_k - b p_k-1 (Stieltjes)
+        allocate (p(size(x)), source=1.0_dp)
+        allocate (before(size(x)), source=0.0_dp)
+        last = 1
+        do k = 1, points
+            norm = sum(w*p**2)
+            a(k) = sum(w*x*p**2)/norm
+            b(k) = merge(0.0_dp, norm/last, k == 1)
+            next = (x - a(k))*p - b(k)*before
+            before = p; p = next; last = norm
+        end do
+        ! The zeros of a degree lie between those of the one below
+        zero = top; zero(0, :) = 0
+        do k = 1, points
+            do j = 1, k
+                low = zero(j - 1, k - 1); high = zero(j, k - 1)
+                do it = 1, 60
+                    middle = (low + high)/2
+                    if ((value(k, middle) > 0) .eqv. (mod(k - j, 2) == 0)) then
+                        high = middle
+                    else
+                        low = middle
+                    end if
+                end do
+                zero(j, k) = (low + high)/2
+            end do
+        end do
+        grid%gauss = .true.
+        grid%nelem = 1; grid%order = points + 1; grid%n = points + 1
+        grid%x = zero(0:points, points)
+        allocate (grid%edges(0:1), grid%d(grid%n, grid%n), grid%w(grid%n), source=0.0_dp)
+        grid%edges(1) = grid%x(grid%n)
+        grid%xi = 2*grid%x/grid%edges(1) - 1
+        call lagrange_differentiation_matrix(points, grid%xi(2:), grid%d(2:, 2:))
+        ! Weights of int dx, as for the elements
+        do j = 2, grid%n
+            p = 1
+            do k = 2, grid%n
+                if (k /= j) p = p*(x - grid%x(k))/(grid%x(j) - grid%x(k))
+            end do
+            grid%w(j) = sum(w*p)/(grid%x(j)**2*exp(-grid%x(j)**2))
+        end do
+        status = COLLOP_OK
+    contains
+        pure real(dp) function value(k, at)
+            integer, intent(in) :: k
+            real(dp), intent(in) :: at
+            real(dp) :: below, above
+            integer :: i
+            value = 1; below = 0
+            do i = 1, k
+                above = (at - a(i))*value - b(i)*below
+                below = value; value = above
+            end do
+        end function value
+    end subroutine collop_gauss_grid
+
     pure real(dp) function element_point(grid, e, xi)
         type(collop_grid_t), intent(in) :: grid
         integer, intent(in) :: e
@@ -139,7 +215,7 @@ contains
         integer, intent(out) :: first
         real(dp), intent(out) :: phi(:), dphi(:)
         real(dp) :: xi, h
-        integer :: e
+        integer :: e, k
         phi = 0
         dphi = 0
         first = 1
@@ -151,7 +227,8 @@ contains
         end do
         h = grid%edges(e) - grid%edges(e - 1)
         xi = 2*(x - grid%edges(e - 1))/h - 1
-        call lagrange_weights(grid%order, xi, grid%xi, phi)
+        k = merge(2, 1, grid%gauss)
+        call lagrange_weights(grid%order - k + 1, xi, grid%xi(k:), phi(k:grid%order))
         dphi = matmul(phi, grid%d)*2/h
         first = (e - 1)*(grid%order - 1) + 1
     end subroutine collop_basis

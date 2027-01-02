@@ -670,6 +670,10 @@ l = turns <|phi|^2>/max |phi|^2,    p_j = gamma_j^2/sum_i gamma_i^2.            
   which takes 18 % of the intensity.
 - All wave numbers of a line take 170 processor seconds in W7-X and 300 to 600 in LHD with two kinetic species and collisions.
   Following the modes of a near state costs a small part of it.
+- The solver stays on the CPU. Products of complex matrices take 27 % of it (`test_profile_turbulence`, 8 threads), so an infinitely fast card for them
+  would save a factor of 1.4. The rest are exponentials along the orbits and small factorisations, in double precision like the products.
+  At products of 128 x 16 to 128 x 64 over 512 velocities an RTX PRO 6000 reaches 1.0 to 1.4 TFlop/s in double precision, as 16 cores of an EPYC 9455
+  (1.0 to 1.1). In single precision it reaches 12 to 35 TFlop/s, which would serve start values of the search only and is not built.
 
 | Nonlinear runs | | Runs | Median ratio, ions / electrons | rms factor, ions / electrons |
 |---|---|---|---|---|

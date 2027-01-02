@@ -121,7 +121,7 @@ $$
 
 `neoclassical_surfaces` prints an error in front of its table. `neoclassical_gradient`, `dk_ambipolar_profile` and
 `dk_energy_table` print theirs by the same rule (`coarser_resolution`): twice the sum of the changes with two thirds of the
-points on the surface, two thirds of the polynomials in \(\xi\) and one element less in speed, each on its own, since
+points on the surface, two thirds of the polynomials in \(\xi\) and one Gauss point or element less in speed, each on its own, since
 together they may cancel. While the polynomials do not resolve the layer at the trapped orbits, the error falls with
 the inverse of their number, and the change is half of it. The estimate is no bound. It leaves out the equilibrium, the
 harmonics of the Boozer angles and the models. A field taken as symmetric loses the fluxes of its asymmetry, which
