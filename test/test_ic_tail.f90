@@ -7,7 +7,7 @@ module ic_tail_cases
     use milca_ic_tail
     implicit none
     private
-    public :: isotropic, absorption, steady, anisotropic, moment, weights, converged
+    public :: isotropic, absorption, steady, anisotropic, moment, weights, converged, slopes
     type(ic_species_t), parameter :: electron = ic_species_t(-1.0_dp, IC_ME), &
         deuteron = ic_species_t(1.0_dp, 2.013553_dp*IC_U), proton = ic_species_t(1.0_dp, &
         1.007276_dp*IC_U)
@@ -292,6 +292,80 @@ contains
                 /r(2)%collisional(1) - 1) < 2.0e-3_dp, 'converged energy and powers')
         end do
     end subroutine converged
+
+    subroutine slopes()
+        !! Derivatives of energy, pressures, factor and powers against differences of two solutions on one
+        !! mesh, for given amplitudes and for a given power. Slow electrons alone: derivatives of (7)
+        type(tail_result_t) :: r, up, down
+        type(tail_slopes_t) :: o
+        type(tail_grid_t) :: grid
+        type(tail_background_t) :: b(2), one(1)
+        real(dp), parameter :: step = 1.0e-4_dp, power = 5.0e5_dp, te = 2.0e4_dp
+        real(dp) :: exact(6), d(6), x(8), worst, time, heat
+        integer :: i, mode
+        grid%speeds = 14; grid%pitches = 5; grid%largest = 1.5e6_dp
+        b = plasma(5.0e3_dp, 4.0e3_dp)
+        do mode = 1, 2
+            x = [minority, merge(1.0_dp, power, mode == 1), b%density, b%temperature, b%logarithm]
+            call solve(x, r, o)
+            call require(r%status == 0, 'solution')
+            worst = 0
+            do i = 1, 8
+                x(i) = x(i)*(1 + step); call solve(x, up)
+                x(i) = x(i)*(1 - step)/(1 + step); call solve(x, down)
+                x(i) = x(i)/(1 - step)
+                d = (values(up) - values(down))/(2*step)
+                select case (i)
+                case (1); exact = o%density
+                case (2); exact = o%drive
+                case (3:4); exact = o%background(:, i - 2)
+                case (5:6); exact = o%temperature(:, i - 4)
+                case (7:8); exact = o%logarithm(:, i - 6)
+                end select
+                exact = exact*x(i)
+                print '(a, 2i2, 6f11.7)', 'mode, input, d ln', mode, i, exact/values(r)
+                worst = max(worst, maxval(abs(exact - d)/values(r)))
+            end do
+            print '(a, es9.2)', 'largest error over the value', worst
+            call require(worst < 1.0e-5_dp, 'derivatives against differences')
+        end do
+        one = [tail_background(electron, n0, te, n0, te, proton)]
+        time = 3*(2*pi)**1.5_dp*IC_EPS0**2*proton%mass*(te*IC_E)**1.5_dp/(sqrt(IC_ME)*IC_E**4*n0*one(1)%logarithm)
+        heat = 3.0e4_dp
+        call tail_solve(proton, minority, one, tail_uniform(3.0_dp), [wave_at(3.0_dp, 1, 0.0_dp, 0.0_dp, 1.0_dp, &
+            0.0_dp)], tail_grid_t(), r, heat, o)
+        d(:4) = [o%drive(1)/(time/2), o%temperature(1, 1)/(1.5_dp*minority*IC_E + 0.75_dp*heat*time/te), &
+            o%logarithm(1, 1)/(-heat*time/2/one(1)%logarithm), o%background(1, 1)/(-heat*time/2/n0)]
+        print '(a, 4f9.5)', 'derivatives of (7) in power, temperature, logarithm, density of the electrons', d(:4)
+        ! Terms of the order of v^2/v_e^2, as in the other limits
+        call require(all(abs(d(:4) - 1) < 9*r%energy/minority/(te*IC_E)*IC_ME/proton%mass), 'derivatives of (7)')
+    contains
+        function values(q) result(v)
+            type(tail_result_t), intent(in) :: q
+            real(dp) :: v(6)
+            v = [q%energy, q%parallel, q%perpendicular, q%factor, q%collisional]
+        end function values
+
+        subroutine solve(x, q, slope)
+            !! mode 1: amplitudes that grow with the root of the factor x(2)
+            real(dp), intent(in) :: x(:)
+            type(tail_result_t), intent(out) :: q
+            type(tail_slopes_t), intent(out), optional :: slope
+            type(tail_background_t) :: c(2)
+            real(dp) :: size_
+            c = b
+            c%density = x(3:4); c%temperature = x(5:6); c%logarithm = x(7:8)
+            size_ = merge(2.0e3_dp*sqrt(x(2)), 1.0_dp, mode == 1)
+            if (mode == 1) then
+                call tail_solve(proton, x(1), c, circle(0.2_dp, 200), [wave_at(2.9_dp, 1, 6.0_dp, 50.0_dp, size_, &
+                    size_/2)], grid, q, slopes=slope)
+                q%factor = x(2)
+            else
+                call tail_solve(proton, x(1), c, circle(0.2_dp, 200), [wave_at(2.9_dp, 1, 6.0_dp, 50.0_dp, size_, &
+                    size_/2)], grid, q, x(2), slope)
+            end if
+        end subroutine solve
+    end subroutine slopes
 end module ic_tail_cases
 
 program test_ic_tail
@@ -314,6 +388,8 @@ program test_ic_tail
         call weights()
     case ('converged')
         call converged()
+    case ('slopes')
+        call slopes()
     case default
         error stop 'unknown case'
     end select

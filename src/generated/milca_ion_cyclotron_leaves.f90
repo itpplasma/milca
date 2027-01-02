@@ -72,6 +72,84 @@ pure elemental subroutine ic_collision(gam, v, vb, r, er, energy, friction, scat
 end subroutine ic_collision
 
 
+pure elemental subroutine ic_collision_jvp(gam, v, vb, r, er, dgam, dv, dvb, dr, der, denergy, &
+        dfriction, dscatter)
+    real(dp), intent(in) :: gam, v, vb, r, er, dgam, dv, dvb, dr, der
+    real(dp), intent(out) :: denergy, dfriction, dscatter
+    real(dp) :: inv_vb, inv_vb_v, inv_vb_v_sq, exp_neg_inv_vb_v_sq, dv_m_inv_vb_v_dvb, &
+        two_inv_sqrt_pi, four_inv_sqrt_pi, der_m_prod, der_m_prod_vb, prod, er_vb_m_prod_v, inv_v, &
+        inv_v_dv_m_inv_vb_v_dvb, two_gam, dgam_m_inv_v_dv_gam, inv_v_sq, inv_v_sq_vb, half_inv_v, &
+        er_m_prod_inv_vb_v
+
+    inv_vb = 1.0_dp/vb
+    inv_vb_v = inv_vb*v
+    inv_vb_v_sq = inv_vb_v**2
+    exp_neg_inv_vb_v_sq = exp(-inv_vb_v_sq)
+    dv_m_inv_vb_v_dvb = dv - inv_vb_v*dvb
+    two_inv_sqrt_pi = 1.1283791670955126_dp
+    four_inv_sqrt_pi = 2.256758334191025_dp
+    der_m_prod = der - inv_vb*exp_neg_inv_vb_v_sq*dv_m_inv_vb_v_dvb*(two_inv_sqrt_pi - inv_vb_v_sq* &
+        four_inv_sqrt_pi)
+    der_m_prod_vb = der_m_prod*vb
+    prod = exp_neg_inv_vb_v_sq*two_inv_sqrt_pi
+    er_vb_m_prod_v = er*vb - prod*v
+    inv_v = 1.0_dp/v
+    inv_v_dv_m_inv_vb_v_dvb = inv_v*dv_m_inv_vb_v_dvb
+    two_gam = gam*2
+    dgam_m_inv_v_dv_gam = dgam - inv_v*dv*gam
+    inv_v_sq = inv_v**2
+    inv_v_sq_vb = inv_v_sq*vb
+    half_inv_v = inv_v*0.5_dp
+    er_m_prod_inv_vb_v = er - prod*inv_vb_v
+    denergy = inv_v_sq_vb*half_inv_v*(der_m_prod_vb*gam - er_vb_m_prod_v*(inv_v_dv_m_inv_vb_v_dvb* &
+        two_gam - dgam_m_inv_v_dv_gam))
+    dfriction = inv_v_sq*(er_m_prod_inv_vb_v*dr*gam + r*(er_m_prod_inv_vb_v*(dgam - two_gam* &
+        (inv_v_dv_m_inv_vb_v_dvb + inv_vb*dvb)) + der_m_prod*gam))
+    dscatter = half_inv_v*(dgam_m_inv_v_dv_gam*(er - er_vb_m_prod_v*inv_v_sq_vb*0.5_dp) + gam*(der - &
+        inv_v_sq_vb*(der_m_prod_vb*0.5_dp - er_vb_m_prod_v*inv_v_dv_m_inv_vb_v_dvb)))
+
+end subroutine ic_collision_jvp
+
+
+pure elemental subroutine ic_collision_vjp(gam, v, vb, r, er, benergy, bfriction, bscatter, ggam, &
+        gv, gvb, gr, ger)
+    real(dp), intent(in) :: gam, v, vb, r, er, benergy, bfriction, bscatter
+    real(dp), intent(out) :: ggam, gv, gvb, gr, ger
+    real(dp) :: inv_v, inv_v_sq, inv_vb, inv_vb_sq, two_inv_sqrt_pi, prod, vb_er_vb_m_prod_v, &
+        prod_2, prod_3, prod_4, inv_vb_prod, er_m_inv_vb_prod_v, bfriction_r, prod_5, total, vb_sq, &
+        total_vb_sq, total_2, inv_vb_prod_total_2, inv_v_total_2
+
+    inv_v = 1.0_dp/v
+    inv_v_sq = inv_v**2
+    inv_vb = 1.0_dp/vb
+    inv_vb_sq = inv_vb**2
+    two_inv_sqrt_pi = 1.1283791670955126_dp
+    prod = two_inv_sqrt_pi*exp(-inv_vb_sq*v**2)
+    vb_er_vb_m_prod_v = vb*(er*vb - prod*v)
+    prod_2 = inv_v_sq*vb_er_vb_m_prod_v
+    prod_3 = bscatter*(er - prod_2*0.5_dp)*0.5_dp
+    prod_4 = inv_v*vb_er_vb_m_prod_v*benergy
+    inv_vb_prod = inv_vb*prod
+    er_m_inv_vb_prod_v = er - inv_vb_prod*v
+    bfriction_r = bfriction*r
+    prod_5 = er_m_inv_vb_prod_v*bfriction_r
+    total = bscatter*0.25_dp - benergy*0.5_dp
+    vb_sq = vb**2
+    total_vb_sq = total*vb_sq
+    total_2 = bfriction_r - inv_v*total_vb_sq
+    inv_vb_prod_total_2 = inv_vb_prod*total_2
+    inv_v_total_2 = inv_v*total_2
+    ggam = inv_v*(prod_3 + inv_v*(prod_5 + prod_4*0.5_dp))
+    gv = gam*(inv_vb_sq*(inv_vb_prod_total_2 - inv_v*vb_sq*prod_2*(bfriction_r*inv_vb_sq - inv_v* &
+        total))*2 - inv_v_sq*(inv_vb_prod_total_2 + prod_3 + inv_v*prod_4*0.5_dp))
+    gvb = -inv_vb*gam*(prod_5*inv_v_sq*2 - inv_vb*(inv_v_total_2*prod + inv_vb*(inv_vb_prod* &
+        (total_vb_sq - bfriction_r*v) + total_2*prod_2)*2))
+    gr = er_m_inv_vb_prod_v*inv_v_sq*bfriction*gam
+    ger = inv_v*gam*(inv_v_total_2 + bscatter*0.5_dp)
+
+end subroutine ic_collision_vjp
+
+
 pure elemental subroutine ic_segment(x, h, s1, s2, share, volume, scatter, parallel)
     real(dp), intent(in) :: x, h, s1, s2, share
     real(dp), intent(out) :: volume, scatter, parallel

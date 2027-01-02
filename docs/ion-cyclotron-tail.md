@@ -90,6 +90,8 @@ for every distribution. In a uniform field the kicks act across it, and $p_\para
 | `moment` | (9) in a field that varies by 50 % along the line, resonance at 2.9 and 3.3 T | 0.08, 0.03 % |
 | `weights` | (2) by a smooth quadrature, passing and trapped | 6e-5 |
 | `converged` | mesh with twice the steps that ends at 1.5 times the energy: energy and power to electrons, harmonics 1, 2 | 0.1 % |
+| `slopes` | derivatives against differences of two solutions, for given power and for given amplitudes | 5e-8 |
+| `slopes` | derivatives of (7) in $P$, $T_e$, $\ln\Lambda$ and $n_e$ | 0.3 to 0.6 % |
 | `ion_cyclotron_tail_weak` | 1 W: the shares of the wave stay those of the Maxwellian | 3e-5 |
 | `ion_cyclotron_tail_profiles` | profiles for the transport against the absorbed power and the ledger | 1e-8 |
 | the same | power to the electrons in the four inner shells against $2W/\tau_s$ with the slowing-down time of Spitzer, for any distribution slower than the electrons | 3 % |
@@ -111,7 +113,13 @@ It checks the direction of the kicks and the scattering of passing and trapped i
 
 ## Derivatives
 
-The solution of (1) is a smooth function of densities, temperatures and amplitudes while the mesh stays. A derivative needs one more solution with the same factors. It is not implemented.
+The solution of (1) is a smooth function of densities, temperatures and amplitudes while the mesh stays. With the matrix $A=C+FH$ of collisions and heating, $F$ the factor on the squared amplitudes,
+
+$$A\,\delta f=-(\delta C+\delta F\,H)f,\qquad \int\delta f\,d^3v=\delta n,\qquad \delta(F\,g\cdot f)=\delta P, \tag{10}$$
+
+with the absorbed power $F\,g\cdot f$. $A$ is already factored, so that all derivatives together cost less than the solution. `tail_solve` returns them in `slopes`: energy, both pressures, $F$ and the power to every background,
+each in $n$, in $P$ (or in $F$ with given amplitudes) and in density, temperature and Coulomb logarithm of every background. The mesh is that of the solution. In `slopes` of the tests with 5 % hydrogen and
+0.5 MW/m³ the energy grows as $P^{1.47}$, and the power to the electrons as $P^{1.55}$.
 
 ## Open points
 

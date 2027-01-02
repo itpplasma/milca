@@ -10,10 +10,10 @@ module milca_ic_tail
     use milca_beam_fusion, only: slowing_time
     use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
     use milca_ic_dielectric, only: IC_C, IC_E, IC_EPS0, IC_U, ic_species_t
-    use milca_ion_cyclotron_leaves, only: ic_collision, ic_segment, ic_direction
+    use milca_ion_cyclotron_leaves, only: ic_collision, ic_collision_jvp, ic_segment, ic_direction
     implicit none
     private
-    public :: tail_background_t, tail_surface_t, tail_wave_t, tail_grid_t, tail_result_t
+    public :: tail_background_t, tail_surface_t, tail_wave_t, tail_grid_t, tail_result_t, tail_slopes_t
     public :: tail_background, tail_uniform, tail_surface, tail_solve, tail_weights, tail_heating
     public :: tail_value
 
@@ -61,6 +61,15 @@ module milca_ic_tail
         real(dp) :: energy = 0, parallel = 0, perpendicular = 0 !! [J/m^3], pressures [Pa]
         real(dp) :: largest = 0 !! Value of f at the largest speed over that at rest. Not small: cut
     end type tail_result_t
+
+    !> Derivatives with the mesh of the solution. Rows: energy, pressure along and across the field, factor on the
+    !> squared amplitudes, power to every background. Columns of the last three: backgrounds
+    type :: tail_slopes_t
+        real(dp), allocatable :: density(:) !! In that of the heated ions
+        !> In the absorbed power, or in the factor if the amplitudes are given
+        real(dp), allocatable :: drive(:)
+        real(dp), allocatable :: background(:, :), temperature(:, :), logarithm(:, :)
+    end type tail_slopes_t
 contains
     type(tail_background_t) function tail_background(species, density, temperature, electrons, &
             electron_temperature, ion) result(o)
@@ -191,7 +200,7 @@ contains
         end function amplitude
     end function tail_heating
 
-    subroutine tail_solve(species, density, backgrounds, surface, waves, grid, result, power)
+    subroutine tail_solve(species, density, backgrounds, surface, waves, grid, result, power, slopes)
         !! For the amplitudes of the wave, or for the absorbed power [W/m^3], which then sets their
         !! common factor
         type(ic_species_t), intent(in) :: species
@@ -202,6 +211,9 @@ contains
         type(tail_grid_t), intent(in) :: grid
         type(tail_result_t), intent(out) :: result
         real(dp), intent(in), optional :: power
+        type(tail_slopes_t), intent(out), optional :: slopes
+        real(dp), allocatable :: matrix(:, :)
+        integer, allocatable :: pivot(:)
         real(dp), allocatable :: node(:), deriv(:, :), value(:, :), y(:), w(:)
         real(dp), allocatable :: collide(:, :), heat(:, :), volume(:), push(:, :), gain(:), along(:)
         real(dp) :: unit, top, hot, s0, s1, p0, p1, s2, stix
@@ -249,6 +261,7 @@ contains
         end if
         result%absorbed = p1
         result%defect = (p1 - sum(result%collisional))/max(abs(p1), tiny(1.0_dp))
+        if (present(slopes) .and. result%status == 0) call differentiate(slopes)
     contains
         real(dp) function slowing(e) result(t)
             ! Time of (7) on the electrons [s]
@@ -464,21 +477,20 @@ contains
         subroutine steady(factor, absorbed)
             real(dp), intent(in) :: factor
             real(dp), intent(out) :: absorbed
-            real(dp), allocatable :: a(:, :), b(:, :)
-            integer, allocatable :: pivot(:)
+            real(dp), allocatable :: b(:, :)
             integer :: info, col
             real(dp) :: scale
-            a = collide + factor*heat
+            matrix = collide + factor*heat
             ! The rows add up to zero, so that the first one is free for f(0) = 1
             do col = 1, band + 1
-                a(2*band + 2 - col, col) = 0
+                matrix(2*band + 2 - col, col) = 0
             end do
-            scale = maxval(abs(a))
-            a(2*band + 1, 1) = scale
+            scale = maxval(abs(matrix))
+            matrix(2*band + 1, 1) = scale
             allocate (b(n, 1), source=0.0_dp); b(1, 1) = scale
-            allocate (pivot(n))
-            call fortnum_dgbtrf(n, n, band, band, a, 3*band + 1, pivot, info)
-            if (info == 0) call fortnum_dgbtrs('N', n, band, band, 1, a, 3*band + 1, pivot, b, n, info)
+            if (.not. allocated(pivot)) allocate (pivot(n))
+            call fortnum_dgbtrf(n, n, band, band, matrix, 3*band + 1, pivot, info)
+            if (info == 0) call fortnum_dgbtrs('N', n, band, band, 1, matrix, 3*band + 1, pivot, b, n, info)
             result%status = info
             absorbed = 0
             if (info /= 0) return
@@ -493,6 +505,145 @@ contains
             result%perpendicular = result%energy - result%parallel/2
             result%largest = maxval(abs(result%f(:, nv)))/result%f(1, 1)
         end subroutine steady
+
+        subroutine differentiate(o)
+            ! Derivative of the equations at the solution f, with the factors of its last step: the matrix
+            ! is the same, the change of its coefficients times f goes to the right-hand side. The first
+            ! row is f(0) = 1 of the scaled solution, and any multiple of f keeps it: the density fixes it
+            type(tail_slopes_t), intent(out) :: o
+            real(dp), allocatable :: change(:, :), direct(:, :), df(:, :), out(:, :), f(:)
+            real(dp) :: dfactor
+            integer :: info, k, s, rows, kinds
+            kinds = size(backgrounds); rows = 4 + kinds
+            f = reshape(result%f, [n])
+            ! Columns: density, temperature and logarithm of every background, then the factor
+            allocate (change(n, 3*kinds + 1), direct(kinds, 3*kinds), source=0.0_dp)
+            call collisions_changed(f, change, direct)
+            call band_times(heat, f, change(:, 3*kinds + 1))
+            df = -change
+            df(1, :) = 0
+            call fortnum_dgbtrs('N', n, band, band, size(df, 2), matrix, 3*band + 1, pivot, df, n, info)
+            if (info /= 0) then
+                result%status = info
+                return
+            end if
+            allocate (out(rows, 3*kinds + 1))
+            do k = 1, size(df, 2)
+                df(:, k) = df(:, k) - dot_product(volume, df(:, k))/density*f
+                out(:, k) = moments(df(:, k))
+                if (k <= 3*kinds) out(5:, k) = out(5:, k) + direct(:, k)
+            end do
+            allocate (o%density(rows), o%drive(rows), o%background(rows, kinds), o%temperature(rows, kinds), &
+                o%logarithm(rows, kinds))
+            ! Equations are linear in f: all but the factor grow with the density
+            o%density = moments(f)/density
+            o%drive = out(:, 3*kinds + 1)
+            o%drive(4) = 1
+            if (present(power)) then
+                ! The factor follows from factor gain.f = power
+                dfactor = 1/(dot_product(gain, f) + result%factor*dot_product(gain, df(:, 3*kinds + 1)))
+                o%drive = o%drive*dfactor
+                o%density = o%density - o%drive*power/density
+            end if
+            do k = 1, 3*kinds
+                s = mod(k - 1, kinds) + 1
+                if (present(power)) out(:, k) = out(:, k) - o%drive*result%factor*dot_product(gain, df(:, k))
+                if (k <= kinds) o%background(:, s) = out(:, k)
+                if (k > kinds .and. k <= 2*kinds) o%temperature(:, s) = out(:, k)
+                if (k > 2*kinds) o%logarithm(:, s) = out(:, k)
+            end do
+        end subroutine differentiate
+
+        function moments(g) result(m)
+            ! Energy, pressures, nothing for the factor, power to the backgrounds: linear in f
+            real(dp), intent(in) :: g(:)
+            real(dp) :: m(4 + size(backgrounds))
+            m(1) = species%mass/2*dot_product(volume*reshape(spread(result%v**2, 1, nx), [n]), g)
+            m(2) = dot_product(along, g); m(3) = m(1) - m(2)/2; m(4) = 0
+            m(5:) = matmul(g, push)
+        end function moments
+
+        subroutine band_times(a, f, y)
+            real(dp), intent(in) :: a(:, :), f(:)
+            real(dp), intent(out) :: y(:)
+            integer :: col, low, high
+            y = 0
+            do col = 1, n
+                low = max(1, col - band); high = min(n, col + band)
+                y(low:high) = y(low:high) + a(2*band + 1 + low - col:2*band + 1 + high - col, col)*f(col)
+            end do
+        end subroutine band_times
+
+        subroutine collisions_changed(f, change, direct)
+            ! Collisions in the weak form of assemble on f, with the derivatives of the coefficients of one
+            ! background in its density, temperature and logarithm. direct: of its power at this f
+            real(dp), intent(in) :: f(:)
+            real(dp), intent(out) :: change(:, :), direct(:, :)
+            real(dp) :: z(size(y)), wz(size(y)), vz(size(y), p + 1), dz(size(y), p + 1), &
+                g(3, size(y), grid%pitches), v, x, hv, hx, weight, &
+                thermal, ratio, gamma, e, rate(3, size(backgrounds), 3), nodes(p + 1, p + 1), f_0, f_v, f_x, flux(2), &
+                unused(3)
+            integer :: i, j, k, l, b, c, d, s, q, row, kinds
+            kinds = size(backgrounds)
+            z = (3*y - y**3)/2; wz = w*1.5_dp*(1 - y**2)
+            do l = 1, size(y)
+                do b = 1, p + 1
+                    call lagrange(node, b, z(l), vz(l, b), dz(l, b))
+                end do
+                do j = 1, grid%pitches
+                    g(:, l, j) = tail_weights(surface, at(result%edge_x(j - 1), result%edge_x(j), z(l)))
+                end do
+            end do
+            change = 0; direct = 0
+            do i = 1, grid%speeds
+                hv = result%edge_v(i) - result%edge_v(i - 1)
+                do k = 1, size(y)
+                    v = at(result%edge_v(i - 1), result%edge_v(i), y(k))
+                    do s = 1, kinds
+                        associate (o => backgrounds(s))
+                            gamma = o%density*(species%charge*o%species%charge)**2*IC_E**4 &
+                                *o%logarithm/(4*pi*(IC_EPS0*species%mass)**2)
+                            thermal = sqrt(2*o%temperature*IC_E/o%species%mass); ratio = species%mass/o%species%mass
+                            e = erf(v/thermal)
+                            call ic_collision(gamma, v, thermal, ratio, e, unused(1), unused(2), unused(3))
+                            rate(:, s, 1) = unused/o%density
+                            rate(:, s, 3) = unused/o%logarithm
+                            call ic_collision_jvp(gamma, v, thermal, ratio, e, 0.0_dp, 0.0_dp, &
+                                thermal/(2*o%temperature), 0.0_dp, -exp(-(v/thermal)**2)*v &
+                                /(sqrt(pi)*thermal*o%temperature), rate(1, s, 2), rate(2, s, 2), rate(3, s, 2))
+                        end associate
+                    end do
+                    do j = 1, grid%pitches
+                        hx = result%edge_x(j) - result%edge_x(j - 1)
+                        do c = 1, p + 1
+                            row = ((i - 1)*p + c - 1)*nx + (j - 1)*p
+                            nodes(:, c) = f(row + 1:row + p + 1)
+                        end do
+                        do l = 1, size(y)
+                            x = at(result%edge_x(j - 1), result%edge_x(j), z(l))
+                            weight = 4*pi*w(k)*wz(l)*hv*hx/4
+                            f_0 = dot_product(vz(l, :), matmul(nodes, value(k, :)))
+                            f_v = dot_product(vz(l, :), matmul(nodes, deriv(k, :)))*2/hv
+                            f_x = dot_product(dz(l, :), matmul(nodes, value(k, :)))*2/hx
+                            do q = 1, 3
+                                do s = 1, kinds
+                                    flux = weight*[v**2*g(1, l, j)*(rate(1, s, q)*f_v + rate(2, s, q)*f_0), &
+                                        rate(3, s, q)*(1 - x**2)*g(2, l, j)*f_x]
+                                    direct(s, (q - 1)*kinds + s) = direct(s, (q - 1)*kinds + s) + flux(1)*species%mass*v
+                                    do c = 1, p + 1
+                                        do d = 1, p + 1
+                                            row = ((i - 1)*p + c - 1)*nx + (j - 1)*p + d
+                                            change(row, (q - 1)*kinds + s) = change(row, (q - 1)*kinds + s) &
+                                                + flux(1)*deriv(k, c)*2/hv*vz(l, d) + flux(2)*value(k, c)*dz(l, d)*2/hx
+                                        end do
+                                    end do
+                                end do
+                            end do
+                        end do
+                    end do
+                end do
+            end do
+        end subroutine collisions_changed
     end subroutine tail_solve
 
     elemental real(dp) function at(a, b, y)

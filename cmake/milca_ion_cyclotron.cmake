@@ -13,7 +13,7 @@ endforeach()
 set_tests_properties(ic_waves_passes PROPERTIES TIMEOUT 120)
 add_executable(test_ic_tail test/test_ic_tail.f90)
 target_link_libraries(test_ic_tail PRIVATE milca_mhd)
-foreach(case isotropic absorption steady anisotropic moment weights converged)
+foreach(case isotropic absorption steady anisotropic moment weights converged slopes)
     add_test(NAME ic_tail_${case} COMMAND test_ic_tail ${case})
     set_tests_properties(ic_tail_${case} PROPERTIES TIMEOUT 60
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)
