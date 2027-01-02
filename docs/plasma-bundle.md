@@ -284,8 +284,8 @@ Against other codes on the same bundle ([scripts](../benchmarks/bundle/README.md
   charges of the impurities and one ratio of D to T for all radii, so that its energy and power do not belong to quite the same plasma.
 - STEP: five ions of their own, D, T, He, Ar and Xe, raise the current of drift kinetics by 15, 12 and 6 % over one kind of ions with the same charge and pressure, because like
   ions damp no flow that they share. The formula of Redl with [the collisions of hydrogen with all ions](bootstrap-current.md#model) gives 1.456, 1.510 and 1.621, which is 5, 7 and 4 % above.
-  Deuterium with carbon agrees with SFINCS within [0.5 %](bootstrap-current.md#several-kinds-of-ions). For STEP itself SFINCS has not converged in its grid of speeds: at 61 angles, 180 polynomials and 9 speeds
-  the fluxes of D, T, He and Ar at \(\rho=0.3\) are within 3 % of MILCA, the current is 1.310 against 1.392 and changes by 25 % from 7 to 9 speeds
+  Deuterium with carbon agrees with SFINCS within [0.5 %](bootstrap-current.md#several-kinds-of-ions). SFINCS decides nothing for STEP itself yet: with 180 polynomials and 9 speeds the fluxes of D, T, He
+  and Ar at \(\rho=0.3\) are within 3 % of MILCA at 61 angles and 6 % at 91, while its current falls from 1.31 to 0.56 and its electrons carry another charge than its ions
   ([script](../benchmarks/bundle/several_ions.py)).
 - STEP: **the current of JETTO is not explained**. It lies 18 to 23 % above drift kinetics and 13 to 19 % above the formula. The file does not name the model behind it.
 
