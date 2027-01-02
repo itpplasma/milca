@@ -2537,7 +2537,7 @@ if(MILCA_FORTSYM_BUILD)
             quantum_reference_gallery classical_pair coulomb species coulomb_encounter
             pp_fusion pp_fusion_eft
             jellium_cell ocp island_seed thermal_screening rm_oracles profile_transport
-            current_quench plasma_closures bootstrap neutral_beam wall_heat ion_cyclotron vertical_stability)
+            current_quench plasma_closures bootstrap neutral_beam wall_heat ion_cyclotron vertical_stability neoclassical_mc)
         add_executable(gen_${generator} gen/gen_${generator}.f90)
         target_link_libraries(gen_${generator} PRIVATE milca_gen_support)
     endforeach()
@@ -2653,6 +2653,14 @@ if(MILCA_FORTSYM_BUILD)
         -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
     milca_test_labels(dk_hp_leaf_regeneration fast CLASSES continuum
         TARGETS gen_dk_hp)
+    add_test(NAME neoclassical_mc_leaf_regeneration COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=$<TARGET_FILE:gen_neoclassical_mc>
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_neoclassical_mc_leaves.f90
+        -DWORK=${CMAKE_BINARY_DIR}/neoclassical-mc-regeneration
+        -DLEAF=milca_neoclassical_mc_leaves.f90
+        -P ${CMAKE_SOURCE_DIR}/cmake/milca_check_leaf_regeneration.cmake)
+    milca_test_labels(neoclassical_mc_leaf_regeneration fast CLASSES continuum
+        TARGETS gen_neoclassical_mc)
     add_test(NAME boozer_orbit_leaf_regeneration COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=$<TARGET_FILE:gen_boozer_orbit>
         -DEXPECTED=${CMAKE_SOURCE_DIR}/src/generated/milca_boozer_orbit_leaves.f90
@@ -3241,7 +3249,8 @@ add_dependencies(milca_io milca_build_info)
 add_library(milca_ntv_geometry src/apps/ntv_boozer_line.f90 src/apps/ntv_orbit_geometry.f90
     src/apps/ntv_hp_line.f90
     src/generated/milca_ntv_boozer_leaves.f90 src/apps/ntv_device.f90
-    src/apps/dk_surface_device.f90 src/continuum/neoclassical_mc.f90)
+    src/apps/dk_surface_device.f90 src/continuum/neoclassical_mc.f90
+    src/generated/milca_neoclassical_mc_leaves.f90)
 target_link_libraries(milca_ntv_geometry PUBLIC milca)
 if(MILCA_ENABLE_OPENMP)
     target_link_libraries(milca_ntv_geometry PUBLIC OpenMP::OpenMP_Fortran)

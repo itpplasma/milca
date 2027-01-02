@@ -34,6 +34,8 @@ module milca_neoclassical_mc
     use milca_dk_ambipolar, only: ambipolar_logarithms
     use milca_dk_collop, only: collop_species_t, collop_deflection, qe => collop_qe, eps0 => collop_eps0
     use milca_edge_impurity_mc, only: marker_rng
+    use milca_neoclassical_mc_leaves, only: nmc_surface_orbit, nmc_deflection, nmc_scatter, nmc_momenta, &
+        nmc_relaxation, nmc_deviation, nmc_drives, nmc_marker_weight, nmc_spline
     implicit none
     private
     public :: nmc_field_t, nmc_field, nmc_plasma_t, nmc_plasma, nmc_control_t, nmc_flux_t, &
@@ -264,8 +266,8 @@ contains
         integer :: i, j
         s = min(x*nx/fastest, nx - 1e-9_dp); i = int(s); s = s - i
         t = min(max((r - f%r_low)/(f%r_high - f%r_low)*nr, 0.0_dp), nr - 1e-9_dp); j = int(t); t = t - j
-        nu = ((1 - s)*(1 - t)*p%share(i, j) + s*(1 - t)*p%share(i + 1, j) + (1 - s)*t*p%share(i, j + 1) &
-            + s*t*p%share(i + 1, j + 1))*(p%z*qe**2)**2/(4*pi*eps0**2*p%mass**2*v**3)
+        call nmc_deflection((1 - s)*(1 - t)*p%share(i, j) + s*(1 - t)*p%share(i + 1, j) &
+            + (1 - s)*t*p%share(i, j + 1) + s*t*p%share(i + 1, j + 1), p%z, p%mass, v, qe, eps0, nu)
     end function deflection
 
     !> Row of a table at the radius r, linear between its fine + 1 radii.
@@ -522,7 +524,7 @@ contains
         real(dp) :: y(4, lanes), stage(4, lanes), k(4, lanes, 4), b(lanes), db(3, lanes)
         real(dp), dimension(lanes) :: w, h, t, start, finish, energy, kinetic, weight, v, moved, &
             dt, f_ratio, log_n, log_t, temp, product, relax
-        real(dp) :: deviation(3, lanes), sums(nb, 3, 2, lanes), km, xi, nu, kick, tp(7), mean, dw(3), &
+        real(dp) :: deviation(3, lanes), sums(nb, 3, 2, lanes), km, xi, nu, kick, tp(7), dw(3), &
             dr, new_ratio, k_new, middle, flux_part(3), part
         type(rng_t) :: g(lanes)
         integer(int64) :: word(lanes)
@@ -566,13 +568,10 @@ contains
                     call rng_next_u64(g(i), word(i)); bits(i) = 64
                 end if
                 bits(i) = bits(i) - 1
-                xi = xi*(1 - kick) + sign(sqrt((1 - xi**2)*kick), merge(1.0_dp, -1.0_dp, btest(word(i), bits(i))))
-                xi = min(max(xi, -1.0_dp), 1.0_dp)
+                call nmc_scatter(xi, kick, merge(1.0_dp, -1.0_dp, btest(word(i), bits(i))), part)
+                xi = min(max(part, -1.0_dp), 1.0_dp)
                 y(4, i) = xi
-                if (control%global) then
-                    y(4, i) = km*v(i)*xi/b(i)
-                    w(i) = km*v(i)**2*(1 - xi**2)/(2*b(i))
-                end if
+                if (control%global) call nmc_momenta(xi, v(i), km, b(i), y(4, i), w(i))
             end do
             call slopes(y(:, :active), b(:active), db(:, :active), k(:, :active, 1))
             do j = 2, 4
@@ -602,11 +601,8 @@ contains
                     k_new = energy(i) - p%z*qe*tp(4)/control%width
                     gone = gone .or. .not. k_new > 0
                     if (.not. gone) then
-                        new_ratio = exp(tp(1) - log_n(i) - 1.5_dp*(tp(2) - log_t(i)) &
-                            + kinetic(i)/temp(i) - k_new/tp(3))*f_ratio(i)
-                        mean = (f_ratio(i) + new_ratio)/2
-                        dw = mean*[tp(1) - log_n(i), ((kinetic(i)/temp(i) + k_new/tp(3))/2 - 1.5_dp) &
-                            *(tp(2) - log_t(i)), -control%width*(k_new - kinetic(i))*2/(temp(i) + tp(3))]
+                        call nmc_deviation(log_n(i), log_t(i), temp(i), kinetic(i), tp(1), tp(2), tp(3), k_new, &
+                            f_ratio(i), control%width, new_ratio, dw(1), dw(2), dw(3))
                         flux_part = -(deviation(:, i) + dw/2)*dr
                         if (t(i) > start(i)) then
                             m = count(place <= middle)
@@ -651,7 +647,7 @@ contains
         subroutine slopes(y, b, db, rate)
             real(dp), intent(in) :: y(:, :), b(:), db(:, :)
             real(dp), intent(out) :: rate(:, :)
-            real(dp) :: e(8), pr(7), s, r, sg, along, electric, xi, phi
+            real(dp) :: e(8), pr(7), r, phi
             integer :: i
             do i = 1, size(b)
                 call look_up(8, f%table, f, y(1, i), e)
@@ -666,17 +662,10 @@ contains
                     rate(2, i) = rate(2, i)/r
                 else
                     call look_up(7, p%table, f, y(1, i), pr)
-                    xi = y(4, i)
-                    s = 2*f%psi_s*y(1, i)/f%a**2 ! dpsi/dr
-                    sg = e(2) + e(1)*e(3)
-                    phi = -pr(5)/s
+                    phi = -pr(5)*f%a**2/(2*f%psi_s*y(1, i))
                     if (control%speed > 0) phi = control%phi_prime
-                    along = v(i)*b(i)/sg
-                    electric = phi/sg*b(i)**2/e(6)
-                    rate(1, i) = km*v(i)**2*(1 + xi**2)/(2*b(i)*sg)*(e(3)*db(3, i) - e(2)*db(2, i))/s
-                    rate(2, i) = xi*along*e(1) + electric*e(2)
-                    rate(3, i) = xi*along - electric*e(3)
-                    rate(4, i) = -(1 - xi**2)/2*along*(e(1)*db(2, i) + db(3, i))/b(i)
+                    call nmc_surface_orbit(y(1, i), y(4, i), v(i), km, b(i), db(2, i), db(3, i), e(1), e(2), &
+                        e(3), e(6), phi, f%a, f%psi_s, rate(1, i), rate(2, i), rate(3, i), rate(4, i))
                 end if
             end do
         end subroutine slopes
@@ -747,16 +736,13 @@ contains
                 if (hot) x = x/cold
                 kinetic(i) = x*temp(i)
                 v(i) = sqrt(2*kinetic(i)/p%mass)
-                weight(i) = exp(pr(1))*4/(1 + sqrt(pi)/4*x**1.5_dp &
-                    + cold**1.5_dp*exp(x*(1 - cold))*(1 + sqrt(pi)/4*(cold*x)**1.5_dp))
+                call nmc_marker_weight(x, cold, exp(pr(1)), weight(i))
                 speed_bin(i) = min(1 + int(sqrt(x)*nmc_speed_bins/fastest), nmc_speed_bins)
             end if
             energy(i) = kinetic(i) + p%z*qe*pr(4)/control%width
             call rng_uniform(g(i), u(1))
             y(4, i) = 2*u(1) - 1
-            if (control%global) then
-                y(4, i) = km*v(i)*y(4, i)/b(i)
-            end if
+            if (control%global) call nmc_momenta(2*u(1) - 1, v(i), km, b(i), y(4, i), w(i))
             if (control%speed > 0) then
                 nu = control%nu
             else
@@ -764,8 +750,8 @@ contains
             end if
             h(i) = control%step
             call look_up(8, f%table, f, y(1, i), e)
-            x = v(i)*e(1)*b(i)/(e(2) + e(1)*e(3))/nu
-            x = min(1 + 3/x**2, control%longest)/nu
+            call nmc_relaxation(v(i), nu, b(i), e(1), e(2), e(3), x)
+            x = min(x, control%longest)/nu
             relax(i) = x
             t(i) = 0; start(i) = control%c0*x; finish(i) = (control%c0 + control%c1)*x
             moved(i) = 0; product(i) = 0; f_ratio(i) = 1; bits(i) = 0
@@ -810,7 +796,8 @@ contains
                 end associate
                 call look_up(7, p%table, f, y(1, i), pr)
                 x = kinetic(i)/pr(3)
-                own(m, :3, 1) = -weight(i)*coefficient*[pr(6), (x - 1.5_dp)*pr(7), -p%z*qe*pr(5)/pr(3)]
+                call nmc_drives(x, pr(3), pr(6), pr(7), p%z*qe*pr(5), own(m, 1, 1), own(m, 2, 1), own(m, 3, 1))
+                own(m, :3, 1) = -weight(i)*coefficient*own(m, :3, 1)
                 own(m, :3, 2) = own(m, :3, 1)*kinetic(i)
             end if
             own(:, 4, :) = sum(own(:, :3, :), 2)
@@ -845,11 +832,15 @@ contains
         rate(2) = f%n(2)/(2*pi); rate(3) = f%n(3)*f%nfp/(2*pi)
         do i = 1, size(b)
             u = min(max((y(1, i) - f%r_low)*rate(1), 0.0_dp), f%n(1) - 1.0_dp)
-            ir = min(int(u), f%n(1) - 2); call basis(u - ir, r, r_d)
+            ir = min(int(u), f%n(1) - 2)
+            call nmc_spline(u - ir, r(0), r(1), r(2), r(3), &
+                r_d(0), r_d(1), r_d(2), r_d(3))
             u = y(2, i)*rate(2); u = u - f%n(2)*floor(u/f%n(2)); it = min(int(u), f%n(2) - 1)
-            call basis(u - it, t, t_d)
+            call nmc_spline(u - it, t(0), t(1), t(2), t(3), &
+                t_d(0), t_d(1), t_d(2), t_d(3))
             u = y(3, i)*rate(3); u = u - f%n(3)*floor(u/f%n(3)); iz = min(int(u), f%n(3) - 1)
-            call basis(u - iz, z, z_d)
+            call nmc_spline(u - iz, z(0), z(1), z(2), z(3), &
+                z_d(0), z_d(1), z_d(2), z_d(3))
             total = 0; d1 = 0; d2 = 0; d3 = 0
             do k = 0, 3
                 v = 0; v_t = 0; v_z = 0
@@ -867,14 +858,4 @@ contains
             db(1, i) = d1*rate(1); db(2, i) = d2*rate(2); db(3, i) = d3*rate(3)
         end do
     end subroutine field
-
-    !> The four uniform cubic B-splines at t in [0, 1] of an interval and their slopes.
-    pure subroutine basis(t, v, d)
-        real(dp), intent(in) :: t
-        real(dp), intent(out) :: v(0:3), d(0:3)
-        real(dp) :: o
-        o = 1 - t
-        v(0) = o**3/6; v(1) = (4 - 3*t**2*(1 + o))/6; v(2) = (4 - 3*o**2*(1 + t))/6; v(3) = t**3/6
-        d(0) = -o**2/2; d(1) = t*(3*t - 4)/2; d(2) = o*(4 - 3*o)/2; d(3) = t**2/2
-    end subroutine basis
 end module milca_neoclassical_mc
