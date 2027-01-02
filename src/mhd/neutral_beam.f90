@@ -79,6 +79,7 @@ module milca_neutral_beam
         real(dp) :: along(3) = 0, origin(3) = 0 !! at the launcher
         integer :: triangle = 0 !! of the wall, 0: none
         real(dp) :: wall = 0 !! its distance from origin
+        real(dp) :: stopped = huge(1.0_dp) !! distance of a frame that stops it (milca_beam_duct)
         !> Distance from origin of each point, label, v . B/(v B) and field
         real(dp), allocatable :: way(:), label(:), pitch(:), field(:)
     end type beam_line_t

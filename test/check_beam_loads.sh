@@ -48,3 +48,13 @@ awk 'FNR == NR {p[$1] = $2; next} {split($0, a, ","); q[a[1]] = a[2] + a[3]; if 
     function near(a, b) {return a > 0 && (a/b - 1)^2 < 1e-6}
     END {print beside; exit !(near(q["prompt losses"], p["p_prompt"]) && near(q["later losses"], p["p_collisional"]) \
         && near(q["atoms"], p["p_exchange"]) && beside < 0.05)}' lost.txt lost-heat.txt
+# Frame and gas in front of the plasma: what they take is on no wall, and the ions of the gas carry its power
+sed -e 's/grid_lines = [0-9]*/grid_lines = 300/' -e 's/wall-births.csv/gas-plasma.csv/' -e 's/shine.csv/duct.csv/' \
+    -e "s/markers = [0-9]*/markers = 400, frame_at = 4, frame_size = 0.2, 0.3, gas_at = 1, 5, gas_density = 2e18, 2e18, gas_births_file = 'gas.csv'/" \
+    "$4/beam-loads/beam.nml" > duct.nml
+"$neutral" duct.nml > duct.txt
+grep '^# ' duct.txt
+awk '/ionised by the gas/ {g = $3} /stops/ {s = $8} /leave it/ {l = $3} /^p_missed/ {m = $2} /^# external/ {c = ($3^2 < 1e-20)}
+    END {print g, s, l, m; exit !(c && g > 0.1 && s > 0.1 && (g + s + l - 2)^2 < 1e-6 && (m - g - s)^2 < 1e-6)}' duct.txt
+awk -F, '/^#/ {if ($1 == "# source_W") w = $2; next} $1 == "x_m" {next} {e += $7*($4^2 + $5^2 + $6^2)*2.014*1.66053907e-27/2}
+    END {print e, w; exit !(e > 0 && e <= w*(1 + 1e-9) && e > 0.5*w)}' gas.csv
