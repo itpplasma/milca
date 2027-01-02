@@ -63,7 +63,8 @@ trace density by the drift of the ballooned field (convection), \(-n_z'/n_z\) (d
 
 \[ p_{rad} = n_e^2\,c\,L_W(T_e), \qquad \frac{\delta n_i}{n_e} = -\frac{cZ}{Z_i}, \qquad \delta Z_{\rm eff} = cZ(Z-Z_i), \tag{8} \]
 
-with \(dL_W/dT_e\) in the Newton step, at fixed \(c\) and \(Z\). Density and profiles alternate until both settle. With modes the inner loop uses
+with \(dL_W/dT_e\) in the Newton step, at fixed \(c\) and \(Z\). \(L_W\) contains the bremsstrahlung at tungsten, so \(cZ^2\) does not count in the
+bremsstrahlung of the other ions. Density and profiles alternate until both settle. With modes the inner loop uses
 their linear law, and new modes follow only after it. \(L_W\) and \(Z\) are
 the fits of [Mavrin (2018)](https://doi.org/10.1080/10420150.2018.1462361). They lie within 4 % and 0.8 % of
 [Pütterich et al. (2010)](https://doi.org/10.1088/0029-5515/50/2/025012), Table 2.

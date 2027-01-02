@@ -468,7 +468,7 @@ contains
         type(fast_yield_t), intent(in), optional :: yields(:)
         real(dp) :: into(2), dinto(2)
         real(dp) :: c(4), dc(4), p(4), dp_(4), main, ions, pair, ratio, lne, dlne, unused
-        real(dp) :: zeff, cooling, slope, heat(2), dheat(2), share(2), dshare(2), born, dborn, &
+        real(dp) :: zeff, seen, cooling, slope, heat(2), dheat(2), share(2), dshare(2), born, dborn, &
             born_rate(channels), dborn_rate(channels)
         type(fast_slowing_t) :: o
         type(composition_t) :: d
@@ -476,11 +476,15 @@ contains
         call composition(model, main, ions, pair, zeff, input, [k], dk, d)
         c = 0; dc = 0
         c(1) = model%exchange*3*me/amu*pair*qe*sqrt(2.0_dp)*collision_rate(me, 1.0_dp)
-        call bremsstrahlung(s(1), zeff, c(2), dc(2))
+        seen = zeff
+        ! The cooling factor of this impurity contains its bremsstrahlung
+        if (allocated(input%impurity)) &
+            seen = zeff - input%impurity%fraction(k)*input%impurity%charge(k)**2
+        call bremsstrahlung(s(1), seen, c(2), dc(2))
         c(2) = model%bremsstrahlung*c(2); dc(2) = model%bremsstrahlung*dc(2)*ds(1)
         if (abs(d%zeff) > 0) then
             ! Linear in Z_eff
-            call bremsstrahlung(s(1), zeff + 1, slope, unused)
+            call bremsstrahlung(s(1), seen + 1, slope, unused)
             dc(2) = dc(2) + (model%bremsstrahlung*slope - c(2))*d%zeff
         end if
         c(3) = model%cooling
