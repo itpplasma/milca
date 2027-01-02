@@ -80,6 +80,7 @@ module milca_joint_model
         !! middle of the range that the plasma takes. height: the same for the factor on its barrier
         real(dp), allocatable :: offset(:), height(:)
         logical, allocatable :: fine(:)
+        real(dp) :: root(inputs, inputs) = 0 !! lower Cholesky factor of the mean square of the points
     contains
         procedure :: groups => joint_groups
         procedure :: learn => joint_learn
@@ -89,6 +90,7 @@ module milca_joint_model
         procedure, private :: points => joint_points
         procedure :: rows => joint_rows
         procedure :: density => joint_density
+        procedure :: window => joint_window
         procedure :: simulate => joint_simulate
     end type joint_model_t
 
@@ -157,6 +159,13 @@ contains
             call self%points(x0, draws, x, generator)
             scale = sqrt(sum(x**2, 2)/points)
         end if
+        self%root = matmul(x, transpose(x))/points
+        do k = 1, inputs
+            self%root(k, k) = sqrt(self%root(k, k) - sum(self%root(k, :k - 1)**2))
+            do i = k + 1, inputs
+                self%root(i, k) = (self%root(i, k) - dot_product(self%root(i, :k - 1), self%root(k, :k - 1)))/self%root(k, k)
+            end do
+        end do
         call self%basis%setup([(0.0_dp, i=1, inputs)], scale, degree, x, status)
         if (status%code /= FORTNUM_OK) return
         if (allocated(self%surface)) deallocate (self%surface, self%rms, self%slope, self%fine, self%offset, self%height)
@@ -490,8 +499,27 @@ contains
         end do
     end subroutine joint_density
 
+    pure real(dp) function joint_window(self, x) result(w)
+        !! ln of a factor that keeps samples where the surfaces have points: one up to 1.2 times their mean distance. Polynomials
+        !! fail outside. Division by it, with the exact equations, gives the density without this limit
+        class(joint_model_t), intent(in) :: self
+        real(dp), intent(in) :: x(unknowns)
+        real(dp), parameter :: reach = 1.2_dp, steep = 100.0_dp
+        real(dp) :: change(changes), d(inputs)
+        integer :: kind, i
+        w = 0
+        do kind = 1, classes
+            if (.not. any(self%row%class == kind)) cycle
+            change = self%shift(x, kind, .false.); d = change(:inputs) - self%base(:, kind)
+            do i = 1, inputs
+                d(i) = (d(i) - dot_product(self%root(i, :i - 1), d(:i - 1)))/self%root(i, i)
+            end do
+            w = w - steep*max(0.0_dp, norm2(d)/sqrt(real(inputs, dp)) - reach)**2
+        end do
+    end function joint_window
+
     subroutine joint_likelihood(n, u, f, context, status)
-        !! For nested_sample
+        !! For nested_sample, with the window of the surfaces
         integer, intent(in) :: n
         real(dp), intent(in) :: u(n)
         real(dp), intent(out) :: f
@@ -504,7 +532,7 @@ contains
             block
                 real(dp) :: by_device(size(context%device))
                 call context%density(joint_unknowns(context%prior, u), by_device, good)
-                f = sum(by_device)
+                f = sum(by_device) + context%window(joint_unknowns(context%prior, u))
             end block
         end select
         call status_set(status, merge(FORTNUM_OK, FORTNUM_DOMAIN_ERROR, good), '')

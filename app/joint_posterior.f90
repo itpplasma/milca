@@ -35,8 +35,9 @@ program joint_posterior
     real(dp), allocatable :: x(:, :), weight(:)
     real(dp) :: off(measured)
     real(dp), allocatable :: ratio(:)
-    integer, parameter :: passes = 3
+    integer, parameter :: passes = 6
     real(dp), parameter :: enough = 0.035_dp
+    integer :: outside
     integer :: k, pass, missing
     integer(int64) :: t0, t1, rate
     namelist /run/ table, prefix, left_out, prior_name, prior_scale, prior_centre, within, points, exact, cells, seed, &
@@ -61,9 +62,9 @@ program joint_posterior
         do k = 1, size(x, 2)
             x(:, k) = joint_unknowns(model%prior, fit%u(:, k))
         end do
-        call at_draws(16, off, ratio, missing)
-        print '(a, 7f8.4)', '# error of the surfaces at draws of a rough posterior', off
-        if (sqrt(sum(off**2)/measured) < enough) exit
+        call at_draws(32, off, ratio, missing)
+        print '(a, 7f8.4, a, i0, a)', '# error of the surfaces at draws of a rough posterior', off, ', ', outside, ' of 32 at the edge of the window'
+        if (sqrt(sum(off**2)/measured) < enough .and. outside < 4) exit
         call model%learn(sum(x, 2)/size(x, 2), within, points, int(seed + pass, int64), status, draws=x)
         if (status%code /= FORTNUM_OK) call fail(status%msg)
         call report_surfaces()
@@ -348,7 +349,7 @@ contains
         integer :: k, i, j
         logical :: good
         allocate (expected(measured, size(model%row)), y(measured, size(model%row)), ratio(n))
-        off = 0; missing = 0
+        off = 0; missing = 0; outside = 0
         do k = 1, n
             j = 1 + (k - 1)*(size(x, 2)/n)
             call model%density(x(:, j), old, good, expected=expected)
@@ -362,12 +363,13 @@ contains
             end do
             off = off + sum((y - expected)**2, 2)/(n*size(model%row))
             ! The same residuals with the exact mean
-            other = model
+            other = model; other%rms = 0
             do i = 1, size(other%row)
                 other%row(i)%y = other%row(i)%y - (y(:, i) - expected(:, i))
             end do
             call other%density(x(:, j), new, good)
-            ratio(k) = sum(new - old)
+            ratio(k) = sum(new - old) - model%window(x(:, j))
+            outside = outside + merge(1, 0, model%window(x(:, j)) < 0)
         end do
         off = sqrt(off)
     end subroutine at_draws
@@ -381,10 +383,10 @@ contains
         call at_draws(n, off, ratio, missing)
         call psis_smooth(ratio, smooth, khat, status)
         print '(a, 7f8.4)', '# error of the surfaces at the draws', off
-        print '(a, f8.3, a, f8.3, a, f6.2, a, f7.1, a, i0, a, i0)', 'exact model: correction of ln evidence ', &
+        print '(a, f8.3, a, f8.3, a, f6.2, a, f7.1, a, i0, a, i0, a, i0)', 'exact model: correction of ln evidence ', &
             log_sum(smooth) - log(real(n, dp)), ', spread ', sqrt(sum((ratio - sum(ratio)/n)**2)/n), ', khat ', khat, &
             ', effective draws ', sum(exp(smooth - maxval(smooth)))**2/sum(exp(2*(smooth - maxval(smooth)))), ' of ', n, &
-            ', not solved ', missing
+            ', not solved ', missing, ', at the edge of the window ', outside
         smooth = exp(smooth - log_sum(smooth))
         call rng_seed(generator, int(seed, int64) + 991_int64, status); call rng_uniform(generator, u)
         ! Systematic resampling: the number of copies differs from n times the weight by less than one
