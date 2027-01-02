@@ -1067,7 +1067,8 @@ form, and the gradients of every species enter the derivatives. The change of `|
 | card against CPU, right-hand side, tangent, adjoint and ten steps, double and single precision | 5e-15, 6e-7 |
 | particle fluxes of ions and electrons on the card in single precision, full Cyclone box | equal to 1e-8 |
 
-- The end of a chain matters with kinetic electrons: their response reaches beyond the ions. Against the line of the same length, three turns leave 8 to 10 % in the frequency, five turns 2 %, seven turns less than 1 %. The change with the
+- The end of a chain matters with kinetic electrons: their response reaches beyond the ions. Against the line of the same length, three turns leave 10 % in the frequency, 1.5 % for the kinetic ballooning mode at `beta = 0.015`,
+  five turns 2 %, seven and nine turns less than 1 %. The change with the
   velocities and with the length puts the error of the tube at 1 %, and the agreement is no better than that.
 - The damping at the ends acts on `h`, which amplifies it in `phi` by `sum_s n Z^2/T` over the left side of (T4). In boxes whose chains end at small `k_perp` this exceeds
   the limit of RK4, and `gk_plasma_init` returns status 2. The Cyclone box with 192 x 64 points stays a factor of 7 below it.
