@@ -23,7 +23,7 @@ module milca_ic_tail
     type :: tail_background_t
         real(dp) :: density = 0, temperature = 0 !! [m^-3], [eV]
         type(ic_species_t) :: species
-        real(dp) :: logarithm = 17
+        real(dp) :: logarithm = 0 !! Coulomb logarithm with the heated ions, tail_background sets it
     end type tail_background_t
 
     !> Pieces of field lines with a linear field between their ends. Empty: uniform field that

@@ -14,7 +14,7 @@ module milca_edge_radiative_limit
         real(dp) :: j_parallel = 0.0_dp ! A / m^2 (local current density)
         real(dp) :: p_external = 0.0_dp ! W / m^3 deposited in shell
         real(dp) :: zeff = 1.0_dp
-        real(dp) :: coulomb_log = 15.0_dp
+        real(dp) :: coulomb_log = 0 ! needed, that of the electrons of the shell
         real(dp) :: chi_e = 1.0_dp ! m^2 / s, prescribed heat diffusivity
         real(dp) :: shell_width = 0.1_dp ! m, transport length
         real(dp) :: t_wall = 2.0_dp ! eV; reference sink temperature

@@ -87,7 +87,7 @@ endforeach()
 foreach(case torus torus_prompt torus_b1)
     milca_test_labels(edge_wall_losses_${case}_app fast CLASSES apps TARGETS edge_wall_losses)
 endforeach()
-foreach(check invariants balance slab_limit trapped b1_spline b1_energy flow_kick)
+foreach(check invariants balance logarithm slab_limit trapped b1_spline b1_energy flow_kick)
     milca_test_labels(edge_wall_torus_${check} fast CLASSES continuum
         TARGETS test_edge_wall_torus)
 endforeach()

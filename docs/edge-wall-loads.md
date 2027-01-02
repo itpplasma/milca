@@ -291,7 +291,10 @@ the MILCA resolution group `&milca`, and writes `<csv_dir>/<case_id>.csv`:
 The torus kinds read `r0_m`, `safety_factor`, `b0_t`, `poloidal_bins`,
 `prompt_time_s` and `r_core_m` from `&geometry`, `torus_b1` also
 `q_sep_w_m2` and `lambda_q_m`, with `density_m3` as \(n_{\rm sep}\) and
-`coulomb_log` for conduction and collisions. `background_nodes` in `&milca`
+`coulomb_log` for conduction and collisions. Without `coulomb_log` the collisions
+take that of the ions at their place and the conduction that of the electrons
+at the last closed surface ([formulas](bootstrap-current.md)), 12.6 for ions at
+\(10^{19}\,\mathrm{m^{-3}}\) and 20 eV. `background_nodes` in `&milca`
 sets the B-spline nodes. For `torus`, the `nustar` values of `&scan` set
 \(n_{\rm sep}\) at fixed \(T_{\rm sep}\) and \(S_0\).
 

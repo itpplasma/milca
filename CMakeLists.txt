@@ -1707,7 +1707,7 @@ target_link_libraries(test_edge_divertor_gs PRIVATE milca)
 add_test(NAME edge_divertor_geqdsk COMMAND test_edge_divertor_gs geqdsk)
 add_executable(test_edge_wall_torus test/test_edge_wall_torus.f90)
 target_link_libraries(test_edge_wall_torus PRIVATE milca_continuum)
-foreach(check invariants balance slab_limit trapped b1_spline b1_energy flow_kick
+foreach(check invariants balance logarithm slab_limit trapped b1_spline b1_energy flow_kick
         core_resolution)
     add_test(NAME edge_wall_torus_${check} COMMAND test_edge_wall_torus ${check})
     set_tests_properties(edge_wall_torus_${check} PROPERTIES PROCESSORS 8

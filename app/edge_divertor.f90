@@ -37,6 +37,7 @@ program edge_divertor_main
     use milca_edge_atomic_readers, only: atomic_read_adf11
     use milca_edge_impurity_mc, only: RATES_DATA
     use milca_fusion_reactivity_leaves, only: dt_reactivity
+    use milca_edge_wall_torus, only: wall_b1_logarithm
     use milca_edge_wall_3d, only: wall3d_t, wall3d_result_t, wall3d_run, wall3d_flux, W3D_OK, &
         END_CORE, END_CONFINED, END_LOST
     use milca_result_io, only: run_t, result_file_t, runtime_git
@@ -48,10 +49,11 @@ program edge_divertor_main
     ! &benchmark_case
     character(len=8) :: case_id = ''
     character(len=256) :: title = '', observables = '', reference = ''
-    ! &background: upstream B1 parameters; the test ions are this species
+    ! &background: upstream B1 parameters; the test ions are this species. coulomb_log = 0: from density
+    ! and temperature
     character(len=16) :: species = 'D+'
     real(dp) :: mass_kg = 3.3435837768e-27_dp, charge_number = 1, density_m3 = 1e19_dp, &
-        coulomb_log = 15, source_m3_s = 1e22_dp, q_sep_w_m2 = 1e8_dp, lambda_n_m = 0.02_dp, &
+        coulomb_log = 0, source_m3_s = 1e22_dp, q_sep_w_m2 = 1e8_dp, lambda_n_m = 0.02_dp, &
         lambda_q_m = 0.005_dp
     ! &acceptance (read for the record)
     real(dp) :: rel_tol = 0.01_dp, mc_sigma = 4
@@ -141,6 +143,10 @@ program edge_divertor_main
     call geometry_setup(run%config_path)
     b = b1_t(n_sep=density_m3, q_sep=q_sep_w_m2, lambda_n=lambda_n_m, lambda_q=lambda_q_m, &
         m_i=mass_kg, lnlambda=coulomb_log)
+    if (.not. coulomb_log > 0) then
+        call wall_b1_logarithm(b, l_closed_m, b%lnlambda, ios)
+        if (ios /= B1_OK) error stop 'edge_divertor: Coulomb logarithm of the background'
+    end if
     call build_background()
     wc = wall3d_t(mass=mass_kg, charge_number=charge_number, n_sep=density_m3, &
         lambda_n=lambda_n_m, source=source_m3_s, coulomb_log=coulomb_log, &
