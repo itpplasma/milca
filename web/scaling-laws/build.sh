@@ -29,8 +29,12 @@ for f in $(sed -n "s/.*bind(C, name='\(.*\)').*/\1/p" "$here/browser.f90"); do n
     -sEXPORT_NAME=createMilcaScaling -sEXPORTED_FUNCTIONS="$names" -sEXPORTED_RUNTIME_METHODS=HEAPF64,HEAP32 \
     -o "$out/milca_scaling.mjs" ./*.o "$runtime"
 std5=${STD5:-$out/obj/STD5.csv}
-[ -f "$std5" ] || curl -fsSL -o "$std5" https://osf.io/download/38htb/
-node "$here/data.mjs" "$std5" "$out"
+if [ -f "$std5" ] || curl -fsSL --retry 2 -o "$std5" https://osf.io/download/38htb/; then
+    node "$here/data.mjs" "$std5" "$out"
+else
+    # The page that is online holds the same measurements, made from the same file.
+    curl -fsSL -o "$out/measurements.mjs" https://itpplasma.github.io/milca/page/apps/scaling-laws/measurements.mjs
+fi
 cp "$here/model.mjs" "$here"/page/* "$top/web/tokamak-limits/page/plot.mjs" "$out/"
 cp "$top/web/tokamak-limits/page/style.css" "$out/base.css"
 echo "$out/index.html"
