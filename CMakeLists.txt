@@ -2140,7 +2140,7 @@ add_test(NAME equilibrium_nested_free-boundary-manufactured-ellipse COMMAND ${CM
     -P ${CMAKE_SOURCE_DIR}/test/check_manufactured_ellipse.cmake)
 set_tests_properties(equilibrium_nested_free-boundary-manufactured-ellipse PROPERTIES
     TIMEOUT 900 PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
-milca_test_labels(equilibrium_nested_free-boundary-manufactured-ellipse fast CLASSES mhd
+milca_test_labels(equilibrium_nested_free-boundary-manufactured-ellipse slow CLASSES mhd
     TARGETS nested_equilibrium test_manufactured_ellipse)
 # The energy trust region from the deck boundary shifted by 0.15 m, past the
 # shell of the vacuum term fixed at the start: the vacuum term follows the
