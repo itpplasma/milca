@@ -2,7 +2,7 @@ program milca_mrxmhd
     ! Multi-region relaxed equilibrium from a SPECTRE input
     ! (docs/equilibrium-mrxmhd.md):
     !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod [COILS CURRENTS]]
-    !                  [points=FILE] [steps=N] [mint=K] [stability] [noband]
+    !                  [points=FILE] [steps=N] [mint=K] [stability] [noband] [x2]
     ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
     ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
     ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
@@ -19,11 +19,15 @@ program milca_mrxmhd
     ! mint=K: interface displacement modes m <= K < mpol (default mpol).
     ! stability: lowest eigenvalues of the second variation of the energy over the whole torus.
     ! noband: without the two coarser solves that estimate the error. The program starts itself for them, with level=K.
+    ! x2 (after COILS CURRENTS) replaces the vacuum region by the boundary-
+    ! integral exterior of the plasma boundary, which then moves; curtor must
+    ! be zero.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_import_desc_spectre, only: spectre_mrx_t, import_spectre_mrx
     use milca_mrx_beltrami, only: mrx_field_grid, mrx_point_field_at
     use milca_mrx_coils, only: mrx_coil_boundary
     use milca_coils_3d, only: coil_set_t, coil_set_read, coil_read_currents
+    use milca_mrx_exterior, only: mrx_coil_field_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
         sf_map_centroid_axis, SF_OK
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, &
@@ -39,11 +43,12 @@ program milca_mrxmhd
     real(dp), allocatable :: x(:, :, :), psi_t(:), psi_p(:), zero(:), c_out(:), c_in(:)
     real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :), bn(:), bnc(:), xa(:, :, :), currents(:)
     type(coil_set_t) :: coils
-    logical :: use_coils, solved, variation
+    logical :: use_coils, use_x2, solved, variation
+    type(mrx_coil_field_t) :: coil_field
     character(len=:), allocatable :: points_file
     integer, parameter :: nt = 64, np = 33  ! angles at which the interfaces are compared
     real(dp) :: c_phi
-    integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg
+    integer :: mpol, ntor, nelem, degree, i, status, iterations, u, k, nb, mb, nperiod, l, ip, nreg, moving
     real(dp), allocatable :: pts(:, :), orb(:, :), fx(:, :, :), fb(:, :, :), fj(:, :)
     integer :: norb, il, nstep, mint, level = 0
     logical :: band = .true.
@@ -60,14 +65,16 @@ program milca_mrxmhd
     if (command_argument_count() >= 4) call int_arg(4, nelem)
     if (command_argument_count() >= 5) call int_arg(5, degree)
     if (command_argument_count() >= 6) call int_arg(6, nperiod)
-    use_coils = .false.
+    use_coils = .false.; use_x2 = .false.
     points_file = ''
     nstep = 128
     mint = -1
     variation = .false.
     do i = 7, command_argument_count()
         call get_command_argument(i, arg)
-        if (index(arg, 'points=') == 1) then
+        if (trim(arg) == 'x2') then
+            use_x2 = .true.
+        else if (index(arg, 'points=') == 1) then
             points_file = trim(arg(8:))
         else if (index(arg, 'steps=') == 1) then
             read (arg(7:), *) nstep
@@ -91,7 +98,10 @@ program milca_mrxmhd
         error stop 'lconstraint 3 with nonzero current: sign convention not verified'
     call sf_map_init(scratch, d%nfp, mpol, ntor, 4, degree, 0, 0, 0, status)
     if (status /= SF_OK) error stop 'resolution'
-    nreg = d%nvol + merge(1, 0, d%freebound)
+    if (use_x2 .and. .not. (d%freebound .and. use_coils)) error stop 'x2 needs lfreebound 1 and coils'
+    if (use_x2 .and. abs(d%curtor) > 0) error stop 'x2 with nonzero curtor: sign convention not verified'
+    nreg = d%nvol + merge(1, 0, d%freebound .and. .not. use_x2)
+    moving = nreg - merge(0, 1, use_x2)
     allocate (x(scratch%nmode, 2, nreg))
     ! The state may need more harmonics than the surfaces of the input have.
     nb = min(ntor, d%ntor); mb = min(mpol, d%mpol)
@@ -140,13 +150,23 @@ program milca_mrxmhd
             allocate (xa(scratch%nmode, 4, nreg), bnc(scratch%nmode))
             xa = 0
             xa(:, 1:2, :) = x
-            call mrx_coil_boundary(scratch, xa(:, :, nreg), coils, currents, bn, bnc, c_phi)
-            print '(a,es12.4,a,es12.4,a,es12.4)', 'coils: toroidal circulation ', c_phi, &
-                ' (input curpol ', d%curpol, ')  max |vnc|/max |vns| ', maxval(abs(bnc))/maxval(abs(bn))
-            call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, xa, raxis, zaxis, [d%mu(:d%nvol), 0.0_dp], &
-                             [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
-                             bn=bn, c_phi=c_phi, rsaxis=0*raxis, zcaxis=0*zaxis, bnc=bnc, &
-                             mint=merge(mint, mpol, mint >= 0))
+            if (use_x2) then
+                coil_field%coils = coils
+                coil_field%currents = currents
+                call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, xa, raxis, zaxis, d%mu(:nreg), &
+                                 d%pressure(:nreg), psi_t, psi_p, status, c_out=zero, c_in=zero, &
+                                 rsaxis=0*raxis, zcaxis=0*zaxis, external=coil_field, &
+                                 mint=merge(mint, mpol, mint >= 0))
+            else
+                call mrx_coil_boundary(scratch, xa(:, :, nreg), coils, currents, bn, bnc, c_phi)
+                print '(a,es12.4,a,es12.4,a,es12.4)', 'coils: toroidal circulation ', c_phi, &
+                    ' (input curpol ', d%curpol, ')  max |vnc|/max |vns| ', &
+                    maxval(abs(bnc))/maxval(abs(bn))
+                call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, xa, raxis, zaxis, &
+                                 [d%mu(:d%nvol), 0.0_dp], [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, &
+                                 status, c_out=zero, c_in=zero, bn=bn, c_phi=c_phi, rsaxis=0*raxis, &
+                                 zcaxis=0*zaxis, bnc=bnc, mint=merge(mint, mpol, mint >= 0))
+            end if
         else
             call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, [d%mu(:d%nvol), 0.0_dp], &
                              [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
@@ -195,7 +215,7 @@ program milca_mrxmhd
     print '(a,*(es14.6))', 'circulation inside  ', c_out
     print '(a,*(es14.6))', 'circulation outside ', c_in
     print '(a,es10.3)', 'pointwise max |[[p + B^2/2]]|/<B^2/2> ', eq%force
-    do i = 1, nreg - 1
+    do i = 1, size(eq%force_at, 2)
         print '(a,i2,a,es10.3,a,f7.4,a,f7.4)', 'interface ', i, '  pointwise max ', eq%force_at(1, i), &
             '  at theta/pi ', eq%force_at(2, i)/acos(-1.0_dp), '  phi nfp/pi ', eq%force_at(3, i)*d%nfp/acos(-1.0_dp)
     end do
@@ -338,7 +358,7 @@ contains
     subroutine report_band()
         ! Bands of the interfaces (root mean square of their normal displacement), mu, the poloidal fluxes and
         ! the lowest energy. No number has one before the interfaces settle.
-        real(dp) :: v(2*nreg + 1, 0:2), section(2, nt, np, nreg - 1, 0:2), slope(2, nt, np, nreg - 1, 0:2), change(2), ratio
+        real(dp) :: v(2*nreg + 1, 0:2), section(2, nt, np, moving, 0:2), slope(2, nt, np, moving, 0:2), change(2), ratio
         real(dp), allocatable :: y(:, :, :)
         integer, allocatable :: mn(:, :)
         integer :: k, unit, ios, modes, columns
@@ -356,7 +376,7 @@ contains
             call surfaces(mn(1, :), mn(2, :), y, section(:, :, :, :, k), slope(:, :, :, :, k))
             deallocate (mn, y)
         end do
-        if (nreg > 1) then
+        if (moving > 0) then
             do k = 1, 2
                 associate (d => section(:, :, :, :, k - 1) - section(:, :, :, :, k), t => slope(:, :, :, :, 0))
                     change(k) = sqrt(sum((d(1, :, :, :)*t(2, :, :, :) - d(2, :, :, :)*t(1, :, :, :))**2/sum(t**2, 1))/ &
@@ -396,7 +416,7 @@ contains
             do it = 1, nt
                 angle = 2*acos(-1.0_dp)*(m*(it - 0.5_dp)/nt - n*real(ip - 1, dp)/np)
                 c = cos(angle); s = sin(angle)
-                do is = 1, nreg - 1
+                do is = 1, moving
                     points(:, it, ip, is) = [sum(y(:, 1, is)*c), sum(y(:, 2, is)*s)]
                     slopes(:, it, ip, is) = [-sum(m*y(:, 1, is)*s), sum(m*y(:, 2, is)*c)]
                     if (size(y, 2) < 4) cycle
