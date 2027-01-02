@@ -78,7 +78,7 @@ cmake -S src -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_Fortran_COMPI
     "${more[@]}" > configure.log 2>&1 || { tail -40 configure.log; exit 1; }
 SECONDS=0
 ninja -C $build -j "$SLURM_CPUS_PER_TASK" "${targets[@]}" > build.log 2>&1 ||
-    { grep -iE -A12 -m5 'error|FAILED' build.log; exit 1; }
+    { grep -E -A12 -m5 '^FAILED|[Ee]rror:' build.log; exit 1; } # not the sources *_error.f90
 echo "build on $(hostname): $SECONDS s, $(grep -c '^\[' build.log || true) steps"
 [ ${#tests[@]} -gt 0 ] || exit 0
 cd $build
