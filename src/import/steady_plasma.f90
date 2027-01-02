@@ -4,7 +4,7 @@ module milca_steady_plasma
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_bootstrap_current, only: bootstrap_plasma_t, bootstrap_surface_t, &
         bootstrap_chart_surfaces, neoclassical_conductivity, power_series
-    use milca_coulomb_logarithm, only: coulomb_electron, coulomb_fast
+    use milca_beam_fusion, only: fast_plasma_t, fast_slowing_t, fast_slowing
     use milca_fusion_channels, only: channels, charged_product
     use milca_fast_ions, only: fast_ion_profiles_t
     use milca_flux_chart, only: flux_point_t, flux_field, flux_jacobian
@@ -210,27 +210,25 @@ contains
         type(profile_input_t), intent(in) :: input
         integer, intent(in) :: k
         real(dp), intent(in) :: state(3)
-        real(dp), parameter :: zero(inputs) = 0, amu = 1.66053907e-27_dp, me = 9.1093837e-31_dp, &
-            eps0 = 8.8541878128e-12_dp
+        real(dp), parameter :: zero(inputs) = 0
         type(composition_t) :: fuel
-        real(dp) :: power(2), slope(2), fusion, dark, unused(2), main, ions, pair, lne, lni, tau, &
-            critical, share, rest, rate(channels), birth
+        type(fast_slowing_t) :: slow
+        real(dp) :: power(2), slope(2), fusion, dark, unused(2), main, ions, pair, share, rest, &
+            rate(channels), birth
         integer :: i
         call node_power(geometry, model, input, k, state, [0.0_dp, 0.0_dp, 0.0_dp], zero, power, &
             slope, fusion, unused(1), dark, unused(2), rate)
         call composition(model, main, ions, pair, input=input, nodes=[k], change=fuel)
         p = 0
         do i = 1, size(charged_product)
-            associate (f => charged_product(i), te => state(1), n => state(3))
+            associate (f => charged_product(i))
                 if (.not. rate(f%channel) > 0) cycle
                 birth = 1.0e3_dp*f%energy ! [eV]
-                call coulomb_electron(n, te, lne)
-                call coulomb_fast(n, te, birth, f%mass, f%charge*fuel%charge, fuel%mass, lni)
-                tau = 3*(2*pi)**1.5_dp*eps0**2*f%mass*amu*(elementary*te)**1.5_dp &
-                    /(sqrt(me)*f%charge**2*elementary**4*n*lne)
-                critical = f%mass*te*(0.75_dp*sqrt(pi)*pair*lni/lne*sqrt(amu/me))**(2.0_dp/3)
-                call beam_partition(sqrt(birth/critical), share, rest)
-                p = p + rate(f%channel)*birth*elementary*model%alpha_confined*(1 - share)*tau/3
+                slow = fast_slowing(f%mass, f%charge, f%energy, 0.0_dp, fast_plasma_t( &
+                    te=state(1)/1000, ti=state(2)/1000, n=state(3), charge=fuel%charge, &
+                    mass=fuel%mass, pair=pair), fast_plasma_t())
+                call beam_partition(sqrt(f%energy/slow%critical), share, rest)
+                p = p + rate(f%channel)*birth*elementary*model%alpha_confined*(1 - share)*slow%time/3
             end associate
         end do
     end function alpha_pressure
