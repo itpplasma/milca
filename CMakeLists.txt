@@ -371,7 +371,7 @@ target_sources(milca_continuum PRIVATE src/continuum/vlasov_response.f90 src/con
     src/continuum/gk_slab_pic_metal.f90
     src/continuum/gk_flux_tube.f90 src/continuum/gk_eik.f90 src/continuum/gk_line.f90 src/continuum/gk_line_gradient.f90 src/continuum/gk_miller.f90
     src/continuum/gk_turbulent_flux.f90
-    src/generated/milca_gk_line_leaves.f90 src/generated/milca_gk_tube_leaves.f90 src/generated/milca_gk_tube_batch.f90 src/continuum/gk_tube_nonlinear.f90
+    src/generated/milca_gk_line_leaves.f90 src/generated/milca_gk_tube_leaves.f90 src/generated/milca_gk_tube_batch.f90 src/continuum/gk_tube_step.f90 src/continuum/gk_tube_nonlinear.f90
     src/continuum/gk_tube_gradient.f90 src/continuum/gk_tube_modes.f90 src/continuum/gk_tube_species.f90 src/continuum/gk_tube_gpu.f90
     src/continuum/gk_dougherty.f90 src/continuum/gk_tube_moments.f90
     src/continuum/ou_susceptibility.f90 src/continuum/kinetic_layer_cylinder.f90
@@ -1979,6 +1979,15 @@ add_test(NAME gk_tube_restart COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_gk_tube_
     $<TARGET_FILE:gk_tube_turb> ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc24.eik.out cpu WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 milca_test_labels(gk_tube_restart fast CLASSES continuum TARGETS gk_tube_turb)
 set_tests_properties(gk_tube_restart PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
+add_test(NAME gk_tube_restart_single COMMAND sh ${CMAKE_SOURCE_DIR}/test/check_gk_tube_restart.sh
+    $<TARGET_FILE:gk_tube_turb> ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc24.eik.out cpu single WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+milca_test_labels(gk_tube_restart_single fast CLASSES continuum TARGETS gk_tube_turb)
+set_tests_properties(gk_tube_restart_single PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
+add_executable(test_gk_tube_single test/test_gk_tube_single.f90)
+target_link_libraries(test_gk_tube_single PRIVATE milca)
+add_test(NAME gk_tube_single COMMAND test_gk_tube_single ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc24.eik.out)
+milca_test_labels(gk_tube_single fast CLASSES continuum TARGETS test_gk_tube_single)
+set_tests_properties(gk_tube_single PROPERTIES PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4")
 add_executable(test_gk_tube_gradient test/test_gk_tube_gradient.f90)
 target_link_libraries(test_gk_tube_gradient PRIVATE milca)
 add_test(NAME gk_tube_gradient COMMAND test_gk_tube_gradient ${CMAKE_SOURCE_DIR}/test/data/gk-cbc/cbc32.eik.out)
@@ -5118,6 +5127,7 @@ include(cmake/milca_neutral_beam.cmake)
 include(cmake/milca_bundle.cmake)
 include(cmake/milca_ion_cyclotron.cmake)
 include(cmake/milca_gk_gpu.cmake)
+include(cmake/milca_gk_single.cmake)
 include(cmake/milca_mhd_batches.cmake)
 include(cmake/milca_e21.cmake)
 include(cmake/milca_operations.cmake)

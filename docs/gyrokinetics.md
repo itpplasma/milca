@@ -1227,6 +1227,16 @@ The means are 0.8 % apart, with a statistical error of the difference of 1.7 %.
   The transforms take 16 velocities or 16 points at a time with split real and imaginary parts
   ([fourier_batch.f90](../src/core/fourier_batch.f90)), the terms at a point are generated loops over `v_par`, and every linked chain and every pair of `mu` and `z` is the work
   of one thread in arrays that stay in its cache. 80 steps of 64 x 32 x 24 points and 16 x 8 velocities with collisions take 23 s on one thread and 2.3 s on 16 threads.
+- `precision = 'single'` in `&gk2` takes the steps on the processor in single precision, as on the card. The build writes the modules of the right-hand side a second time with `real32`
+  ([milca_gk_single.cmake](../cmake/milca_gk_single.cmake)), so that each formula keeps one source. Set-up, time and diagnostics stay in double precision, and so do tangent and adjoint,
+  which take the state of a run in either precision. Right-hand side and ten steps agree with double precision within 8e-7 (CTest `gk_tube_single`).
+  260 steps of the case above on a Core i7-13700K, transforms with odd factors in pairs and the last pass in place included:
+
+  | threads | before | double | single |
+  |---|---|---|---|
+  | 1 | 85 s | 66 s | 44 s |
+  | 4 | 28.9 s | 20.7 s | 12.5 s |
+  | 8 | 16.2 s | 11.7 s | 6.5 s |
 
 - The rate `damp_ends/dt` of the damping at the ends uses the step that the stability limit allows, also where the step is cut to end at an output. `ends_step` fixes it.
 - The adjoint over a long run grows exponentially. Derivatives of time averages come from [independent runs](#derivatives-of-time-averages).
