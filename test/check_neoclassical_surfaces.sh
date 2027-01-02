@@ -15,6 +15,17 @@ N
 tail -n 1 surfaces.txt | awk 'function off(x, y) {return x/y < 0.99 || x/y > 1.01}
   {print "current and fluxes", $2, $5, $6, $7, $8
    if (off($2, -4.067e4) || off($5, 3.576e18) || off($6, 3.599e18) || off($7, 1122) || off($8, 1.156e4)) exit 1}'
+# The printed errors hold the distance to a solution with 1.6 times the resolution and are below 10 %
+sed 's/ntheta = 15/ntheta = 25/; s/legendre = 30/legendre = 48/; s/elements = 5/elements = 8/; s/^  density/  errors = F, density/' \
+  surfaces.nml > finer.nml
+"$2" finer.nml > finer.txt
+awk '$2 == "error" {for (i = 4; i <= 10; i++) band[i - 2] = $i; next} /^#/ || !NF {next}
+  !seen[FILENAME]++ {files++; for (i = 2; i <= 8; i++) x[files, i] = $i}
+  END {for (i = 2; i <= 8; i++) {if (i == 3 || i == 4) continue
+      d = x[1, i] - x[2, i]; if (d < 0) d = -d; size = x[2, i] < 0 ? -x[2, i] : x[2, i]
+      print "column", i, "distance", d/size, "printed error", band[i]/size; checked++
+      if (d > band[i] || band[i] > 0.1*size) bad = 1}
+    exit bad || checked != 5 || files != 2}' surfaces.txt finer.txt
 cat > gradient.nml <<'N'
 &neoclassical equilibrium = 'wout_bootstrap.nc', s = 0.5
   density = 5e19, -4e19, electron_temperature = 1000, -800, ion_temperature = 1000, -800

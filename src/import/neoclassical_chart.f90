@@ -20,7 +20,7 @@ module milca_neoclassical_chart
     use milca_dk_ambipolar_leaves, only: dk_ambipolar_electric
     implicit none
     private
-    public :: neoclassical_surfaces, neoclassical_parallel, neoclassical_geometry, &
+    public :: neoclassical_surfaces, neoclassical_errors, neoclassical_parallel, neoclassical_geometry, &
         neoclassical_profiles
 
     integer, parameter, public :: NEOCLASSICAL_OK = 0, NEOCLASSICAL_BAD_INPUT = 1, &
@@ -101,6 +101,51 @@ contains
         end do
         status = maxval(surfaces%status)
     end subroutine neoclassical_surfaces
+
+    subroutine neoclassical_errors(boozer, nfp, unit, rho, plasma, options, surfaces, errors, status)
+        !! Numerical errors of surfaces, the solutions of neoclassical_surfaces: sum of the changes
+        !! with two thirds of the points on the surface, two thirds of the polynomials and one element
+        !! less, one after the other, since together they may cancel. While the polynomials do not
+        !! resolve the layer at the trapped orbits, the error falls with the inverse of their number
+        !! and is twice the change. Once resolved it falls faster, as in speed, where the splines are
+        !! of high order. No bound: the speed of the convergence is assumed, and the harmonics of the
+        !! Boozer angles and the equilibrium are the same.
+        class(flux_equilibrium_t), intent(in) :: boozer
+        integer, intent(in) :: nfp
+        real(dp), intent(in) :: unit, rho(:)
+        type(bootstrap_plasma_t), intent(in) :: plasma
+        type(neoclassical_options_t), intent(in) :: options
+        type(neoclassical_surface_t), intent(in) :: surfaces(:)
+        type(neoclassical_surface_t), allocatable, intent(out) :: errors(:)
+        integer, intent(out) :: status
+        type(neoclassical_options_t) :: fewer
+        type(neoclassical_surface_t), allocatable :: other(:)
+        integer :: direction, k
+        allocate (errors(size(rho)))
+        errors%status = surfaces%status
+        status = NEOCLASSICAL_BAD_INPUT
+        if (options%ntheta < 5 .or. options%legendre < 6 .or. options%elements < 2) return
+        do direction = 1, 3
+            fewer = options
+            select case (direction)
+            case (1)
+                fewer%ntheta = 2*(options%ntheta/3) + 1; fewer%nzeta = 2*(options%nzeta/3) + 1
+            case (2); fewer%legendre = 2*(options%legendre/3)
+            case (3); fewer%elements = options%elements - 1
+            end select
+            call neoclassical_surfaces(boozer, nfp, unit, rho, plasma, fewer, other, status)
+            do k = 1, size(rho)
+                associate (e => errors(k), o => surfaces(k), c => other(k))
+                    e%parallel = e%parallel + 2*abs(c%parallel - o%parallel)
+                    e%potential = e%potential + 2*abs(c%potential - o%potential)
+                    e%particle = e%particle + 2*abs(c%particle - o%particle)
+                    e%energy = e%energy + 2*abs(c%energy - o%energy)
+                    e%status = max(e%status, c%status)
+                end associate
+            end do
+        end do
+        status = maxval(errors%status)
+    end subroutine neoclassical_errors
 
     subroutine neoclassical_parallel(map, surfaces, plasma, options, nodes, jb, change, solved, status)
         !! <j . B> [T A/m^2] at the surfaces of a solved map from drift kinetics at the given number
