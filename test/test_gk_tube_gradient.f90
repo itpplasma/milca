@@ -42,7 +42,7 @@ contains
         s%d_perp = 0.05_dp; s%nu_v = 1; s%nu_v_kpar = variant /= 2; s%damp_ends = 0.1_dp; s%dt_step = 0.05_dp
         if (variant == 2) s%nu_mu = 0.3_dp
         if (variant == 3) then
-            s%nu = 0.1_dp
+            s%nu = 0.1_dp; s%v2_hermite = .true.
             s%ends_step = 0.02_dp  ! another rate at the ends than that of the step
         end if
         call gk_nl_init(s, g, st)
@@ -149,7 +149,7 @@ contains
         call setup(base, variant)
         s%nx = base%nx; s%ny = base%ny; s%nv = base%nv; s%nmu = base%nmu; s%y0 = base%y0
         s%par_fourier = .true.; s%nu_v_kpar = base%nu_v_kpar; s%damp_ends = base%damp_ends; s%dt_step = base%dt_step
-        s%nu_mu = base%nu_mu; s%nu = base%nu; s%ends_step = base%ends_step
+        s%nu_mu = base%nu_mu; s%nu = base%nu; s%v2_hermite = base%v2_hermite; s%ends_step = base%ends_step
         s%fprim = base%fprim + d(1); s%tprim = base%tprim + d(2); s%d_perp = base%d_perp + d(3); s%nu_v = base%nu_v + d(4)
         call gk_nl_init(s, g, st)
         if (st /= 0) error stop 'init'

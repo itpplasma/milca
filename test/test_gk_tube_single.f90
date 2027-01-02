@@ -37,7 +37,7 @@ contains
         real(dp) :: dt, rhs, steps, share
         integer :: n
         s = gk_nl_t(nx=16, ny=10, nv=8, nmu=6, y0=10, x0=12, jtwist=5, fprim=0.8_dp, tprim=2.49_dp, tau_ie=1.3_dp, d_perp=0.05_dp, &
-            nu_v=1, nu_mu=0.3_dp, nu=0.05_dp, periodic=periodic, par_fourier=.not. periodic, nu_v_kpar=.not. periodic, &
+            nu_v=1, nu_mu=0.3_dp, nu=0.05_dp, periodic=periodic, v2_hermite=.not. periodic, par_fourier=.not. periodic, nu_v_kpar=.not. periodic, &
             damp_ends=merge(0.0_dp, 0.1_dp, periodic), ends_step=0.03_dp)
         call gk_nl_init(s, g, status)
         if (status /= 0) error stop 'gk_nl_init'

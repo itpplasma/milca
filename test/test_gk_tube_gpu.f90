@@ -39,7 +39,7 @@ program test_gk_tube_gpu
     end block
     if (case == 2) print '(a)', 'every mode periodic, collisions'
     if (case == 2) then
-        s%periodic = .true.; s%x0 = 7; s%nu = 0.3_dp
+        s%periodic = .true.; s%x0 = 7; s%nu = 0.3_dp; s%v2_hermite = .true.
     end if
     s%nx = 48; s%ny = 24; s%nv = 6; s%nmu = 3; s%y0 = 10; s%fprim = 0.8_dp; s%tprim = 2.49_dp; s%par_fourier = .true.
     s%d_perp = 0.05_dp; s%nu_v = 1; s%nu_v_kpar = .true.; s%damp_ends = 0.1_dp; s%dt_step = 0.02_dp

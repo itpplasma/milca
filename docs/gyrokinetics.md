@@ -1219,8 +1219,8 @@ The means are 0.8 % apart, with a statistical error of the difference of 1.7 %.
 - At 16 x 8 velocities the codes are 0.7 % apart, with a statistical error of 1.2 %. MILCA takes an eighth of the time of GX on the same card.
 - 16 x 8 velocities do not resolve the case without collisions. Either direction alone lowers the heat flux by 4 and 7 %, both by 11 %,
   and 32 x 24 change it by less than 1 % from there, with a statistical error of 2 %.
-- All rows damp the ends of the chains at the rate `0.1/0.0203`. GX damps at 0.1 over its own step, which is 0.0137 at 24 x 16 velocities, so a comparison on that grid
-  takes `ENDS=0.0137` for MILCA.
+- All rows damp the ends of the chains at the rate `0.1/0.0203`. GX damps at 0.1 over its own step, which is 0.0137 at 24 x 16 velocities. With this rate (`ENDS=0.0137`) MILCA gives
+  5.73 +- 0.10 from 7 initial states, the value for a comparison on that grid. GX there is open.
 
 - On a Tesla T4 the 8 x 4 case takes 15.5 min, with GX 52.0 min. MILCA uses 249 MB of the card.
 - On the processor a step of the 8 x 4 case takes 0.033 s with 32 threads of an EPYC 9455 (sCluster) and one of the 16 x 8 case 0.11 s, which makes 22 min and 2.0 h for the runs.
@@ -1291,10 +1291,44 @@ is that of the two representations of `J0`, at the nodes in MILCA and by its Lag
 | 16 | 2e-5 | 6e-5 | 7e-3 | 0.09 | 0.21 | 1.1241, 1.1243 |
 
 While the
-turbulence of tube 54976 still grows, the mean heat flux over `t` from 9 to 17 is 15.77 and 15.67 at 16 x 8 velocities, 0.6 % apart, and 16.04 and 15.78 at 8 x 8. Later the codes part. Long runs of both codes with
-equal velocities, 8 x 8 or more, are open. Equal velocities do not give the published values either: five of the six own runs of GX lie 2 to 24 % below them with the same 8 x 4 velocities, 0.8 to 2.9 of their standard errors,
+turbulence of tube 54976 still grows, the mean heat flux over `t` from 9 to 17 is 15.77 and 15.67 at 16 x 8 velocities, 0.6 % apart, and 16.04 and 15.78 at 8 x 8. Later the codes part. Both numbers are from before
+`v2_hermite` [below](#flux-tube-square). Equal velocities do not give the published values either: five of the six own runs of GX lie 2 to 24 % below them with the same 8 x 4 velocities, 0.8 to 2.9 of their standard errors,
 one lies 6 % above. Erratum of the published data set: its standard deviations `Q_stds`
 are a copy of the means `Q_avgs`, so that the statistical error of a published value does not follow from it. The [true values](../benchmarks/gk3-stellarator-gx/README.md) are in the archive of the same record. Input and scripts: [benchmarks/gk3-stellarator-gx](../benchmarks/gk3-stellarator-gx/README.md).
+
+<a id="flux-tube-square"></a>**The square of the parallel velocity.** The curvature drift contains `v_par^2`. MILCA squares `v_par` at the Gauss-Hermite nodes, GX takes the matrix of `v_par^2` among its Hermite functions.
+Both share the functions, but not the last entry of the matrix: `<v_par^2>` of the last of `n_v` functions is `n_v - 1` at the nodes and `2 n_v - 1` in GX. At 8 parallel velocities this is
+visible in the tube below. `v2_hermite = .true.` takes the matrix of GX, for comparisons at equal velocities. It is off by default, and both forms have the same limit. CTest `gk_tube_square`
+checks it against the ladder of the Hermite functions. Tube 54976 with 32 x 32 x 96 points, from one initial state, over three states
+([same_state.sh](../benchmarks/gk3-stellarator-gx/same_state.sh), `N=32 END=20`, the first column with `V2=.false.`):
+
+| MILCA against GX | velocities | square at the nodes | matrix of GX |
+|---|---|---|---|
+| heat flux at `t = 9` | 8 x 8 | +2.4, +2.4, +2.5 % | +0.2, +0.3, +0.3 % |
+| | 8 x 16 | +2.3, +2.3, +2.3 % | +0.1, +0.1, +0.1 % |
+| `phi` of `k_y > 0` at `t = 9` | 8 x 8 | 7.8, 7.5, 7.2 % | 2.5, 2.3, 2.4 % |
+| | 8 x 16 | 7.5, 7.3, 7.0 % | 0.6, 0.6, 0.6 % |
+| mean heat flux over `t` from 6 to 20, through the saturation | 8 x 8 | -0.6, +0.1, +1.0 % | +0.1, -0.3, +0.0 % |
+| | 8 x 16 | -0.4, +0.3, +0.6 % | +0.1, +0.1, -0.0 % |
+
+What remains of `phi` at 8 perpendicular velocities falls fourfold with 16 and belongs to the two representations of the perpendicular velocity.
+In the Cyclone case the square is not the cause of the different growth rates without collisions: with `v2_hermite` they change by at most 1 % at 16 x 8 velocities and stay up to 5.9 % apart (`V2=.true.` of `growth.sbatch`).
+
+The small tube to `t = 400`, mean over `t >= 150` and over random initial states ([seeds.sh](../benchmarks/gk3-stellarator-gx/seeds.sh), [data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/gyrokinetic-tube)):
+
+| code, velocities | `Q_i` | initial states | time per run on one RTX PRO 6000 |
+|---|---|---|---|
+| MILCA, matrix of GX, 8 x 8 | 34.74 +- 0.21 | 12 | 35 s |
+| MILCA, matrix of GX, 8 x 16 | 33.97 +- 0.18 | 12 | 145 s on an RTX 4090 |
+| MILCA, square at the nodes, 8 x 8 | 34.88 +- 0.31 | 12 | 31 s |
+| MILCA, square at the nodes, 8 x 16 | 34.53 +- 0.54 | 5 | 97 s |
+| GX, 8 x 8 | 33.88 +- 0.24 | 16 | 215 to 251 s |
+
+- At 8 x 8 velocities MILCA is 2.6 % above GX, with a statistical error of 0.9 %, and the square changes the mean by less than its error. The turbulence after the first saturation therefore
+  sees another difference than the square.
+- With 16 perpendicular velocities the heat flux of MILCA falls by 2.2 +- 0.8 % and is 0.3 % above that of GX at 8 x 8, with an error of 0.9 %. The likely cause is the perpendicular grid, on which the codes differ.
+  GX at 8 x 16 would confirm it with the same value as at 8 x 8 and refute it with another one. That run is open.
+- MILCA takes a sixth of the time of GX at equal velocities.
 
 <a id="flux-tube-electrons"></a>**Kinetic electrons and magnetic fluctuations.** [gk_tube_species.f90](../src/continuum/gk_tube_species.f90) couples any number of
 flux tubes of one species by common fields. With `n`, `T`, `m`, `Z` over the reference, `v_par` over `(T_ref/m_ref)^(1/2)` and `beta = 2 mu_0 n_ref T_ref/B_ref^2`

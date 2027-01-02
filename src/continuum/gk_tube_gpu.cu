@@ -40,12 +40,13 @@ struct dims { int nx, ny, nv, nmu, nz, nkx, nky, modes, fields, slabs; };
 // Tables on the card, and the parameters of a right-hand side
 struct tables {
     dims d;
-    real *kx, *ky, *v, *mu, *bmag, *dbdz, *dv, *hvk, *w, *sf, *j0, *den, *cvd, *gbd, *hyp, *endw, *fluxfac, *wave;
+    real *kx, *ky, *v, *mu, *bmag, *dbdz, *dv, *hvk, *v2_rest, *w, *sf, *j0, *den, *cvd, *gbd, *hyp, *endw, *fluxfac, *wave;
     real *lv, *ly, *j1, *k2, *vp; // collisions: operators in v and, per z, in mu, J1, k_perp^2 rho^2, v_perp(z, mu)
     double *zonal;             // wz/(den avgden): <phi> from the density of the lines k_y = 0
     int *base, *length, *stride; // point of a chain -> buffer element of the first velocity, points of its chain, elements to the next velocity
     int *place, *span;           // (z, mode) -> buffer element of the first velocity, elements to the next one
     real gradpar, tau, fprim, tprim, kxfac, nu, vt, zt, source; // source: charge density of the species
+    bool v2_hermite;
 };
 int blocks(size_t n, int b) { return (int)((n + b - 1)/b); }
 // Kernels that couple the nodes in v: a block takes wide(t, bytes) modes times n_v, thread (a, j) the node a of mode j,
@@ -149,6 +150,8 @@ GPU velocity(tables t, int wide_, int what, real damp, const cplx* q, const cplx
             NAME(gk_tube_collide)(h.x, h.y, x.x, x.y, w.x, w.y, c[0], c[wide_], c[2*wide_], c[3*wide_], c[4*wide_], c[5*wide_], t.v[a], t.mu[b], t.bmag[z],
                 t.vp[f], j0, t.j1[(size_t)f*d.modes + m], t.sf[s], t.k2[zm], t.nu, &l.x, &l.y); }
         if (what != COLLIDE) { cplx n = q[i], k = str[chained(t, zm, b*nv + a)];
+            if (t.v2_hermite) { cplx y = {0, 0}; for (int e = 0; e < nv; e++) { cplx c = g[(b*nv + e)*row + j]; real u = t.v2_rest[a + e*nv]; y.x += u*c.x; y.y += u*c.y; } // as gk_nl_v2_rest
+                real u = what == RATE ? t.cvd[zm] : -t.cvd[zm]; k.x += u*y.y; k.y -= u*y.x; }
             if (what == RATE) { cplx p = phi[zm], v = apar[zm]; NAME(gk_tube_rate)(n.x, n.y, h.x, h.y, p.x, p.y, v.x, v.y, o.x, o.y, k.x, k.y, t.v[a], t.vt, t.mu[b], t.bmag[z], t.dbdz[z], t.gradpar,
                 t.cvd[zm], t.gbd[zm], ky, t.fprim, t.tprim, j0, t.sf[s], t.hyp[m], damp*t.endw[zm], &r.x, &r.y); }
             else NAME(gk_tube_adjoint)(n.x, n.y, o.x, o.y, k.x, k.y, t.v[a], t.zt, t.mu[b], t.bmag[z], t.dbdz[z], t.gradpar, t.cvd[zm], t.gbd[zm],
@@ -389,17 +392,17 @@ struct group {
 
 // Status 0, or the code of CUDA or cuFFT. Arrays come in the order of Fortran and in double
 extern "C" int NAME(gk_gpu_create)(const int* n, const double* p, const double* kx, const double* ky, const double* v, const double* mu,
-    const double* bmag, const double* dbdz, const double* dv, const double* hvk, const double* w, const double* sf, const double* j0,
+    const double* bmag, const double* dbdz, const double* dv, const double* hvk, const double* v2_rest, const double* w, const double* sf, const double* j0,
     const double* den, const double* cvd, const double* gbd, const double* hyp, const double* endw, const double* wz, const double* fluxfac,
     const double* avgden, const double* lv, const double* ly, const double* j1, const double* k2, const double* vp, int nchain, const int* ch_n, const int* ch_j, const int* ch_i, void** handle)
 {
     solver* s = new (std::nothrow) solver; *handle = s; if (!s) return cudaErrorMemoryAllocation;
     dims d; d.nx = n[0]; d.ny = n[1]; d.nv = n[2]; d.nmu = n[3]; d.nz = n[4]; d.nkx = n[5]; d.nky = n[6]; d.modes = d.nkx*d.nky; d.fields = d.nmu*d.nz; d.slabs = d.fields*d.nv;
     tables& t = s->t; t.d = d; s->nonlinear = n[7]; s->filter = n[8]; s->size = (size_t)d.slabs*d.modes; size_t points = (size_t)d.nz*d.modes;
-    t.gradpar = p[0]; t.tau = p[1]; t.fprim = p[2]; t.tprim = p[3]; t.kxfac = p[4]; s->damp_ends = p[5]; s->cfl = p[6]; s->dt_max = p[7]; s->rate_lin = p[8]; t.nu = p[9]; t.vt = p[10]; t.zt = p[11]; t.source = p[12]; s->ends_step = p[13];
+    t.gradpar = p[0]; t.tau = p[1]; t.fprim = p[2]; t.tprim = p[3]; t.kxfac = p[4]; s->damp_ends = p[5]; s->cfl = p[6]; s->dt_max = p[7]; s->rate_lin = p[8]; t.nu = p[9]; t.vt = p[10]; t.zt = p[11]; t.source = p[12]; s->ends_step = p[13]; t.v2_hermite = n[10];
     s->kxmax = 0; s->kymax = 0; for (int i = 0; i < d.nkx; i++) s->kxmax = fmax(s->kxmax, kx[i]); for (int i = 0; i < d.nky; i++) s->kymax = fmax(s->kymax, ky[i]);
     TRY(s->load(t.kx, kx, d.nkx)); TRY(s->load(t.ky, ky, d.nky)); TRY(s->load(t.v, v, d.nv)); TRY(s->load(t.mu, mu, d.nmu)); TRY(s->load(t.bmag, bmag, d.nz));
-    TRY(s->load(t.dbdz, dbdz, d.nz)); TRY(s->load(t.dv, dv, d.nv*d.nv)); TRY(s->load(t.hvk, hvk, d.nv*d.nv)); TRY(s->load(t.w, w, d.slabs));
+    TRY(s->load(t.dbdz, dbdz, d.nz)); TRY(s->load(t.dv, dv, d.nv*d.nv)); TRY(s->load(t.hvk, hvk, d.nv*d.nv)); TRY(s->load(t.v2_rest, v2_rest, d.nv*d.nv)); TRY(s->load(t.w, w, d.slabs));
     // Large velocities underflow in single precision, and the sums and the adjoint divide by sf: 1/sf stays finite
     std::vector<double> floored(sf, sf + d.slabs); for (double& f : floored) f = fmax(f, (double)std::numeric_limits<real>::min());
     TRY(s->load(t.sf, floored.data(), d.slabs));
