@@ -133,12 +133,13 @@ in the second and third field period, on the midplane it is fixed by the symmetr
 | inside | 18, 15, 8, 5, 15 | -1.1 % | 0.0014 | 5.3e-4 / 1.8e-3 | 5.1e-5 / 2.0e-4 | 290 |
 | inside | 20, 15, 8, 5, 17 | -0.3 % | 0.0002 | 3.8e-4 / 1.2e-3 | 5.2e-5 / 3.1e-4 | 390 |
 | inside | 20, 15, 12, 5, 17 | 0.2 % | 0.0005 | 4.8e-4 / 1.6e-3 | 4.2e-5 / 2.9e-4 | 320 |
+| inside | 22, 15, 12, 5, 19 | -1.1 % | 0.0006 | 3.8e-4 / 2.0e-3 | 4.3e-5 / 2.5e-4 | 450 |
 | inside | 24, 15, 8, 5, 21 | -0.8 % | 0.0004 | 2.2e-4 / 1.2e-3 | 5.1e-5 / 2.7e-4 | 640 |
 | at the edge | 18, 15, 8, 5, 15 | -0.4 % | 0.0003 | 4.6e-4 / 1.5e-3 | 1.4e-4 / 7.6e-4 | 480 |
 | at the edge | 20, 15, 8, 5, 17 | 0.2 % | 0.0005 | 3.9e-4 / 1.5e-3 | 1.4e-4 / 7.1e-4 | 370 |
 
-- Width and phase meet [gate M3](../../docs/equilibrium-mrxmhd.md#gates) from 20 modes. In the low shear the width scatters by 1 % at a
-  field error of 4e-4, with 22 modes and 8 elements it is -1.4 %, of which 1 % is the error of the traces.
+- The phase meets [gate M3](../../docs/equilibrium-mrxmhd.md#gates) from 16 modes. The width does with 20 and 24 modes, with 22 it is just outside
+  the 1 %. In the low shear it scatters by that much at a field error of 4e-4.
 - The field in the region of the island does not reach the limit of 1e-4. It falls with the poloidal modes, n up to 20 instead of 15 and 12
   instead of 8 elements do not help: its boundaries run 10 to 70 mm beside a separatrix, whose corners need high m.
 - With the plasma boundary at 6.132 m, 10 mm from the separatrix, the width is -1.7 % with 20 and -1.6 % with 22 modes.
