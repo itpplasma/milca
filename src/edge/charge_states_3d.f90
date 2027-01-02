@@ -9,7 +9,7 @@ module milca_charge_states_3d
     use fortsparse, only: csc_t, csc_from_triplet, csc_matmul, csc_matvec, csc_transpose, &
         fortsparse_status_t
     use milca_edge_impurity_leaves, only: impurity_force_coefficients, impurity_friction_time, &
-        impurity_fluid_force
+        impurity_fluid_force, impurity_inertia
     use milca_field_aligned_mesh, only: fa_mesh_t
     use milca_field_aligned_solver, only: fa_solver_t, solver_solve
     use milca_flow_3d, only: speed, volt, drift_through, surface_stencil, plate_slip
@@ -64,8 +64,10 @@ contains
     !> than 0, (2, :) the mass that they take along [kg/s], by which (1, :) follows the speed of the
     !> node, and (3, :) their kinetic energy [W] that goes to other nodes, whose sum is 0. It is
     !> that of ions with the speed of the fuel, at which the plasma carries the heat of all ions and
-    !> the pressure does its work on them.
-    subroutine charge_states_solve(m, imp, y, n, wall, ok, guess, kept, carried, momentum)
+    !> the pressure does its work on them. With flight the ions have inertia: flight(1, :, :) is the
+    !> rate [1/s] per ion at which others arrive in a node or are born there and (2, :, :) their mean
+    !> speed along the field [m/s], for every charge and node. It enters as the guess, 0 if none.
+    subroutine charge_states_solve(m, imp, y, n, wall, ok, guess, kept, carried, momentum, flight)
         type(fa_mesh_t), intent(in) :: m
         type(impurity_t), intent(in) :: imp
         real(dp), intent(in) :: y(:, :)
@@ -74,6 +76,7 @@ contains
         real(dp), intent(in), optional :: guess(:, :)
         type(fa_solver_t), intent(inout), optional, target :: kept
         real(dp), intent(out), optional :: carried, momentum(:, :)
+        real(dp), intent(inout), optional :: flight(:, :, :)
         type(fa_solver_t), target :: own
         type(fa_solver_t), pointer :: solver
         type(csc_t) :: a, across, step, back, flux, along
@@ -91,7 +94,8 @@ contains
         real(dp), allocatable :: by(:, :)
         integer :: pairs
         real(dp), parameter :: settled = 1e-4_dp
-        integer, parameter :: rounds = 30
+        !> The inertia settles more slowly than the exchange of the drifts.
+        integer, parameter :: rounds(2) = [30, 200]
         z = size(imp%ionisation, 1) + 1
         pairs = 0
         allocate (give(z, m%nlegs), take(z, m%nlegs), conduct(z, m%nlegs))
@@ -99,7 +103,7 @@ contains
         slip = 1
         if (allocated(imp%drift)) call plate_slip(m, imp%drift, [(sound_at(imp, y, i), i=1, m%n)], &
             y(5, :), slip, rest(1, :), rest(2, :), imp%passing)
-        call leg_fluxes(m, imp, y, slip, give, take, conduct)
+        call leg_fluxes(m, imp, y, slip, give, take, conduct, flight)
         ! What leaves the node arrives at the nodes around the far end. The conduction takes the
         ! density there with the accurate weights: d_k exceeds D by five orders, and positive
         ! weights would spread the ions across the field like a D of this size. The flow
@@ -141,51 +145,27 @@ contains
         do i = 1, m%n
             b(into(i)) = b(into(i)) + imp%source(i)
         end do
-        do k = 1, z
-            at = (k - 1)*m%n
-            call csc_from_triplet(m%nlegs, m%n, r2, c2, [conduct(k, :), &
-                -m%weight*conduct(k, r2(m%nlegs + 1:))], flux, st)
-            call csc_matmul(back, flux, along, st)
-            call add(across); call add(along)
-            do l = 1, m%nlegs
-                if (give(k, l) + take(k, l) <= 0) cycle
-                call put(at + m%from(l), at + m%from(l), give(k, l))
-                do i = m%first(l), m%first(l + 1) - 1
-                    call put(at + m%node(i), at + m%from(l), -m%share(i)*give(k, l))
-                    call put(at + m%from(l), at + m%node(i), -m%share(i)*take(k, l))
-                    call put(at + m%node(i), at + m%node(i), m%share(i)*take(k, l))
-                end do
-            end do
-            do i = 1, m%n
-                if (imp%decay > 0) call put(at + i, at + i, m%side(i)*imp%d(i)/imp%decay)
-                if (allocated(imp%leak)) call put(at + i, at + i, imp%leak(i)*sound_at(imp, y, i))
-                ! What E x B brings to a cell at the wall enters the sheath there.
-                call put(at + i, at + i, (1 - slip(i))*m%ending(i)*sound_at(imp, y, i))
-                if (k == z) cycle
-                call put(at + i, at + i, size1(i)*imp%ionisation(k, i))
-                call put(at + m%n + i, at + i, -size1(i)*imp%ionisation(k, i))
-                call put(at + m%n + i, at + m%n + i, size1(i)*imp%recombination(k, i))
-                call put(at + i, at + m%n + i, -size1(i)*imp%recombination(k, i))
-            end do
-        end do
-        do i = 1, z*m%n
-            if (into(i) == i) cycle
-            top = top + 1
-            row(top) = i; col(top) = i; v(top) = 1
-        end do
+        call fixed_part()
         ! Reactions are faster than transport and tie the charges of a node together.
         solver => own
         if (present(kept)) solver => kept
         solver%group = spread(1, 1, z)
-        held = top
         if (present(guess)) old = reshape(transpose(guess), [z*m%n])
-        do round = 1, rounds
+        do round = 1, rounds(merge(2, 1, present(flight)))
+            if (round > 1 .and. present(flight)) then
+                call leg_fluxes(m, imp, y, slip, give, take, conduct, flight)
+                call fixed_part()
+            end if
             top = held
             if (allocated(move)) call drifts()
             call csc_from_triplet(z*m%n, z*m%n, row(:top), col(:top), v(:top), a, st)
             call solver_solve(solver, m, a, b, x, ok)
             x = x(into)
-            if (.not. ok .or. .not. allocated(move)) exit
+            if (.not. ok .or. .not. (allocated(move) .or. present(flight))) exit
+            if (present(flight)) then
+                n = transpose(reshape(x, [m%n, z]))
+                call fly()
+            end if
             if (allocated(old)) then
                 ok = maxval(abs(x - old)) < settled*maxval(abs(x))
                 if (ok) exit
@@ -206,14 +186,134 @@ contains
         end do
         if (present(momentum)) call momentum_out()
     contains
-        !> The ions of a charge move with the speed of its node, the mean over the legs to other
-        !> nodes of their flux over the density that it comes from. All that leaves a node, by the
-        !> legs, by drifts, by diffusion and into the wall, takes this speed with it. On lines that
-        !> close, where (18) has no flow, and in cells between two walls it is that of the fuel.
-        subroutine momentum_out()
-            real(dp) :: fuel(m%n), u(z, m%n), share(z, m%n), f(z, m%nlegs), dense(z), past(z), at_far(z), &
-                most(z), spread1(z), sg
-            integer :: l1, i1, k1, a1
+        !> What does not depend on the densities: every charge in the nodes and to the neighbours,
+        !> side and reactions.
+        subroutine fixed_part()
+            integer :: k, l, i
+            top = 0
+            do k = 1, z
+                at = (k - 1)*m%n
+                call csc_from_triplet(m%nlegs, m%n, r2, c2, [conduct(k, :), &
+                    -m%weight*conduct(k, r2(m%nlegs + 1:))], flux, st)
+                call csc_matmul(back, flux, along, st)
+                call add(across); call add(along)
+                do l = 1, m%nlegs
+                    if (give(k, l) + take(k, l) <= 0) cycle
+                    call put(at + m%from(l), at + m%from(l), give(k, l))
+                    do i = m%first(l), m%first(l + 1) - 1
+                        call put(at + m%node(i), at + m%from(l), -m%share(i)*give(k, l))
+                        call put(at + m%from(l), at + m%node(i), -m%share(i)*take(k, l))
+                        call put(at + m%node(i), at + m%node(i), m%share(i)*take(k, l))
+                    end do
+                end do
+                do i = 1, m%n
+                    if (imp%decay > 0) call put(at + i, at + i, m%side(i)*imp%d(i)/imp%decay)
+                    if (allocated(imp%leak)) call put(at + i, at + i, imp%leak(i)*sound_at(imp, y, i))
+                    ! What E x B brings to a cell at the wall enters the sheath there.
+                    call put(at + i, at + i, (1 - slip(i))*m%ending(i)*sound_at(imp, y, i))
+                    if (k == z) cycle
+                    call put(at + i, at + i, size1(i)*imp%ionisation(k, i))
+                    call put(at + m%n + i, at + i, -size1(i)*imp%ionisation(k, i))
+                    call put(at + m%n + i, at + m%n + i, size1(i)*imp%recombination(k, i))
+                    call put(at + i, at + m%n + i, -size1(i)*imp%recombination(k, i))
+                end do
+            end do
+            do i = 1, z*m%n
+                if (into(i) == i) cycle
+                top = top + 1
+                row(top) = i; col(top) = i; v(top) = 1
+            end do
+            held = top
+        end subroutine fixed_part
+
+        !> flight of the densities x. Between two nodes the ions that flow in net bring the speed of
+        !> the other one, those that change their charge bring that of the old charge, and atoms are
+        !> ionised at rest. The speeds of all nodes for these flows come from sweeps: with the last
+        !> ones alone the inertia would move on by one node per round.
+        subroutine fly()
+            type(csc_t) :: into_node
+            real(dp) :: u(z, m%n), drive(z, m%n), tau(z, m%n), rate(z, m%n), lead(z, m%n), f(z, m%nlegs), moved, last
+            real(dp), allocatable :: net(:), part(:)
+            integer, allocatable :: first(:), source(:)
+            integer :: i1, i2, j1, k1, p1, sweep, count
+            call speeds(u, f)
+            do i1 = 1, m%n
+                last = imp%coulomb_log
+                if (allocated(imp%log_ratio)) last = last/imp%log_ratio(i1)
+                do k1 = 1, z
+                    call impurity_friction_time(imp%mass, imp%ion, exp(y(2, i1)), exp(y(3, i1)), &
+                        real(k1, dp), last, tau(k1, i1))
+                end do
+            end do
+            drive = u + flight(1, :, :)*tau*(u - flight(2, :, :))
+            call csc_transpose(a, into_node, st)
+            allocate (net(z*m%n), source=0.0_dp)
+            allocate (part(2*size(a%val)), source(2*size(a%val)), first(z*m%n + 1))
+            count = 0; rate = 0
+            do j1 = 1, z*m%n
+                first(j1) = count + 1
+                i1 = mod(j1 - 1, m%n) + 1; k1 = (j1 - 1)/m%n + 1
+                if (allocated(imp%closed)) then
+                    if (imp%closed(i1)) cycle
+                end if
+                associate (from => into_node%row_idx(into_node%col_ptr(j1):into_node%col_ptr(j1 + 1) - 1), &
+                        coming => into_node%val(into_node%col_ptr(j1):into_node%col_ptr(j1 + 1) - 1), &
+                        to => a%row_idx(a%col_ptr(j1):a%col_ptr(j1 + 1) - 1), &
+                        going => a%val(a%col_ptr(j1):a%col_ptr(j1 + 1) - 1))
+                    do p1 = 1, size(from)
+                        net(from(p1)) = net(from(p1)) - coming(p1)*x(from(p1))
+                    end do
+                    do p1 = 1, size(to)
+                        if ((to(p1) - 1)/m%n + 1 == k1) net(to(p1)) = net(to(p1)) + going(p1)*x(j1)
+                    end do
+                    net(j1) = 0
+                    moved = m%vol(i1)*max(x(j1), 1e-12_dp*maxval(x))
+                    if (k1 == 1) rate(k1, i1) = max(imp%source(i1), 0.0_dp)/moved
+                    do p1 = 1, size(from) + size(to)
+                        if (p1 <= size(from)) then
+                            i2 = from(p1)
+                        else
+                            i2 = to(p1 - size(from))
+                        end if
+                        if (net(i2) > 0) then
+                            count = count + 1
+                            source(count) = i2; part(count) = net(i2)/moved
+                            rate(k1, i1) = rate(k1, i1) + part(count)
+                        end if
+                        net(i2) = 0
+                    end do
+                end associate
+            end do
+            first(z*m%n + 1) = count + 1
+            do sweep = 1, 1000
+                last = 0
+                do p1 = 1, z*m%n
+                    j1 = merge(p1, z*m%n + 1 - p1, mod(sweep, 2) == 1)
+                    i1 = mod(j1 - 1, m%n) + 1; k1 = (j1 - 1)/m%n + 1
+                    lead(k1, i1) = 0
+                    do count = first(j1), first(j1 + 1) - 1
+                        lead(k1, i1) = lead(k1, i1) + part(count)*u((source(count) - 1)/m%n + 1, &
+                            mod(source(count) - 1, m%n) + 1)
+                    end do
+                    moved = (drive(k1, i1) + tau(k1, i1)*lead(k1, i1))/(1 + tau(k1, i1)*rate(k1, i1))
+                    last = max(last, abs(moved - u(k1, i1)))
+                    u(k1, i1) = moved
+                end do
+                if (last < 1e-6_dp*maxval(abs(u))) exit
+            end do
+            where (rate > 0) lead = lead/rate
+            flight(1, :, :) = (flight(1, :, :) + rate)/2
+            flight(2, :, :) = (flight(2, :, :) + lead)/2
+        end subroutine fly
+
+        !> The ions of a charge move with the speed u of its node, the mean over the legs to other
+        !> nodes of their flux over the density that it comes from. f are the ions per time along the
+        !> legs. On lines that close, where (18) has no flow, and in cells between two walls u is that
+        !> of the fuel.
+        subroutine speeds(u, f)
+            real(dp), intent(out) :: u(:, :), f(:, :)
+            real(dp) :: share(z, m%n), dense(z), past(z), most(z), sg
+            integer :: l1, i1, a1
             logical :: still(m%n)
             still = .false.
             if (allocated(imp%closed)) still = imp%closed
@@ -248,6 +348,14 @@ contains
                     u(:, a1) = u(:, a1)/share(:, a1)
                 end where
             end do
+        end subroutine speeds
+
+        !> All that leaves a node, by the legs, by drifts, by diffusion and into the wall, takes the
+        !> speed of the node with it.
+        subroutine momentum_out()
+            real(dp) :: fuel(m%n), u(z, m%n), f(z, m%nlegs), past(z), at_far(z), spread1(z), sg
+            integer :: l1, i1, k1, a1
+            call speeds(u, f)
             momentum = 0; fuel = speed*y(4, :)
             do l1 = 1, m%nlegs
                 a1 = m%from(l1)
@@ -503,17 +611,19 @@ contains
     !> The flux with the drift w and the diffusivity d is that of the exact solution between the
     !> ends, A d/s (B(-p) n_node - B(p) n_far), p = w s/d, B(p) = p/(exp(p) - 1) = B(-p) - p.
     !> At the wall the ions arrive with the share slip of the speed of sound.
-    subroutine leg_fluxes(m, imp, y, slip, give, take, conduct)
+    subroutine leg_fluxes(m, imp, y, slip, give, take, conduct, flight)
         type(fa_mesh_t), intent(in) :: m
         type(impurity_t), intent(in) :: imp
         real(dp), intent(in) :: y(:, :), slip(:)
         real(dp), intent(out) :: give(:, :), take(:, :), conduct(:, :)
+        real(dp), intent(in), optional :: flight(:, :, :)
         real(dp) :: here(4), far(4), te(2), ti(2), phi(2), u, field, mu, alpha, beta, tau, logarithm, &
-            other, w, d, s, sg, area, sound, fast, along, free, p, more(2)
+            other, w, d, s, sg, area, sound, fast, along, free, p, more(2), &
+            fly(2, size(give, 1))
         integer :: l, a, k, i
         logical :: rest
         !$omp parallel do schedule(static) private(here, far, te, ti, phi, u, field, mu, alpha, &
-        !$omp beta, tau, logarithm, other, w, d, s, sg, area, sound, fast, along, free, p, a, k, i, rest, more)
+        !$omp beta, tau, logarithm, other, w, d, s, sg, area, sound, fast, along, free, p, a, k, i, rest, more, fly)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
@@ -555,6 +665,15 @@ contains
             logarithm = imp%coulomb_log
             if (allocated(imp%log_ratio)) logarithm = logarithm/imp%log_ratio(a)
             u = sg*speed*(here(4) + far(4))/2
+            if (present(flight)) then
+                fly = flight(:, :, a)
+                if (m%tri(l) == 0) then
+                    do i = m%first(l), m%first(l + 1) - 1
+                        fly = fly + m%share(i)*flight(:, :, m%node(i))
+                    end do
+                    fly = fly/2
+                end if
+            end if
             do k = 1, size(give, 1)
                 call impurity_force_coefficients(real(k, dp), imp%mass, imp%ion, mu, alpha, beta)
                 call impurity_friction_time(imp%mass, imp%ion, sum(ti)/2, &
@@ -562,6 +681,10 @@ contains
                 ! The conduction below is that of the density alone, the rest of the pressure is here.
                 call impurity_fluid_force(real(k, dp), alpha, beta - 1, qe, field, (te(2) - te(1))/s, &
                     (ti(2) - ti(1))/s, u, tau, imp%mass*amu, other, w)
+                if (present(flight)) then
+                    p = w; other = tau
+                    call impurity_inertia(p, other, fly(1, k), sg*fly(2, k), w, tau)
+                end if
                 d = tau*qe*sum(ti)/(2*imp%mass*amu)
                 ! Free ions carry no more than their thermal speed over the length allows.
                 free = 1/(1 + d/(sqrt(qe*sum(ti)/(2*imp%mass*amu))*imp%length(a)))

@@ -1075,6 +1075,7 @@ contains
         print '(a, es11.3)', 'density with a boundary beside, error', error(1)
         call require(ok .and. error(1) < 0.01_dp, 'loss beside the plasma')
         call charge_momentum()
+        call charge_inertia()
     end subroutine charge_states
 
     !> A strong field along the lines drives ions between two plates at one speed w, faster than the
@@ -1117,6 +1118,49 @@ contains
         call require(abs(sum(momentum(3, :))) <= 1e-9_dp*sum(abs(momentum(3, :))), 'kinetic energy')
         call require(all(momentum(2, :) > 0), 'mass that leaves')
     end subroutine charge_momentum
+
+    !> Ions of charge 1 born at rest everywhere between two plates, where the fuel moves with the
+    !> speed alpha x. Their exact speed is beta x with 2 tau beta^2 + beta = alpha: half of the force
+    !> brings new ions to the speed of the others and half speeds all up on their way. The density
+    !> is the source over beta, here twice that without inertia.
+    subroutine charge_inertia()
+        type(fa_mesh_t) :: m
+        type(impurity_t) :: imp
+        real(dp), parameter :: r0 = 10, half = 7.5_dp*2*pi/36, rate = 1e18_dp, te = 50
+        real(dp), allocatable :: y(:, :), n(:, :), wall(:, :), flight(:, :, :)
+        real(dp) :: tau, alpha, beta, error(2), without
+        logical, allocatable :: middle(:)
+        integer :: c
+        logical :: ok
+        do c = 1, 2
+            call tube_mesh(m, r0, half, 60*3**c)
+            allocate (y(4, m%n), n(1, m%n), wall(1, m%nlegs), flight(2, 1, m%n))
+            alpha = 1.9_dp*sqrt(2*qe*te/(imp%ion*1.66053906892e-27_dp))/(r0*half)
+            call impurity_friction_time(imp%mass, imp%ion, te, 1e19_dp, 1.0_dp, imp%coulomb_log, tau)
+            ! The fuel has as many ions as it takes for beta = alpha/2.
+            y(3, :) = log(1e19_dp*tau*alpha)
+            beta = alpha/2
+            y(1:2, :) = log(te)
+            y(4, :) = alpha*(m%x(2, :) - pi)*r0/speed*sign(1.0_dp, m%b(2, :))
+            imp%length = spread(1e12_dp, 1, m%n); imp%d = spread(0.0_dp, 1, m%n)
+            imp%source = rate*m%vol
+            allocate (imp%ionisation(0, m%n), imp%recombination(0, m%n))
+            ! Nothing comes back from the plates, where the ions are faster than their sound.
+            middle = abs(m%x(2, :) - pi) < half/2
+            call charge_states_solve(m, imp, y, n, wall, ok)
+            call require(ok, 'ions without inertia')
+            without = maxval(abs(n(1, :)*alpha/rate - 1), mask=middle)
+            flight = 0
+            call charge_states_solve(m, imp, y, n, wall, ok, flight=flight)
+            call require(ok, 'ions with inertia')
+            error(c) = maxval(abs(n(1, :)*beta/rate - 1), mask=middle)
+            print '(a, i5, 2es11.3)', 'density of ions born at rest, planes, error, without inertia', &
+                m%n/16, error(c), without
+            deallocate (y, n, wall, flight, imp%ionisation, imp%recombination)
+            call require(without < 0.02_dp, 'speed of the fuel without inertia')
+        end do
+        call require(error(2) < 0.02_dp .and. error(1) > 2*error(2), 'inertia of the ions')
+    end subroutine charge_inertia
 
     !> A share of the fuel named impurity of its mass and charge, in a plasma of even pressure with
     !> uneven temperatures that flows to two plates and reaches the speed of sound there. It feels

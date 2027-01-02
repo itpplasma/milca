@@ -120,6 +120,19 @@ pure elemental subroutine impurity_fluid_force(z, alpha_e, beta_i, qe, e_par, dt
 end subroutine impurity_fluid_force
 
 
+pure elemental subroutine impurity_inertia(v_eq, tau_s, nu, v_in, v, tau)
+    real(dp), intent(in) :: v_eq, tau_s, nu, v_in
+    real(dp), intent(out) :: v, tau
+    real(dp) :: nu_tau_s, inv_nu_tau_s_p_one
+
+    nu_tau_s = nu*tau_s
+    inv_nu_tau_s_p_one = 1.0_dp/(nu_tau_s + 1)
+    v = inv_nu_tau_s_p_one*(v_eq + nu_tau_s*v_in)
+    tau = inv_nu_tau_s_p_one*tau_s
+
+end subroutine impurity_inertia
+
+
 pure elemental subroutine impurity_balance_integrand(mz, v_i, qe, ti, tau_s, z, e_par, alpha_e, dte, &
         beta_i, dti, ff, fe, feg, fig)
     real(dp), intent(in) :: mz, v_i, qe, ti, tau_s, z, e_par, alpha_e, dte, beta_i, dti
