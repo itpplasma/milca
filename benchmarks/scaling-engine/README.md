@@ -14,7 +14,8 @@ python -I itpa20.py STD5.csv DB5.2.3.csv # printed least squares of ITPA20, elon
 python -I errors_in_inputs.py data errors.csv; BUILD/scaling_law errors-synthetic.nml
 python -I errors_in_inputs.py fit errors.csv
 python -I numpyro_marginal.py groups.csv numpyro.csv            # 4 min on 24 threads
-python -I numpyro_posterior.py groups.csv student student.csv   # every deviation sampled, hours, no accepted result
+python -I numpyro_posterior.py groups.csv student student.csv   # every deviation sampled, 1 h on 12 threads, no accepted result
+python -I numpyro_posterior.py groups.csv student-t student.csv # discharges integrated out, needs SciPy
 python -I outside.py DB5.2.3.csv STD5.csv       # points for devices outside of the set
 python -I stellarators.py points.csv stellarators.csv; BUILD/scaling_law stellarators.nml
 ```
@@ -78,7 +79,10 @@ power exponent -0.683 (-0.773 to -0.585) against -0.684, no divergent step, \(\h
 The medians of all nine exponents agree within 0.016, which is 0.05 of their standard deviation. The two programs share data, priors and equation, no code.
 
 `numpyro_posterior.py` samples every deviation instead. Its first version, with all of them in units of their standard deviation, had 273 divergent steps of 6000 and
-\(\hat R\) up to 1.03 and does not count by the protocol. The script now samples the exponents of the devices directly. That version has no result yet.
+\(\hat R\) up to 1.03 and does not count by the protocol. The script now samples the exponents of the devices directly. With Student errors 497 of its 16000 steps diverge,
+\(\hat R\) reaches 1.024 and only 265 draws are effective, so it does not count either. Its medians are near those of `student` all the same: degrees of freedom 5.29 against 5.30, power -0.691 against -0.689,
+scatter of discharges 0.0906 and 0.091, of rows 0.0577 and 0.058, every exponent within 0.15 of its standard deviation. The case `student-t` removes the weights and the deviations of the discharges by
+their exact integral, which the script checks by quadrature.
 
 ## Coverage
 
