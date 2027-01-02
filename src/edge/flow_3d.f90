@@ -23,7 +23,7 @@ module milca_flow_3d
     implicit none
     private
     public :: flow_model_t, flow_state_t, flow_solve, flow_residual, flow_response, target_state, &
-        density_gauge, flow_leak
+        density_gauge, flow_leak, plate_slip
 
     real(dp), parameter, public :: speed = 1e5_dp    !< unit of the flow [m/s]
     real(dp), parameter, public :: volt = 100        !< unit of the potential [V]
@@ -162,26 +162,34 @@ contains
 
     !> Plasma y = (ln Te, ln Ti, ln n, v towards the wall in m/s, potential in V) of a node in
     !> front of the wall: ln T at the wall, heat of electrons and ions, particles, energy of
-    !> the ions from the flow and the current, and current f through the sheath, work w of the
+    !> the ions from the flow and the current, current through the sheath, momentum along the field
+    !> that leaves the node, particles at the speed of sound and their momentum with the flow along
+    !> the field at the wall, all in f, work w of the
     !> pressures and the field on the way, and their derivatives in y. barrier is the potential
     !> at the entrance of the sheath in units of Te there.
-    subroutine target_state(model, m, l, y, z, f, df, w, dw, ok, barrier)
+    !> The flow along the field has the share slip of the speed of sound there, all of it if
+    !> absent, and by_slip are the derivatives of f and w in it.
+    subroutine target_state(model, m, l, y, z, f, df, w, dw, ok, barrier, slip, by_slip)
         class(heat_model_t), intent(in) :: model
         type(fa_mesh_t), intent(in) :: m
         integer, intent(in) :: l
         real(dp), intent(in) :: y(5)
-        real(dp), intent(out) :: z(2), f(5), df(5, 5), w(2), dw(2, 5)
+        real(dp), intent(out) :: z(2), f(8), df(8, 5), w(2), dw(2, 5)
         logical, intent(out) :: ok
         real(dp), intent(out), optional :: barrier
-        real(dp) :: t(9, 12), flow(8), h, dh(4), a(2, 2), b(2, 5), r(2), d(2), det, end_area, &
-            top, last, v, out, small(2), more(2), heavy
+        real(dp), intent(in), optional :: slip
+        real(dp), intent(out), optional :: by_slip(10)
+        real(dp) :: t(10, 16), flow(8), h, dh(4), a(2, 2), b(2, 5), r(2), d(2), det, end_area, &
+            top, last, v, out, small(2), more(2), heavy, part, c(2), dc(2)
         integer :: it, s, j
         integer, parameter :: at(5) = [3, 4, 2, 6, 5]    ! of (Te, Ti, n, v, potential)
+        integer, parameter :: of(8) = [7, 8, 1, 2, 9, 13, 14, 16]
         end_area = m%area(l)*m%bmean(l)/m%bend(l)
         more = [(model%richer(s, m%from(l)), s=1, 2)]
         heavy = model%ion_mass(m%from(l))
-        ! A flow away from the wall adds no pressure there.
-        v = max(y(4), 0.0_dp)
+        part = 1
+        if (present(slip)) part = slip
+        v = y(4)
         ! A sheath at the ion saturation current takes next to no heat of electrons. The same
         ! small power on both sides keeps the logarithm of the balance finite.
         small = 1e-3_dp*end_area*exp(y(3))*qe*exp(y(:2))*sqrt(qe*exp(y(:2))/heavy)
@@ -190,7 +198,7 @@ contains
         last = huge(last)
         ok = .false.
         do it = 1, 200
-            call sheath(model, m, l, y, v, z, end_area, t, ok, barrier)
+            call sheath(model, m, l, y, v, z, part, end_area, t, ok, barrier)
             if (.not. ok) exit
             do s = 1, 2
                 call parallel_heat(y(3) + more(s), y(3) + more(s), y(s), z(s), &
@@ -201,10 +209,12 @@ contains
                 ! Conduction and convection from the node and work on the way feed the sheath.
                 flow = t(:8, 4 + s) + t(:8, 2 + s)
                 if (s == 1) flow = flow + t(:8, 10)
+                c(s) = t(10, 4 + s) + t(10, 2 + s) + merge(t(10, 10), 0.0_dp, s == 1)
                 top = h + flow(1)
                 top = top + small(s)
                 if (.not. top > 0) exit
                 out = t(1, 6 + s) + small(s)
+                c(s) = c(s)/top - t(10, 6 + s)/out
                 r(s) = log(top/out)
                 a(s, :) = flow(7:8)/top - t(7:8, 6 + s)/out
                 a(s, s) = a(s, s) + dh(4)/top
@@ -228,43 +238,86 @@ contains
             if (maxval(abs(d)) < 1e-12_dp) exit
         end do
         ok = maxval(abs(d)) < 1e-9_dp
+        t(:, 7) = t(:, 7) - t(:, 15)
         ! The ions gain the energy of the flow and that of the current in the sheath.
         t(:, 2) = t(:, 2) + t(:, 11)
-        f = t(1, [7, 8, 1, 2, 9])
+        f = t(1, of)
         w = t(1, 3:4) + [t(1, 10), 0.0_dp]
         do j = 1, 5
             d = -[a(2, 2)*b(1, j) - a(1, 2)*b(2, j), a(1, 1)*b(2, j) - a(2, 1)*b(1, j)]/det
-            df(:, j) = t(at(j), [7, 8, 1, 2, 9]) + matmul(d, t(7:8, [7, 8, 1, 2, 9]))
+            df(:, j) = t(at(j), of) + matmul(d, t(7:8, of))
             dw(:, j) = t(at(j), 3:4) + matmul(d, t(7:8, 3:4))
             dw(1, j) = dw(1, j) + t(at(j), 10) + dot_product(d, t(7:8, 10))
         end do
         ! What the work and the flow of the node exceed the kinetic energy at the wall heats
         ! the ions. The part of the current has gone to the electrons and the wall.
-        h = end_area*heavy*exp(y(3))*v**2
         associate (kin => t(:, 2) - t(:, 11) + t(:, 3) + t(:, 4))
-            w(2) = w(2) + h*v - heavy*y(4)**2/2*f(3) - kin(1)
+            w(2) = w(2) + f(6)*v - heavy*y(4)**2/2*f(3) - kin(1)
             do j = 1, 5
-                dw(2, j) = dw(2, j) - heavy*y(4)**2/2*df(3, j) - kin(at(j)) - &
+                dw(2, j) = dw(2, j) + v*df(6, j) - heavy*y(4)**2/2*df(3, j) - kin(at(j)) - &
                     dot_product(kin(7:8), -[a(2, 2)*b(1, j) - a(1, 2)*b(2, j), &
                     a(1, 1)*b(2, j) - a(2, 1)*b(1, j)]/det)
             end do
         end associate
-        dw(2, 3:4) = dw(2, 3:4) + [h*v, 3*h - heavy*y(4)*f(3)]
+        dw(2, 4) = dw(2, 4) + f(6) - heavy*y(4)*f(3)
+        if (.not. present(by_slip)) return
+        dc = -[a(2, 2)*c(1) - a(1, 2)*c(2), a(1, 1)*c(2) - a(2, 1)*c(1)]/det
+        by_slip(:8) = t(10, of) + matmul(dc, t(7:8, of))
+        by_slip(9) = t(10, 3) + t(10, 10) + dot_product(dc, t(7:8, 3) + t(7:8, 10))
+        ! The kinetic energy in t(:, 2) has got the power of the current as well.
+        by_slip(10) = v*by_slip(6) + t(10, 4) + dot_product(dc, t(7:8, 4)) - &
+            heavy*y(4)**2/2*by_slip(3) - (t(10, 2) - t(10, 11) + t(10, 3) + t(10, 4)) - dot_product(dc, t(7:8, 2) - &
+            t(7:8, 11) + t(7:8, 3) + t(7:8, 4))
     end subroutine target_state
+
+    !> Share of the flow along the field in the speed of sound at the wall, next to each of its
+    !> cells. E x B has the rest: with the normal component V of its speed and that b of the
+    !> field it is 1 - V/(b c). Plasma that comes along the field does not return from the wall,
+    !> where E x B is faster, so the share stays above zero by a hundredth or so. It stays below most:
+    !> no density at the wall keeps the momentum if E x B leaves it faster than 2 b c. by_flux is its
+    !> derivative in the flux of E x B [m^3/s] and by_log that in the logarithm of this flux.
+    subroutine plate_slip(m, strength, sound, potential, slip, by_flux, by_log)
+        type(fa_mesh_t), intent(in) :: m
+        real(dp), intent(in) :: strength(:), sound(:), potential(:)
+        real(dp), intent(out) :: slip(:), by_flux(:), by_log(:)
+        real(dp), parameter :: round = 0.01_dp, most = 2.5_dp
+        real(dp) :: flux(m%n), x, slope, below, norm
+        integer :: l, a
+        flux = 0
+        do l = 1, size(m%rim, 2)
+            a = m%rim(1, l)
+            flux(a) = flux(a) + strength(a)*volt*dot_product(m%turn_rim(:, l), &
+                potential(m%rim(:, l)))
+        end do
+        slip = 1; by_flux = 0; by_log = 0
+        do a = 1, m%n
+            if (.not. m%doorway(a) > 0) cycle
+            x = 1 - flux(a)/(sound(a)*m%doorway(a))
+            slip(a) = (x + sqrt(x**2 + round))/(1 + sqrt(1 + round))
+            slope = (1 + x/sqrt(x**2 + round))/(1 + sqrt(1 + round))
+            ! Both limits leave the share without E x B at one.
+            below = most - slip(a)
+            norm = (most - 1)/(most - 1 + sqrt((most - 1)**2 + round))
+            slip(a) = most - norm*(below + sqrt(below**2 + round))
+            slope = slope*norm*(1 + below/sqrt(below**2 + round))
+            by_flux(a) = -slope/(sound(a)*m%doorway(a))
+            by_log(a) = slope*(x - 1)
+        end do
+    end subroutine plate_slip
 
     !> Quantities t of the leaf target_flow with their derivatives in all but the potential x
     !> of the sheath in units of its temperature. Without a potential in the model the sheath
     !> floats at the given heat transmission. With it x carries the current of Ohm's law and
     !> the barrier without current follows from the masses, Ti/Te and the secondary electrons.
-    subroutine sheath(model, m, l, y, v, z, end_area, t, ok, barrier)
+    subroutine sheath(model, m, l, y, v, z, slip, end_area, t, ok, barrier)
         class(heat_model_t), intent(in) :: model
         type(fa_mesh_t), intent(in) :: m
         integer, intent(in) :: l
-        real(dp), intent(in) :: y(5), v, z(2), end_area
-        real(dp), intent(out) :: t(9, 12)
+        real(dp), intent(in) :: y(5), v, z(2), slip, end_area
+        real(dp), intent(out) :: t(10, 16)
         logical, intent(out) :: ok
         real(dp), intent(out), optional :: barrier
-        real(dp) :: x, f(9), step, span(2), lam, two, falls, rest(3), many(2)
+        real(dp) :: x, f(10), step, span(2), lam, two, falls, rest(3), many(2), ions
         logical :: current
         integer :: it, k
         current = .false.
@@ -290,7 +343,8 @@ contains
         if (.not. current) return
         ! The current of the sheath grows with x from that of the random flux of electrons to
         ! that of the ions, between which the falling line of Ohm's law bounds the root.
-        span = many(1)*t(1, 1)*qe*[1.0_dp, 1 - exp(x)]
+        ions = t(1, 1)/t(1, 14) + 1 - slip    ! speed of the ions in that of sound
+        span = many(1)*t(1, 14)*qe*[ions, ions - exp(x)]
         span = x + (span - t(1, 12))/t(9, 12)
         ok = .false.
         do it = 1, 200
@@ -304,32 +358,40 @@ contains
             if (abs(step) < 1e-13_dp*(1 + abs(x))) exit
         end do
         ok = abs(step) < 1e-9_dp*(1 + abs(x))
-        do k = 1, 12
-            t(2:8, k) = t(2:8, k) - t(9, k)*f(2:8)/f(9)
+        do k = 1, 16
+            t([2, 3, 4, 5, 6, 7, 8, 10], k) = t([2, 3, 4, 5, 6, 7, 8, 10], k) - &
+                t(9, k)*f([2, 3, 4, 5, 6, 7, 8, 10])/f(9)
         end do
         if (present(barrier)) barrier = x
     contains
         subroutine leaf()
-            call target_flow(y(3), y(1), y(2), y(5), v, z(1), z(2), x, end_area, &
-                lam, model%gamma(2), model%ion_mass(m%from(l)), qe, &
+            call target_flow(y(3), y(1), y(2), y(5), v, z(1), z(2), x, slip, &
+                end_area, lam, model%gamma(2), model%ion_mass(m%from(l)), qe, &
                 model%kap0(1)*model%clog(m%from(l))*model%mixing(3, m%from(l)), &
                 model%mass(1), model%over(m%from(l)), m%length(l), m%area(l), &
                 falls, two, many(1), many(2), model%force(m%from(l)), model%force_limit(), &
-                model%limit_form, t(1, 1), t(2, 1), &
-                t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), t(9, 1), &
-                t(1, 2), t(2, 2), t(3, 2), &
-                t(4, 2), t(5, 2), t(6, 2), t(7, 2), t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), &
-                t(4, 3), t(5, 3), t(6, 3), t(7, 3), t(8, 3), t(9, 3), t(1, 4), t(2, 4), t(3, 4), &
-                t(4, 4), t(5, 4), t(6, 4), t(7, 4), t(8, 4), t(9, 4), t(1, 5), t(2, 5), t(3, 5), &
-                t(4, 5), t(5, 5), t(6, 5), t(7, 5), t(8, 5), t(9, 5), t(1, 6), t(2, 6), t(3, 6), &
-                t(4, 6), t(5, 6), t(6, 6), t(7, 6), t(8, 6), t(9, 6), t(1, 7), t(2, 7), t(3, 7), &
-                t(4, 7), t(5, 7), t(6, 7), t(7, 7), t(8, 7), t(9, 7), t(1, 8), t(2, 8), t(3, 8), &
-                t(4, 8), t(5, 8), t(6, 8), t(7, 8), t(8, 8), t(9, 8), t(1, 9), t(2, 9), t(3, 9), &
-                t(4, 9), t(5, 9), t(6, 9), t(7, 9), t(8, 9), t(9, 9), t(1, 10), t(2, 10), &
-                t(3, 10), t(4, 10), t(5, 10), t(6, 10), t(7, 10), t(8, 10), t(9, 10), t(1, 11), &
-                t(2, 11), t(3, 11), t(4, 11), t(5, 11), t(6, 11), t(7, 11), t(8, 11), t(9, 11), &
+                model%limit_form, merge(1.0_dp, 0.0_dp, v > 0), &    ! no pressure by a flow away
+                t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
+                t(9, 1), t(10, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), &
+                t(7, 2), t(8, 2), t(9, 2), t(10, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), &
+                t(5, 3), t(6, 3), t(7, 3), t(8, 3), t(9, 3), t(10, 3), t(1, 4), t(2, 4), &
+                t(3, 4), t(4, 4), t(5, 4), t(6, 4), t(7, 4), t(8, 4), t(9, 4), t(10, 4), &
+                t(1, 5), t(2, 5), t(3, 5), t(4, 5), t(5, 5), t(6, 5), t(7, 5), t(8, 5), &
+                t(9, 5), t(10, 5), t(1, 6), t(2, 6), t(3, 6), t(4, 6), t(5, 6), t(6, 6), &
+                t(7, 6), t(8, 6), t(9, 6), t(10, 6), t(1, 7), t(2, 7), t(3, 7), t(4, 7), &
+                t(5, 7), t(6, 7), t(7, 7), t(8, 7), t(9, 7), t(10, 7), t(1, 8), t(2, 8), &
+                t(3, 8), t(4, 8), t(5, 8), t(6, 8), t(7, 8), t(8, 8), t(9, 8), t(10, 8), &
+                t(1, 9), t(2, 9), t(3, 9), t(4, 9), t(5, 9), t(6, 9), t(7, 9), t(8, 9), &
+                t(9, 9), t(10, 9), t(1, 10), t(2, 10), t(3, 10), t(4, 10), t(5, 10), t(6, 10), &
+                t(7, 10), t(8, 10), t(9, 10), t(10, 10), t(1, 11), t(2, 11), t(3, 11), &
+                t(4, 11), t(5, 11), t(6, 11), t(7, 11), t(8, 11), t(9, 11), t(10, 11), &
                 t(1, 12), t(2, 12), t(3, 12), t(4, 12), t(5, 12), t(6, 12), t(7, 12), t(8, 12), &
-                t(9, 12))
+                t(9, 12), t(10, 12), t(1, 13), t(2, 13), t(3, 13), t(4, 13), t(5, 13), &
+                t(6, 13), t(7, 13), t(8, 13), t(9, 13), t(10, 13), t(1, 14), t(2, 14), &
+                t(3, 14), t(4, 14), t(5, 14), t(6, 14), t(7, 14), t(8, 14), t(9, 14), &
+                t(10, 14), t(1, 15), t(2, 15), t(3, 15), t(4, 15), t(5, 15), t(6, 15), &
+                t(7, 15), t(8, 15), t(9, 15), t(10, 15), t(1, 16), t(2, 16), t(3, 16), &
+                t(4, 16), t(5, 16), t(6, 16), t(7, 16), t(8, 16), t(9, 16), t(10, 16))
         end subroutine leaf
     end subroutine sheath
 
@@ -361,8 +423,15 @@ contains
         logical :: core(m%n)
         integer, allocatable :: row(:), col(:), ri(:), ci(:)
         real(dp) :: far(5), warm(5), rich(2), ends(2), means(2), t(9, 7), h(5), z(2), w(2), dw(2, 5), both, &
-            df(5, 5), wl(5), sg, aa, ab, b0, kin, own(5), lost_atoms(5), x
+            df(8, 5), wl(8), sg, aa, ab, b0, kin, own(5), lost_atoms(5), x
         integer :: nf, nt, to(9), n, l, a, k, q, e, bad, j, s, nw
+        !> Share of the flow along the field in the speed of sound at each cell of the wall and its
+        !> derivatives in the potential flux, in ln Te and ln Ti there, those of the terms of a leg
+        !> in the share at its end and in that of its node, and the leg that carries what E x B
+        !> brings to the cell.
+        real(dp), allocatable :: slip(:, :), by(:, :, :), enters(:, :)
+        integer, allocatable :: gate(:), faces(:, :)
+        real(dp) :: more_out, rise, moved(10)
         logical :: good
         !> Nodes and unknowns of the derivatives of the current across the field.
         integer, parameter :: who(12) = [1, 2, 3, 1, 1, 2, 3, 1, 2, 3, 1, 2], &
@@ -381,9 +450,12 @@ contains
         if (present(wall)) wall = 0
         if (present(plate)) plate = 0
         if (model%viscosity > 0 .and. model%drift > 0) turning = across()
+        allocate (by(5, m%nlegs, 2), enters(3, m%nlegs), source=0.0_dp)
+        call open_doors()
         !$omp parallel do schedule(dynamic, 64) reduction(+:bad) &
         !$omp private(a, k, far, warm, rich, ends, means, t, kin) &
-        !$omp private(h, z, w, dw, df, wl, sg, aa, ab, both, b0, own, s, good, x)
+        !$omp private(h, z, w, dw, df, wl, sg, aa, ab, both, b0, own, s, good, x, more_out, &
+        !$omp rise, moved, e)
         do l = 1, m%nlegs
             a = m%from(l)
             sg = m%dir(l)*sign(1.0_dp, m%b(2, a))
@@ -391,7 +463,14 @@ contains
             if (m%tri(l) > 0) then
                 own = [y(:3, a), sg*speed*y(4, a), 0.0_dp]
                 if (nf > 4) own(5) = volt*y(5, a)
-                call target_state(model, m, l, own, z, wl, df, w, dw, good, x)
+                e = m%door(l)
+                moved = 0
+                if (e > 0) then
+                    call target_state(model, m, l, own, z, wl, df, w, dw, good, x, slip(1, e), &
+                        moved)
+                else
+                    call target_state(model, m, l, own, z, wl, df, w, dw, good, x)
+                end if
                 if (.not. good) bad = bad + 1
                 if (present(wall)) wall(:, l) = [wl(1), wl(2) + wl(4), wl(3)]
                 if (present(plate)) plate(:, l) = [exp(z), x*exp(z(1)), &
@@ -405,12 +484,40 @@ contains
                     g(1, 5, l) = wl(5)
                     g(2:6, 5, l) = df(5, :)
                 end if
-                ! Pressure drop and momentum into the wall add up to the momentum of the node.
-                ab = sg*m%area(l)*m%bmean(l)/m%bend(l)*model%ion_mass(a)*exp(y(3, a))*speed**2
-                if (sg*y(4, a) < 0) ab = 0
-                g(1, 4, l) = ab*y(4, a)**2
-                g(4, 4, l) = ab*y(4, a)**2
-                g(5, 4, l) = 2*ab*y(4, a)
+                ! Pressure drop and momentum into the wall.
+                g(1, 4, l) = sg*wl(6)
+                g(2:1 + nf, 4, l) = sg*df(6, :nf)
+                if (e > 0) then
+                    by(:3, l, 1) = moved(:3) - [moved(9:10), 0.0_dp]
+                    by(4, l, 1) = sg*moved(6)
+                    by(5, l, 1) = moved(5)
+                end if
+                if (gate(a) == l) then
+                    ! E x B takes plasma of the cell into the sheath, with the flow along the field
+                    ! there. What this costs in kinetic energy is heat of the ions.
+                    rise = gate_ratio(l)
+                    more_out = (1 - slip(1, a))*rise
+                    kin = model%ion_mass(a)*(speed*y(4, a))**2/2
+                    both = wl(8)**2/(2*model%ion_mass(a)*wl(7))
+                    rich = qe*[2.5_dp, model%gamma(2)]*exp(y(:2, a) + [model%richer(1, a), &
+                        model%richer(2, a)])
+                    enters(:, l) = more_out*[rich(1)*wl(7), rich(2)*wl(7) + both, wl(7)]
+                    h = [rich(1)*wl(7), (rich(2) + kin)*wl(7) + both - own(4)*wl(8), wl(7), &
+                        sg*wl(8), 0.0_dp]
+                    g(1, :nf, l) = g(1, :nf, l) + more_out*h(:nf)
+                    by(:, l, 2) = -rise*h
+                    moved(1:5) = push(moved(7), moved(8), rich, [kin, both, own(4)], wl(7:8), &
+                        sg)
+                    by(:, l, 1) = by(:, l, 1) + more_out*moved(1:5)
+                    do s = 1, nf
+                        moved(1:5) = push(df(7, s), df(8, s), rich, [kin, both, own(4)], &
+                            wl(7:8), sg)
+                        if (s < 3) moved(s) = moved(s) + rich(s)*wl(7)
+                        if (s == 4) moved(2) = moved(2) + model%ion_mass(a)*speed**2*y(4, a)*wl(7) &
+                            - sg*speed*wl(8)
+                        g(1 + s, :nf, l) = g(1 + s, :nf, l) + more_out*moved(:nf)
+                    end do
+                end if
                 cycle
             end if
             far = 0; warm = 0; ends = 0; means = 0
@@ -519,7 +626,9 @@ contains
         do e = 3, nf
             f(:, e, :) = f(:, e, :)*unit(e); g(:, e, :) = g(:, e, :)*unit(e)
             hot(:, e, :) = hot(:, e, :)*unit(e)
+            by(e, :, :) = by(e, :, :)*unit(e)
         end do
+        if (present(wall)) call through_doors()
         lost_atoms = 0
         if (allocated(model%atoms)) then
             if (present(jac)) then
@@ -546,11 +655,13 @@ contains
         q = 0
         if (present(jac)) then
             allocate (row((432 + 260*(nf - 4))*m%nlinks + (nt**2 + nt)*(m%nlegs + nw) + 92*n + &
-                merge(1900*size(m%face, 2) + 1100*size(m%rim, 2), 0, nf > 4)))
+                merge(1900*size(m%face, 2) + 1100*size(m%rim, 2), 0, nf > 4) + &
+                400*count(m%tri > 0)))
             allocate (col(size(row)), v(size(row)))
         end if
         call links()
         if (nf > 4) call drifts()
+        if (present(jac)) call follow_doors()
         if (allocated(model%dirt)) then
             allocate (power(n))
             if (present(jac)) then
@@ -690,6 +801,109 @@ contains
             ci = [ci, to1, of1 - 1 - mod(of1 - 1, n) + first]
             ri = [ri, to1, of1]; vi = [vi, more]
         end subroutine one_core_rows
+
+        !> What E x B carries into the faces of a cell at the wall enters the sheath there. The
+        !> flow along the field of the legs next to it then arrives with the rest of the speed of
+        !> sound (docs/transport-3d.md, (17a)).
+        subroutine open_doors()
+            integer :: l1, a1
+            real(dp) :: hot1(2)
+            allocate (slip(4, n), gate(n))
+            slip = 0; slip(1, :) = 1; gate = 0
+            if (nf < 5 .or. .not. model%drift > 0) return
+            call plate_slip(m, [(drift_share(a1), a1=1, n)], &
+                [(sqrt(qe*(exp(y(1, a1) + model%richer(1, a1)) + exp(y(2, a1) + &
+                model%richer(2, a1)))/model%ion_mass(a1)), a1=1, n)], y(5, :), slip(1, :), &
+                slip(2, :), slip(3, :))
+            do a1 = 1, n
+                hot1 = [exp(y(1, a1) + model%richer(1, a1)), exp(y(2, a1) + model%richer(2, a1))]
+                ! The flux is given over the speed of sound.
+                slip(3:4, a1) = slip(3, a1)*(-hot1/sum(hot1)/2)
+            end do
+            do l1 = 1, m%nlegs
+                a1 = m%from(l1)
+                if (m%tri(l1) == 0 .or. .not. m%doorway(a1) > 0) cycle
+                if (gate(a1) > 0) then
+                    if (m%length(gate(a1)) < m%length(l1)) cycle
+                end if
+                gate(a1) = l1
+            end do
+            allocate (faces(4, n), source=0)
+            do l1 = 1, size(m%rim, 2)
+                a1 = m%rim(1, l1)
+                faces(1 + count(faces(:, a1) > 0), a1) = l1
+            end do
+        end subroutine open_doors
+
+        !> Change of h with that of wl(7) and wl(8).
+        pure function push(d7, d8, heat, flow, now, sign1) result(dh)
+            real(dp), intent(in) :: d7, d8, heat(2), flow(3), now(2), sign1
+            real(dp) :: dh(5)
+            dh = [heat(1)*d7, (heat(2) + flow(1))*d7 + flow(2)*(2*d8/now(2) - d7/now(1)) - &
+                flow(3)*d8, d7, sign1*d8, 0.0_dp]
+        end function push
+
+        !> Cross section of the legs that end next to the node of a leg over that of the leg.
+        real(dp) function gate_ratio(l1)
+            integer, intent(in) :: l1
+            gate_ratio = m%ending(m%from(l1))*m%bend(l1)/(m%area(l1)*m%bmean(l1))
+        end function gate_ratio
+
+        !> What E x B brings arrives at the ends of all legs next to the cell.
+        subroutine through_doors()
+            real(dp) :: add1(3, n)
+            integer :: l1, a1
+            add1 = 0
+            do a1 = 1, n
+                l1 = gate(a1)
+                if (l1 > 0) add1(:, a1) = enters(:, l1)
+            end do
+            do l1 = 1, m%nlegs
+                a1 = m%door(l1)
+                if (a1 == 0) cycle
+                wall(:, l1) = wall(:, l1) + add1(:, a1)*m%part(l1)
+            end do
+        end subroutine through_doors
+
+        !> Derivatives of the legs in the share of the flow along the field at the wall.
+        subroutine follow_doors()
+            integer :: l1, a1, b1, e1, way
+            real(dp) :: back
+            if (.not. allocated(faces)) return
+            back = 0
+            if (allocated(model%atoms)) back = model%atoms%recycling
+            do l1 = 1, m%nlegs
+                b1 = m%from(l1)
+                do way = 1, 2
+                    a1 = merge(m%door(l1), b1, way == 1)
+                    if (a1 == 0 .or. (way == 2 .and. gate(b1) /= l1)) cycle
+                    do e1 = 1, nf
+                        call follow(e1, b1, a1, by(e1, l1, way))
+                    end do
+                    if (.not. back > 0) cycle
+                    call follow(nt, b1, a1, -back*by(3, l1, way))
+                    if (model%atoms%carries) call follow(2, b1, a1, -back*by(3, l1, way)/unit(3)* &
+                        (qe*model%atoms%release + model%mass(2)*(speed*y(4, b1))**2/2))
+                end do
+            end do
+        end subroutine follow_doors
+
+        subroutine follow(e1, b1, a1, slope)
+            integer, intent(in) :: e1, b1, a1
+            real(dp), intent(in) :: slope
+            real(dp) :: rate1
+            integer :: k1, q1
+            do k1 = 1, 2
+                call put(e1, b1, k1, a1, slope*slip(2 + k1, a1))
+            end do
+            do q1 = 1, count(faces(:, a1) > 0)
+                do k1 = 1, 6
+                    rate1 = m%turn_rim(k1, faces(q1, a1))
+                    if (abs(rate1) > 0) call put(e1, b1, 5, m%rim(k1, faces(q1, a1)), &
+                        slope*slip(2, a1)*drift_share(a1)*volt*rate1)
+                end do
+            end do
+        end subroutine follow
 
         !> Ions, with the momentum along the field that they have, and heat through the outer
         !> boundary.
