@@ -65,7 +65,8 @@ def atoms(new):
 
 def deck(name, collisions, markers):
     """Input of MILCA. The births do not depend on the case."""
-    ascot5.milca(name, -19.2, True, False, build, markers)
+    # the gyrating particle of ASCOT5 has the classical diffusion of its centre
+    ascot5.milca(name, -19.2, True, collisions, build, markers)
     path = work / f"{name}-orbits.nml"
     text = re.sub(r"(profiles|errors|hits)_file = '[^']*',?", "", path.read_text())
     text = text.replace("&alpha", "&alpha\n  atoms = " + ", ".join(f"{a:g}" for a in ATOMS))
