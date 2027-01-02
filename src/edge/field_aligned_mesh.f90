@@ -19,7 +19,7 @@ module milca_field_aligned_mesh
     use milca_edge_fieldline, only: fieldline_step, fieldline_follow, LINE_HIT, LINE_FAILED
     implicit none
     private
-    public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_boxes, fa_foot, fa_trace, fa_cut
+    public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_boxes, fa_foot, fa_trace, fa_cut, fa_onto
 
     integer, parameter, public :: FA_OK = 0, FA_BAD_INPUT = 1, FA_FIELD = 2
     integer, parameter :: SHORT = 1, LONG = 2
@@ -70,6 +70,10 @@ module milca_field_aligned_mesh
         integer, allocatable :: rim(:, :)
         real(dp), allocatable :: turn_rim(:, :)
         real(dp), allocatable :: span_rim(:)    !< R/B_phi there
+        integer, allocatable :: past(:, :)      !< place (i, j, plane) in the grid behind it
+        !> Volume per time and eV that the gradient and curvature of the field move out through
+        !> it, those of 2 T/(e B R) along Z.
+        real(dp), allocatable :: lift(:)
         !> Side faces of cells next to the wall [m^2], per node.
         real(dp), allocatable :: side(:)
         !> Cell with a face at the wall next to the end of a leg there, 0 without, and the cross
@@ -558,6 +562,9 @@ contains
                                 if (pass == 1) cycle
                                 call ends(way*e)
                                 m%rim(:, rims) = merge(id, a, id > 0)
+                                m%past(:, rims) = [i + way*e(1), j + way*e(2), k]
+                                m%lift(rims) = merge(0.0_dp, way*2*angle*(m%grid%r(2, k) - &
+                                    m%grid%r(1, k))/m%b(2, a), along == 1)
                                 ! R B_phi hardly changes over a cell.
                                 wide = merge(m%grid%r(2, k) - m%grid%r(1, k), 0.0_dp, along == 1)
                                 m%span_rim(rims) = m%x(1, a)/m%b(2, a)* &
@@ -579,7 +586,7 @@ contains
                 end do
             end do
             if (pass == 1) allocate (m%face(6, l), m%turn(6, l), m%rim(6, rims), &
-                m%turn_rim(6, rims), m%span_rim(rims))
+                m%turn_rim(6, rims), m%span_rim(rims), m%past(3, rims), m%lift(rims))
         end do
     contains
         !> Nodes around the face towards the cell at the distance to, and the difference between its
@@ -668,6 +675,48 @@ contains
             if (min(i1, j1) >= 1 .and. i1 <= nr .and. j1 <= nz) id = m%id(i1, j1, k1)
         end function neighbour
     end subroutine plane_links
+
+    !> Weights share of the nodes beside(:, l) that continue a field linearly from the cell a at the
+    !> face m%rim(:, l) to a surface at the distance depth(a) [m] along normal(:, a) in (R, Z),
+    !> with the gradient of least squares over the cell and its eight neighbours. Without three
+    !> nodes that are not on a line the field keeps the value of the cell.
+    subroutine fa_onto(m, normal, depth, beside, share)
+        type(fa_mesh_t), intent(in) :: m
+        real(dp), intent(in) :: normal(:, :), depth(:)
+        integer, allocatable, intent(out) :: beside(:, :)
+        real(dp), allocatable, intent(out) :: share(:, :)
+        real(dp) :: d(2, 9), q(3), det, g(2)
+        integer :: place(3, m%n), l, a, b, i, j, k, s
+        allocate (beside(9, size(m%rim, 2)), share(9, size(m%rim, 2)))
+        do k = 1, m%stored
+            do j = 1, size(m%id, 2)
+                do i = 1, size(m%id, 1)
+                    if (m%id(i, j, k) > 0) place(:, m%id(i, j, k)) = [i, j, k]
+                end do
+            end do
+        end do
+        do l = 1, size(m%rim, 2)
+            a = m%rim(1, l)
+            beside(:, l) = a; share(:, l) = [1.0_dp, spread(0.0_dp, 1, 8)]
+            d = 0; s = 1
+            do j = place(2, a) - 1, place(2, a) + 1
+                do i = place(1, a) - 1, place(1, a) + 1
+                    if (min(i, j) < 1 .or. i > size(m%id, 1) .or. j > size(m%id, 2)) cycle
+                    b = m%id(i, j, place(3, a))
+                    if (b == 0 .or. b == a) cycle
+                    s = s + 1
+                    beside(s, l) = b; d(:, s) = m%x([1, 3], b) - m%x([1, 3], a)
+                end do
+            end do
+            q = [sum(d(1, :)**2), sum(d(1, :)*d(2, :)), sum(d(2, :)**2)]
+            det = q(1)*q(3) - q(2)**2
+            if (.not. det > 1e-6_dp*q(1)*q(3)) cycle
+            g = depth(a)*[q(3)*normal(1, a) - q(2)*normal(2, a), &
+                q(1)*normal(2, a) - q(2)*normal(1, a)]/det
+            share(2:, l) = matmul(g, d(:, 2:))
+            share(1, l) = 1 - sum(share(2:, l))
+        end do
+    end subroutine fa_onto
 
     !> Area [m^2] per node of the surface with the unit vector normal(:, i, j, plane) in (R, Z)
     !> that separates the nodes from the places beyond of the grid. The faces to these places form

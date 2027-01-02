@@ -6,7 +6,7 @@
 # enter are the atoms that the inner boundary and the wall keep. The particles have the limits, the
 # thermal force and the impact of the ions of an edge code, and its atoms from the outer boundary,
 # which reflects every ion with its energy, 2 T_i on average where the heat leaves as
-# side_leak(2)/side_leak(1) T_i per ion. 5000 particles carry it with a scatter of 1 %.
+# side_leak(2)/side_leak(1) T_i per ion without drifts. 5000 particles carry it with a scatter of 1 %.
 # Usage: check_edge_domain.sh EDGE_TRANSPORT CASE   CASE of edge_transport without flow
 set -e
 dir=edge-domain
@@ -41,7 +41,11 @@ options="$options, low_collisionality = T, T, ion_impact = 'maxwellian', side_re
 options="$options, reflection_files = '$dir/share.dat', '$dir/energy.dat'"
 options="$options, side_files = '$dir/all.dat', '$dir/all-energy.dat'"
 sed -i "s#atom_rounds#$options, atom_rounds#" $dir/particles.nml
-for name in fluid particles; do "$1" --config $dir/$name.nml > $dir/$name.log; done
+# One round from its end without drifts, which carry ions out with the temperature of their cell.
+sed -e "s/'particles'/'still'/; s/drifts = 1/drifts = 0/; s/atom_rounds = [0-9]*/atom_rounds = 1/" \
+    -e "s#start_csv = '[^']*'#start_csv = '$dir/particles_nodes.csv'#" \
+    $dir/particles.nml > $dir/still.nml
+for name in fluid particles still; do "$1" --config $dir/$name.nml > $dir/$name.log; done
 # Plasma and particles approach each other slowly: with 800000 particles the ions that enter still
 # exceed those kept by 4.7 % after 10 rounds. 50000 particles add a scatter of about 2.5 %.
 awk -F, '
@@ -85,5 +89,9 @@ awk -F, '
     c = v[2, "atoms_from_side_s"]/v[2, "ions_side_s"] - 1
     d = v[2, "power_W_atoms_from_side"]/(2*v[2, "power_W_ions_side"]/10) - 1
     print n, bad + 0, te, ti, a, b, v[2, "atoms_absorbed_inner_s"]/v[2, "ions_inner_s"], c, d
-    exit !(n > 20 && !bad && a*a < 1e-10 && b*b < 0.1^2 && c*c < 1e-10 && d*d < 0.04^2)
+    exit !(n > 20 && !bad && a*a < 1e-10 && b*b < 0.1^2 && c*c < 1e-10 && d > -0.04)
   }' $dir/fluid_summary.csv $dir/particles_summary.csv $dir/particles_nodes.csv
+awk -F, '{v[$1] = $2} END {
+  d = v["power_W_atoms_from_side"]/(2*v["power_W_ions_side"]/10) - 1
+  print "energy of the reflected ions over 2 T_i", d
+  exit !(v["ions_side_s"] > 0 && d*d < 0.04^2)}' $dir/still_summary.csv

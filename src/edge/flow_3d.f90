@@ -9,8 +9,8 @@ module milca_flow_3d
     use milca_csc_sum, only: csc_sum_t
     use fortsparse, only: csc_t, csc_from_triplet, csc_transpose, fortsparse_status_t
     use milca_species, only: qe => elementary_charge_si
-    use milca_atoms_3d, only: atoms_t, impurity_radiation_t, entries_t, atoms_terms, &
-        leg_matrix, radiation_terms, ionisation_ev, ln_rate, molecule_rate, &
+    use milca_atoms_3d, only: atoms_t, impurity_radiation_t, entries_t, triplets_t, &
+        atoms_terms, leg_matrix, radiation_terms, ionisation_ev, ln_rate, molecule_rate, &
         approach
     use milca_edge_background_leaves, only: sheath_floating
     use milca_edge_transport_leaves, only: parallel_heat, cross_heat, &
@@ -24,7 +24,8 @@ module milca_flow_3d
     implicit none
     private
     public :: flow_model_t, flow_state_t, flow_work_t, flow_solve, flow_residual, flow_response, &
-        target_state, density_gauge, linear_mean, flow_leak, plate_slip
+        target_state, density_gauge, linear_mean, flow_leak, side_ions, drift_through, &
+        surface_stencil, plate_slip
 
     real(dp), parameter, public :: speed = 1e5_dp    !< unit of the flow [m/s]
     real(dp), parameter, public :: volt = 100        !< unit of the potential [V]
@@ -38,6 +39,8 @@ module milca_flow_3d
         !> Viscosity of the ions along the field over n Ti tau_i, 4/3 0.96 for Braginskii and 0
         !> without, and the share of the pressure that the stress does not exceed.
         real(dp) :: viscosity = 0, stress_limit = 0.5_dp
+        !> The flow across the field stretches the ions as well, W in (2a).
+        logical :: drift_stress = .true.
         !> Share of the limits of the stress and of the heat fluxes in the derivatives (see
         !> approach) and the last change of the plasma. At a limit the flux hardly changes with
         !> the plasma, and Newton far from the solution would overshoot.
@@ -96,6 +99,15 @@ module milca_flow_3d
         !> Distance [m] of this boundary from the node, 0 if not allocated.
         real(dp), allocatable :: deep(:)
         real(dp) :: leaks(2) = 0
+        !> Number of the surface inside the vacuum that a face m%rim lies at, 0 at the wall, which
+        !> no plasma passes. Through the surfaces the drifts carry plasma in either direction,
+        !> besides what the other conditions there let out. The ions that are lost through a
+        !> surface return as atoms. All faces are at the wall if absent.
+        integer, allocatable :: passing(:)
+        !> Nodes and weights of fa_onto that continue the plasma to the surface for E x B, which
+        !> carries the plasma of the cell if absent.
+        integer, allocatable :: beside(:, :)
+        real(dp), allocatable :: share(:, :)
     end type
 
     type :: flow_state_t
@@ -163,6 +175,101 @@ contains
     end function flow_leak
 
     !> x of a x = b for three unknowns, in place of b, by the rule of Cramer.
+    !> Volume [m^3/s] that E x B of the potential phi [V] and, per eV, the gradient and curvature
+    !> of the field carry out of the cell through its face l without a neighbour.
+    pure function drift_through(m, l, phi) result(v)
+        type(fa_mesh_t), intent(in) :: m
+        integer, intent(in) :: l
+        real(dp), intent(in) :: phi(:)
+        real(dp) :: v(2)
+        v = [dot_product(m%turn_rim(:, l), phi(m%rim(:, l))), m%lift(l)]
+    end function drift_through
+
+    !> Nodes id and weights w of the state that E x B carries through the face l without a
+    !> neighbour, in either direction. Steps of the grid let the flow along a surface out of one
+    !> cell and into the next. With the state at the surface itself that of both is the same, and
+    !> the flow along it leaves no plasma behind. The states of the cells, at different distances
+    !> from the surface, would make the steps a source or a sink.
+    pure subroutine surface_stencil(m, l, beside, share, id, w)
+        type(fa_mesh_t), intent(in) :: m
+        integer, intent(in) :: l
+        integer, intent(in), optional :: beside(:, :)
+        real(dp), intent(in), optional :: share(:, :)
+        integer, intent(out) :: id(9)
+        real(dp), intent(out) :: w(9)
+        id = m%rim(1, l); w = [1.0_dp, spread(0.0_dp, 1, 8)]
+        if (.not. present(share)) return
+        id = beside(:, l); w = share(:, l)
+    end subroutine surface_stencil
+
+    !> Ions [1/s] that leave every node through the surfaces in the vacuum and return as atoms.
+    !> Steps of the grid let the flow along a surface out of one cell and into the next. The
+    !> nodes that ions leave therefore count with a share, the same at a surface, which makes
+    !> their sum that of all nodes there.
+    function side_ions(m, model, y) result(ions)
+        type(fa_mesh_t), intent(in) :: m
+        type(flow_model_t), intent(in) :: model
+        real(dp), intent(in) :: y(:, :)
+        real(dp) :: ions(m%n), out(m%n), leaving
+        integer :: at(m%n), s
+        call through_surfaces(m, model, y, out, at)
+        ions = 0
+        do s = 1, maxval(at)
+            leaving = sum(out, at == s .and. out > 0)
+            if (.not. leaving > 0) cycle
+            where (at == s .and. out > 0) ions = out*max(sum(out, at == s)/leaving, 0.0_dp)
+        end do
+    end function side_ions
+
+    !> Ions out [1/s] of every node through a surface in the vacuum, less than 0 into it, the
+    !> number at of the surface, 0 elsewhere, and the derivatives of out in the unknowns.
+    subroutine through_surfaces(m, model, y, out, at, jac)
+        type(fa_mesh_t), intent(in) :: m
+        type(flow_model_t), intent(in) :: model
+        real(dp), intent(in) :: y(:, :)
+        real(dp), intent(out) :: out(:)
+        integer, intent(out) :: at(:)
+        type(triplets_t), intent(inout), optional :: jac
+        real(dp) :: f(4, 3), v(2), w, flow, heat, density, part(9)
+        integer :: a, l, k, n, id(9)
+        out = 0; at = 0; n = m%n
+        if (allocated(model%leak)) then
+            do a = 1, n
+                if (.not. model%leak(a) > 0) cycle
+                f = flow_leak(model, a, y(:, a))
+                out(a) = f(1, 1); at(a) = 1
+                if (.not. present(jac)) cycle
+                do k = 1, 3
+                    call jac%add(a, (k - 1)*n + a, f(1 + k, 1))
+                end do
+            end do
+        end if
+        if (.not. (allocated(model%passing) .and. model%drift > 0)) return
+        do l = 1, size(m%rim, 2)
+            if (model%passing(l) == 0) cycle
+            a = m%rim(1, l); at(a) = model%passing(l)
+            w = model%drift
+            if (allocated(model%drifting)) w = w*model%drifting(a)
+            v = w*drift_through(m, l, volt*y(5, :))
+            call surface_stencil(m, l, model%beside, model%share, id, part)
+            density = exp(dot_product(part, y(3, id)))
+            v(2) = v(2)*exp(y(3, a))
+            heat = exp(y(2, a)); flow = model%mass(2)*speed**2*y(4, a)/(2*qe)
+            out(a) = out(a) + v(1)*density + v(2)*(heat + flow*y(4, a))
+            if (.not. present(jac)) cycle
+            do k = 1, 9
+                if (abs(part(k)) > 0) call jac%add(a, 2*n + id(k), part(k)*v(1)*density)
+            end do
+            call jac%add(a, 2*n + a, v(2)*(heat + flow*y(4, a)))
+            call jac%add(a, n + a, v(2)*heat)
+            call jac%add(a, 3*n + a, 2*v(2)*flow)
+            do k = 1, 6
+                if (abs(m%turn_rim(k, l)) > 0) call jac%add(a, 4*n + m%rim(k, l), &
+                    w*density*volt*m%turn_rim(k, l))
+            end do
+        end do
+    end subroutine through_surfaces
+
     pure subroutine solve3(a, b)
         real(dp), intent(in) :: a(3, 3)
         real(dp), intent(inout) :: b(:, :)
@@ -375,16 +482,21 @@ contains
     !> where E x B is faster, so the share stays above zero by a hundredth or so. It stays below most:
     !> no density at the wall keeps the momentum if E x B leaves it faster than 2 b c. by_flux is its
     !> derivative in the flux of E x B [m^3/s] and by_log that in the logarithm of this flux.
-    subroutine plate_slip(m, strength, sound, potential, slip, by_flux, by_log)
+    subroutine plate_slip(m, strength, sound, potential, slip, by_flux, by_log, passing)
         type(fa_mesh_t), intent(in) :: m
         real(dp), intent(in) :: strength(:), sound(:), potential(:)
         real(dp), intent(out) :: slip(:), by_flux(:), by_log(:)
+        !> Faces that the drifts pass, those not 0. What leaves there does not reach the plate.
+        integer, intent(in), optional :: passing(:)
         real(dp), parameter :: round = 0.01_dp, most = 2.5_dp
         real(dp) :: flux(m%n), x, slope, below, norm
         integer :: l, a
         flux = 0
         do l = 1, size(m%rim, 2)
             a = m%rim(1, l)
+            if (present(passing)) then
+                if (passing(l) > 0) cycle
+            end if
             flux(a) = flux(a) + strength(a)*volt*dot_product(m%turn_rim(:, l), &
                 potential(m%rim(:, l)))
         end do
@@ -519,6 +631,8 @@ contains
         !> Power of the current in the field of a leg, which heats the electrons of the node.
         real(dp), allocatable :: joule(:, :), power(:), turning(:)
         real(dp) :: pushed(2)    ! work of E x B at the inner boundary [W]
+        !> Power of electrons and ions and ions through the surfaces in the vacuum by drifts.
+        real(dp) :: carried(3)
         logical :: core(m%n), behind(m%n), first_time
         real(dp) :: far(5), warm(5), rich(2), ends(2), means(2), t(9, 7), h(5), z(2), w(2), dw(2, 5), both, &
             df(8, 5), wl(8), sg, aa, ab, b0, kin, own(5), lost_atoms(5), x
@@ -540,7 +654,7 @@ contains
         allocate (f(1 + 2*nt, nt, m%nlegs), hot(1 + 2*nt, nt, m%nlegs), &
             g(1 + 2*nt, nt, m%nlegs), joule(1 + 2*nt, m%nlegs), source=0.0_dp)
         to = [1, 2, 3, 4, 5, 2 + nt, 3 + nt, 4 + nt, 5 + nt]
-        r = 0; bad = 0; pushed = 0
+        r = 0; bad = 0; pushed = 0; carried = 0
         core = .false.
         if (allocated(model%core)) core = model%core
         behind = core
@@ -549,7 +663,7 @@ contains
         unit_all = unit(3); unit_all(:nf) = unit(:nf)
         if (present(wall)) wall = 0
         if (present(plate)) plate = 0
-        if (model%viscosity > 0 .and. model%drift > 0) turning = across()
+        if (model%viscosity > 0 .and. model%drift > 0 .and. model%drift_stress) turning = across()
         allocate (by(5, m%nlegs, 2), enters(3, m%nlegs), source=0.0_dp)
         call open_doors()
         !$omp parallel do schedule(dynamic, 64) reduction(+:bad) &
@@ -779,6 +893,9 @@ contains
             lost_atoms(5) = sum(power, mask=.not. behind)
         end if
         if (allocated(model%leak)) call leaks(side)
+        if (present(side)) side = side + carried
+        if (allocated(model%atoms) .and. (allocated(model%leak) .or. allocated(model%passing))) &
+            call come_back()
         do a = 1, n
             if (core(a)) then
                 r(:2, a) = r(:2, a) - model%heat(:, a)
@@ -896,7 +1013,7 @@ contains
             call plate_slip(m, [(drift_share(a1), a1=1, n)], &
                 [(sqrt(qe*(exp(y(1, a1) + model%richer(1, a1)) + exp(y(2, a1) + &
                 model%richer(2, a1)))/model%ion_mass(a1)), a1=1, n)], y(5, :), slip(1, :), &
-                slip(2, :), slip(3, :))
+                slip(2, :), slip(3, :), model%passing)
             do a1 = 1, n
                 hot1 = [exp(y(1, a1) + model%richer(1, a1)), exp(y(2, a1) + model%richer(2, a1))]
                 ! The flux is given over the speed of sound.
@@ -913,6 +1030,9 @@ contains
             allocate (faces(4, n), source=0)
             do l1 = 1, size(m%rim, 2)
                 a1 = m%rim(1, l1)
+                if (allocated(model%passing)) then
+                    if (model%passing(l1) > 0) cycle
+                end if
                 faces(1 + count(faces(:, a1) > 0), a1) = l1
             end do
         end subroutine open_doors
@@ -991,17 +1111,15 @@ contains
         !> boundary.
         subroutine leaks(lost)
             real(dp), intent(inout), optional :: lost(3)
-            real(dp) :: f1(4, 3), back
+            real(dp) :: f1(4, 3)
             integer :: a1, e1, s1
-            back = 0
-            if (allocated(model%atoms)) back = model%atoms%recycling*unit(3)
             do a1 = 1, n
                 if (.not. model%leak(a1) > 0) cycle
                 f1 = flow_leak(model, a1, y(:, a1))
                 r(:3, a1) = r(:3, a1) + [f1(1, 2:), unit(3)*f1(1, 1)]
                 r(4, a1) = r(4, a1) + unit(4)*model%ion_mass(a1)*speed*y(4, a1)*f1(1, 1)
-                if (back > 0) r(nt, a1) = r(nt, a1) - back*f1(1, 1)
-                if (present(lost)) lost = lost + f1(1, [2, 3, 1])
+                if (present(lost)) lost = lost + f1(1, [2, 3, 1]) + &
+                    [0.0_dp, model%ion_mass(a1)*(speed*y(4, a1))**2/2*f1(1, 1), 0.0_dp]
                 call put(4, a1, 4, a1, unit(4)*model%ion_mass(a1)*speed*f1(1, 1))
                 do e1 = 1, 3
                     do s1 = 1, 2
@@ -1010,10 +1128,65 @@ contains
                     call put(3, a1, e1, a1, unit(3)*f1(1 + e1, 1))
                     call put(4, a1, e1, a1, unit(4)*model%ion_mass(a1)*speed*y(4, a1)* &
                         f1(1 + e1, 1))
-                    if (back > 0) call put(nt, a1, e1, a1, -back*f1(1 + e1, 1))
                 end do
             end do
         end subroutine leaks
+
+        !> Atoms from the ions that leave through the surfaces in the vacuum, as in side_ions. The
+        !> sums over a surface couple all its nodes.
+        subroutine come_back()
+            type(triplets_t) :: by1
+            real(dp) :: out1(n), ions1(n), heat1(n), back, leaving, share1, sums(size(y), 2)
+            integer :: at(n), s1, a1, i1, c1
+            back = model%atoms%recycling
+            ions1 = back*side_ions(m, model, y)
+            r(nt, :) = r(nt, :) - ions1*unit(3)
+            ! They start at rest with the energy of release, as those from the wall.
+            heat1 = 0
+            if (model%atoms%carries) then
+                heat1 = qe*model%atoms%release + model%mass(2)*(speed*y(4, :))**2/2
+                r(2, :) = r(2, :) - ions1*heat1
+                lost_atoms(4) = lost_atoms(4) - sum(ions1)*qe*model%atoms%release
+                do a1 = 1, n
+                    call put(2, a1, 4, a1, -ions1(a1)*model%mass(2)*speed**2*y(4, a1))
+                end do
+            end if
+            if (.not. present(jac)) return
+            call through_surfaces(m, model, y, out1, at, by1)
+            do s1 = 1, maxval(at)
+                leaving = sum(out1, at == s1 .and. out1 > 0)
+                if (.not. leaving > 0) cycle
+                share1 = sum(out1, at == s1)/leaving
+                if (.not. share1 > 0) cycle
+                sums = 0
+                do i1 = 1, by1%top
+                    a1 = by1%row(i1)
+                    if (at(a1) /= s1) cycle
+                    associate (sum1 => sums(by1%col(i1), :))
+                        sum1(1) = sum1(1) + by1%value(i1)
+                        if (out1(a1) > 0) sum1(2) = sum1(2) + by1%value(i1)
+                    end associate
+                    if (out1(a1) > 0) call born(a1, by1%col(i1), heat1(a1), &
+                        back*share1*by1%value(i1))
+                end do
+                do c1 = 1, size(sums, 1)
+                    sums(c1, 1) = back*(sums(c1, 1) - share1*sums(c1, 2))/leaving
+                    if (.not. abs(sums(c1, 1)) > 0) cycle
+                    do a1 = 1, n
+                        if (at(a1) == s1 .and. out1(a1) > 0) call born(a1, c1, heat1(a1), &
+                            sums(c1, 1)*out1(a1))
+                    end do
+                end do
+            end do
+        end subroutine come_back
+
+        !> Derivative of the atoms that start at node a1 in the unknown c1, each with the energy heat1.
+        subroutine born(a1, c1, heat1, value)
+            integer, intent(in) :: a1, c1
+            real(dp), intent(in) :: heat1, value
+            call own_terms%add((nt - 1)*n + a1, c1, -value*unit(3))
+            if (model%atoms%carries) call own_terms%add(n + a1, c1, -value*heat1)
+        end subroutine born
 
         subroutine put(e1, a1, e2, a2, value)
             integer, intent(in) :: e1, a1, e2, a2
@@ -1384,6 +1557,7 @@ contains
                     end do
                 end do
             end do
+            if (allocated(model%passing)) call pass(p, dp1, content, out1)
             call upwind(p, dp1, out1)
             call damp(p, dp1, content, out1)
             ! The drifts change the kinetic energy of the ions as well. What the flow gains or
@@ -1397,6 +1571,53 @@ contains
             end do
             r(:nf, :) = r(:nf, :) + out1
         end subroutine drifts
+
+        !> What the drifts carry through the surfaces in the vacuum. The faces of the cells there
+        !> have given the work of the pressure against E x B, T per particle, above.
+        subroutine pass(p, dp1, content, out1)
+            real(dp), intent(in) :: p(:, :), dp1(:, :, :), content(4)
+            real(dp), intent(inout) :: out1(:, :)
+            real(dp) :: q1(4), dq(4, 4), v1(2), w1, rich1(2), y1(4), part(9)
+            integer :: l1, a1, e1, s1, k1, id1(9)
+            do l1 = 1, size(m%rim, 2)
+                if (model%passing(l1) == 0) cycle
+                a1 = m%rim(1, l1)
+                w1 = drift_share(a1)
+                rich1 = [model%richer(1, a1), model%richer(2, a1)]
+                v1 = w1*drift_through(m, l1, volt*y(5, :))
+                call surface_stencil(m, l1, model%beside, model%share, id1, part)
+                y1 = matmul(y(:4, id1), part)
+                dq = 0
+                q1(:2) = 1.5_dp*qe*exp(y1(3) + y1(:2) + rich1)
+                dq(1, 1) = q1(1); dq(2, 2) = q1(2)
+                q1(3:) = content(3:)*exp(y1(3))*[1.0_dp, y1(4)]
+                dq(4, 4) = content(4)*exp(y1(3))
+                dq(2, 4) = model%mass(2)*speed**2*y1(4)*exp(y1(3))
+                q1(2) = q1(2) + dq(2, 4)*y1(4)/2
+                dq(:, 3) = q1
+                carried(:2) = carried(:2) + v1(1)*q1(:2) + v1(2)*(p(:2, a1) + volt*y(5, a1)* &
+                    qe*exp(y(3, a1) + y(:2, a1) + rich1))
+                carried(3) = carried(3) + (v1(1)*q1(3) + v1(2)*p(3, a1))/unit(3)
+                do e1 = 1, 5
+                    if (e1 < 5) out1(e1, a1) = out1(e1, a1) + v1(1)*q1(e1)
+                    out1(e1, a1) = out1(e1, a1) + v1(2)*p(e1, a1)
+                    do s1 = 1, 4
+                        call place(e1, a1, s1, a1, v1(2)*dp1(e1, s1, a1))
+                    end do
+                    if (e1 == 5) cycle
+                    do k1 = 1, 9
+                        if (.not. abs(part(k1)) > 0) cycle
+                        do s1 = 1, 4
+                            call place(e1, a1, s1, id1(k1), part(k1)*v1(1)*dq(e1, s1))
+                        end do
+                    end do
+                    do k1 = 1, 6
+                        if (abs(m%turn_rim(k1, l1)) > 0) call place(e1, a1, 5, m%rim(k1, l1), &
+                            w1*volt*m%turn_rim(k1, l1)*q1(e1))
+                    end do
+                end do
+            end do
+        end subroutine pass
 
         !> E x B enters with 3/2 T per particle and the work of the pressure is not in the heat.
         !> The core gives it, so that this holds at the surface where the plasma begins.
@@ -1681,10 +1902,9 @@ contains
         type(flow_work_t), target :: own
         type(flow_work_t), pointer :: work
         real(dp) :: r(size(state%y, 1), m%n), d(size(state%y, 1), m%n), tol, step
-        real(dp) :: largest, path, goal, rise, last, losses(5), more, least, top
+        real(dp) :: largest, path, goal, rise, last, losses(5), more, least, top, part
         real(dp), allocatable :: settled(:, :)
         integer :: it, limit, halving, stuck, na, cycling, i
-        real(dp) :: leak(4, 3)
         logical :: ok, electric
         status = HEAT_BAD_INPUT
         tol = 1e-8_dp; limit = 200
@@ -1787,9 +2007,12 @@ contains
             if (allocated(model%atoms)) d(na, :) = d(na, :)*min(1.0_dp, 1/largest)
             more = more*min(1.0_dp, 1/largest)
             ! The upstream end of a leg or face changes from step to step. The mean of two
-            ! states ends such a cycle.
-            if (stuck > 3) d = d/2
-            if (stuck > 3) more = more/2
+            ! states ends such a cycle, and full steps would start it again.
+            if (stuck > 3 .and. part > 0.25_dp) then
+                part = part/2
+                stuck = 0; least = largest
+            end if
+            d = part*d; more = part*more
             if (allocated(model%core)) then
                 now%ln_core = now%ln_core + more
             else
@@ -1851,10 +2074,8 @@ contains
         else if (allocated(model%atoms)) then
             state%defect(2) = state%defect(2) - losses(3) + &
                 model%atoms%recycling*sum(state%wall(3, :))
-            do i = 1, m%n
-                leak = flow_leak(model, i, state%y(:, i))
-                state%defect(2) = state%defect(2) + model%atoms%recycling*leak(1, 1)
-            end do
+            state%defect(2) = state%defect(2) + model%atoms%recycling*sum(side_ions(m, model, &
+                state%y))
         end if
         status = HEAT_OK
     contains
@@ -1862,7 +2083,7 @@ contains
         subroutine follow(to)
             real(dp), intent(in) :: to
             path = to
-            stuck = 0; least = huge(1.0_dp)
+            stuck = 0; least = huge(1.0_dp); part = 1
             now%link = 1e-3_dp**(1 - min(path, 1.0_dp))
             now%drift = model%drift*max(path - 1, 0.0_dp)
         end subroutine follow

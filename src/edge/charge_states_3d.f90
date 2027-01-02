@@ -11,7 +11,7 @@ module milca_charge_states_3d
         impurity_fluid_force
     use milca_field_aligned_mesh, only: fa_mesh_t
     use milca_field_aligned_solver, only: fa_solver_t, solver_solve
-    use milca_flow_3d, only: speed, volt, plate_slip
+    use milca_flow_3d, only: speed, volt, drift_through, surface_stencil, plate_slip
     use milca_transport_profiles, only: fa_diffusion
     implicit none
     private
@@ -47,13 +47,17 @@ module milca_charge_states_3d
         !> of a cut plasma the potential follows from no balance, and ions that drifted in it
         !> alone would pile up.
         logical, allocatable :: core(:)
+        !> Faces m%rim that the drifts pass, those not 0, as in milca_flow_3d. None if absent.
+        integer, allocatable :: passing(:), beside(:, :)
+        real(dp), allocatable :: share(:, :)
     end type
 contains
 
     !> Density n(charge, node) [m^-3] in the plasma y = (ln Te, ln Ti, ln n, u/speed and, if
     !> present, potential/volt) and ions per time [1/s] into the wall per leg and charge. With
-    !> drifts the density guess of a similar plasma and the factors kept from it save steps.
-    subroutine charge_states_solve(m, imp, y, n, wall, ok, guess, kept)
+    !> drifts the density guess of a similar plasma and the factors kept from it save steps, and
+    !> carried are the ions through the faces that they pass.
+    subroutine charge_states_solve(m, imp, y, n, wall, ok, guess, kept, carried)
         type(fa_mesh_t), intent(in) :: m
         type(impurity_t), intent(in) :: imp
         real(dp), intent(in) :: y(:, :)
@@ -61,12 +65,13 @@ contains
         logical, intent(out) :: ok
         real(dp), intent(in), optional :: guess(:, :)
         type(fa_solver_t), intent(inout), optional, target :: kept
+        real(dp), intent(out), optional :: carried
         type(fa_solver_t), target :: own
         type(fa_solver_t), pointer :: solver
         type(csc_t) :: a, across, step, back, flux, along
         type(fortsparse_status_t) :: st
         real(dp), allocatable :: v(:), x(:), b(:), give(:, :), take(:, :), size1(:), &
-            conduct(:, :), slip(:), rest(:, :)
+            conduct(:, :), slip(:), rest(:, :), out(:, :)
         integer, allocatable :: row(:), col(:), r2(:), c2(:), into(:)
         integer :: z, k, l, i, at, top, round, held
         !> Drifts of every charge and the largest exchange between cells that they ask for.
@@ -79,7 +84,7 @@ contains
         allocate (slip(m%n), rest(2, m%n))
         slip = 1
         if (allocated(imp%drift)) call plate_slip(m, imp%drift, [(sound_at(imp, y, i), i=1, m%n)], &
-            y(5, :), slip, rest(1, :), rest(2, :))
+            y(5, :), slip, rest(1, :), rest(2, :), imp%passing)
         call leg_fluxes(m, imp, y, slip, give, take, conduct)
         ! What leaves the node arrives at the nodes around the far end. The conduction takes the
         ! density there with the accurate weights: d_k exceeds D by five orders, and positive
@@ -98,9 +103,10 @@ contains
         call csc_matmul(back, step, along, st)
         top = top + z*size(along%val)
         if (allocated(imp%drift)) then
-            allocate (move(z), back1(z))
+            allocate (move(z), back1(z), out(m%n, z))
             do k = 1, z
-                call charge_drift(m, imp%mass*amu, imp%drift, y, k, move(k))
+                call charge_drift(m, imp%mass*amu, imp%drift, y, k, move(k), imp%passing, out(:, k), &
+                    imp%beside, imp%share)
                 call csc_transpose(move(k), back1(k), st)
                 top = top + 5*size(move(k)%val)
             end do
@@ -172,6 +178,8 @@ contains
         end do
         if (.not. ok) return
         n = transpose(reshape(x, [m%n, z]))
+        if (present(carried)) carried = 0
+        if (present(carried) .and. allocated(out)) carried = sum(transpose(out)*n)
         wall = 0
         do l = 1, m%nlegs
             if (m%tri(l) == 0) cycle
@@ -234,18 +242,24 @@ contains
     !> Outflow [1/s] of every node as matrix a times the density of ions of the charge k and the
     !> mass [kg] for the drifts of the strength at the nodes: E x B through the faces and that of
     !> the gradient and the curvature of the field as in milca_flow_3d, for the means of a
-    !> Maxwellian that moves with the plasma.
-    subroutine charge_drift(m, mass, strength, y, k, a)
+    !> Maxwellian that moves with the plasma. They pass the faces m%rim where passing is not 0,
+    !> to E x B with the density that falls towards the surface like that of the fuel,
+    !> out [m^3/s] per node and density.
+    subroutine charge_drift(m, mass, strength, y, k, a, passing, out, beside, share)
         type(fa_mesh_t), intent(in) :: m
         real(dp), intent(in) :: mass, strength(:), y(:, :)
         integer, intent(in) :: k
         type(csc_t), intent(out) :: a
+        integer, intent(in), optional :: passing(:)
+        real(dp), intent(out), optional :: out(:)
+        integer, intent(in), optional :: beside(:, :)
+        real(dp), intent(in), optional :: share(:, :)
         type(fortsparse_status_t) :: st
         integer, allocatable :: row(:), col(:)
         real(dp), allocatable :: v(:)
-        real(dp) :: flux, energy(2)
-        integer :: l, i, id(6), top
-        top = 28*size(m%face, 2) + 12*size(m%rim, 2)
+        real(dp) :: flux, energy(2), past(m%n), v1(2), part(9)
+        integer :: l, i, id(6), top, id1(9)
+        top = 28*size(m%face, 2) + 15*size(m%rim, 2)
         allocate (row(top), col(top), v(top))
         top = 0
         do l = 1, size(m%face, 2)
@@ -264,6 +278,7 @@ contains
                 call put(id(1), id(i), 0.0_dp); call put(id(2), id(i), 0.0_dp)
             end do
         end do
+        past = 0
         ! No ion passes the faces at the wall, as in milca_flow_3d.
         do l = 1, size(m%rim, 2)
             id = m%rim(:, l)
@@ -271,7 +286,15 @@ contains
             do i = 1, 6
                 call put(id(i), id(1), -m%turn_rim(i, l)*energy(1)); call put(id(1), id(i), 0.0_dp)
             end do
+            if (.not. present(passing)) cycle
+            if (passing(l) == 0) cycle
+            v1 = drift_through(m, l, volt*y(5, :))*[strength(id(1)), energy(1)]
+            call surface_stencil(m, l, beside, share, id1, part)
+            v1(1) = v1(1)*exp(dot_product(part, y(3, id1)) - y(3, id(1)))
+            call put(id(1), id(1), sum(v1))
+            past(id(1)) = past(id(1)) + sum(v1)
         end do
+        if (present(out)) out = past
         call csc_from_triplet(m%n, m%n, row(:top), col(:top), v(:top), a, st)
     contains
         subroutine put(i1, j1, value)

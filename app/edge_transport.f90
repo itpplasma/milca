@@ -35,11 +35,11 @@ program edge_transport_main
         sheath_density, along_strip, P_NE, P_TE, P_TI, P_FLOW, P_PHI
     use milca_edge_orbit, only: orbit_space_t
     use milca_edge_targets, only: mesh_inside
-    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, FA_OK
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, fa_onto, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_work_t, flow_solve, flow_response, flow_residual, &
-        density_gauge, linear_mean, flow_leak, speed, volt
+        density_gauge, linear_mean, flow_leak, side_ions, speed, volt
     use milca_plasma_mc, only: mc_plasma_t, mc_particle_t, mc_control_t, mc_result_t, mc_run, &
         mc_recycling_source_t, mc_point_source_t, mc_wall_source_t, MC_OK, MC_CORE, MC_IONISED, &
         MC_TIME, MC_LOST, &
@@ -73,7 +73,8 @@ program edge_transport_main
     ! stress at x times their limits. thermal_force_limited lets the thermal force of the electrons
     ! fall with their heat. coulomb_log_cold takes the logarithm of cold electrons everywhere.
     character(len=8) :: limit_form = 'smooth'
-    logical :: thermal_force_limited = .false., coulomb_log_cold = .false.
+    ! drift_stress = F leaves the flow across the field out of the stress.
+    logical :: thermal_force_limited = .false., coulomb_log_cold = .false., drift_stress = .true.
     ! low_collisionality weakens the conduction (1) and the stress (2) of the ions along the field
     ! on the closed surfaces of an axisymmetric field as their collisions become rare.
     logical :: low_collisionality(2) = .false.
@@ -91,7 +92,8 @@ program edge_transport_main
     ! private region, as edge codes do. At the inner one the density is inner_density_m3, the flow
     ! along the field zero, each species has one temperature and receives power_w, and atoms do not
     ! come back. side_leak(1) n c_s of the ions, which return as atoms, and the heat
-    ! side_leak(2) n c_s T of each species leave at the outer one. Nothing passes the private one.
+    ! side_leak(2) n c_s T of each species leave at the outer one. Only the drifts pass the
+    ! private one, and the outer one as well, and ions that are lost there return as atoms.
     real(dp) :: inner_at_m(2) = 0, outer_at_m(2) = 0, private_at_m(2) = 0, inner_density_m3 = 0, &
         side_leak(2) = 0
     ! neoclassical adds the heat conduction of the ions in an axisymmetric field inside
@@ -203,7 +205,7 @@ program edge_transport_main
         heat_width, chi_core_m2_s, chi_edge_m2_s, chi_error, mass_kg, coulomb_log, &
         free_length_m, flux_limit, sheath, vacuum, decay_m, particles_s, particle_rho, &
         particle_width, d_core_m2_s, d_edge_m2_s, viscosity_ratio, stress_limit, flute_limit, &
-        limit_form, thermal_force_limited, coulomb_log_cold, low_collisionality, &
+        limit_form, thermal_force_limited, coulomb_log_cold, drift_stress, low_collisionality, &
         conduction_ratio, potential, d_current_m2_s, d_current_per_ev, secondary_electrons, &
         poloidal_flow, exchange_rho, drifts, drift_rho, &
         inner_at_m, outer_at_m, private_at_m, inner_density_m3, side_leak, &
@@ -248,7 +250,7 @@ program edge_transport_main
     !> Direction in (R, Z) across the surfaces, away from the middle of the plasma.
     real(dp), allocatable :: outward(:, :)
     !> Distance [m] of the nodes of the whole plasma from the outer boundary.
-    real(dp), allocatable :: margin(:)
+    real(dp), allocatable :: margin(:), above(:)
     !> Its nodes behind the inner surface and those of them that hold one density and temperature.
     logical, allocatable :: behind(:), held(:)
     !> Weights of the density at the inner surface.
@@ -925,7 +927,7 @@ contains
         call heat_coulomb(model%heat_model_t, merge(coulomb_log, usual_log, coulomb_log > 0))
         if (.not. coulomb_log > 0) allocate (model%log_ratio(m%n), source=1.0_dp)
         if (stress_limit > 0) model%viscosity = 1.28_dp
-        model%stress_limit = stress_limit
+        model%stress_limit = stress_limit; model%drift_stress = drift_stress
         select case (limit_form)
         case ('smooth'); model%limit_form = 0
         case ('harmonic'); model%limit_form = 1
@@ -985,6 +987,7 @@ contains
         if (m%stored /= 1) error stop 'edge_transport: surfaces need an axisymmetric field'
         allocate (psi(m%n), at(3), beyond(grid_nodes(1), grid_nodes(2)))
         allocate (margin(m%n), held(m%n), behind(m%n), at_inner(m%n))
+        allocate (above(m%n), source=0.0_dp)
         margin = 0; held = .false.; behind = .false.; at_inner = 0
         beyond = 0
         centre = m%x([1, 3], maxloc(label%u, 1))
@@ -1007,6 +1010,7 @@ contains
                         call field%eval([m%x(1, a), 0.0_dp, m%x(3, a)], b, s)
                         margin(a) = (at(2) - psi(a))/(m%x(1, a)*hypot(b(1), b(3)))
                         if (r3(3) > 0 .and. psi(a) < at(3)) beyond(i, j) = BEYOND_PRIVATE
+                        if (r3(3) > 0) above(a) = (psi(a) - at(3))/(m%x(1, a)*hypot(b(1), b(3)))
                     else if (r3(1) > 0) then
                         call field%eval([m%x(1, a), 0.0_dp, m%x(3, a)], b, s)
                         slope = m%x(1, a)*hypot(b(1), b(3))
@@ -1070,6 +1074,7 @@ contains
     subroutine cut_model(whole)
         type(fa_mesh_t), intent(in) :: whole
         real(dp) :: normal(2, size(m%id, 1), size(m%id, 2), 1), sign1, centre(2)
+        real(dp), allocatable :: height(:)
         integer :: a
         if (hollow) then
             allocate (model%core(m%n), model%behind(m%n), model%gauge(m%n))
@@ -1087,7 +1092,15 @@ contains
             where (model%behind) model%ln_n = model%ln_core
             model%heat = spread(merge(m%vol, 0.0_dp, model%core), 1, 2)
         end if
-        if (.not. outer_at_m(1) > 0) return
+        if (max(outer_at_m(1), private_at_m(1)) <= 0) return
+        allocate (model%passing(size(m%past, 2)), source=0)
+        do a = 1, size(m%past, 2)
+            associate (i => m%past(1, a), j => m%past(2, a))
+                if (min(i, j) < 1 .or. i > size(beyond, 1) .or. j > size(beyond, 2)) cycle
+                if (beyond(i, j) == BEYOND_OUTER) model%passing(a) = 1
+                if (beyond(i, j) == BEYOND_PRIVATE) model%passing(a) = 2
+            end associate
+        end do
         normal = 0; sign1 = 0
         ! The middle of the plasma, which may be hollow.
         centre = matmul(m%x([1, 3], :), m%vol*merge(0, 1, label%open))/ &
@@ -1112,6 +1125,18 @@ contains
                 model%deep(m%id(i, j, 1)) = max(margin(whole%id(i, j, 1)), 0.0_dp)
             end do
         end do
+        ! The private surface lies on the other side of the plasma.
+        height = model%deep
+        do j = 1, size(m%id, 2)
+            do i = 1, size(m%id, 1)
+                a = m%id(i, j, 1)
+                if (a == 0) cycle
+                if (.not. any(m%rim(1, :) == a .and. model%passing == 2)) cycle
+                outward(:, a) = -outward(:, a); height(a) = above(whole%id(i, j, 1))
+            end do
+        end do
+        call fa_onto(m, outward, height, model%beside, model%share)
+        if (.not. outer_at_m(1) > 0) return
         model%leak = max(fa_cut(m, reshape(beyond == BEYOND_OUTER, [shape(beyond), 1]), normal), &
             0.0_dp)
         model%leaks = side_leak
@@ -1132,6 +1157,7 @@ contains
         deallocate (model1%ln_n, model1%chi, model1%heat, model1%free)
         if (allocated(model1%core)) deallocate (model1%core, model1%behind, model1%gauge)
         if (allocated(model1%leak)) deallocate (model1%leak)
+        if (allocated(model1%passing)) deallocate (model1%passing, model1%beside, model1%share)
         if (allocated(model1%coupled)) model1%coupled = merge(1.0_dp, 0.0_dp, rho > exchange_rho)
         allocate (model1%free(knots), model1%ln_n(knots), model1%chi(2, knots), &
             model1%heat(2, knots))
@@ -1296,7 +1322,7 @@ contains
         real(dp), intent(in), optional :: source(:), atoms(:)
         type(impurity_t) :: imp
         real(dp), allocatable :: n1(:, :), wall1(:, :), rate(:)
-        real(dp) :: leak(4, 3)
+        real(dp) :: leak(4, 3), carried
         integer :: k, f
         imp%mass = impurity_mass_u; imp%ion = mass_kg/1.66053906892e-27_dp
         imp%coulomb_log = merge(coulomb_log, usual_log, coulomb_log > 0); imp%length = model%free
@@ -1322,6 +1348,9 @@ contains
         if (present(source) .and. potential .and. drifts > 0) then
             imp%drift = spread(drifts, 1, m%n)
             if (allocated(model%drifting)) imp%drift = drifts*model%drifting
+            if (allocated(model%passing)) then
+                imp%passing = model%passing; imp%beside = model%beside; imp%share = model%share
+            end if
         end if
         allocate (imp%ionisation(impurity_charge - 1, m%n), source=0.0_dp)
         allocate (imp%recombination(impurity_charge - 1, m%n), source=0.0_dp)
@@ -1341,10 +1370,10 @@ contains
         end do
         if (present(source) .and. allocated(last_charges)) then
             call charge_states_solve(m, imp, flow%y(:merge(5, 4, potential), :), n1, wall1, ok, &
-                last_charges, carbon_factors)
+                last_charges, carbon_factors, carried)
         else
             call charge_states_solve(m, imp, flow%y(:merge(5, 4, potential), :), n1, wall1, ok, &
-                kept=carbon_factors)
+                kept=carbon_factors, carried=carried)
         end if
         if (present(source)) last_charges = n1
         if (.not. ok) error stop 'edge_transport: impurity'
@@ -1357,7 +1386,7 @@ contains
                 power = power + rate*exp(model%ln_n)*n1(k, :)*m%vol
             end do
         end do
-        if (present(lost)) lost = 0
+        if (present(lost)) lost = carried
         if (present(lost) .and. decay_m > 0) lost = sum(matmul(n1, m%side*imp%d))/decay_m
         if (present(lost) .and. allocated(imp%leak)) lost = lost + &
             sum(matmul(n1, imp%leak*imp%sound))
@@ -1570,7 +1599,7 @@ contains
         allocate (born%x(3, m%n), born%cdf(m%n))
         call atoms_recombined(m, model%atoms, flow%y, born%cdf)
         if (hollow) where (model%behind) born%cdf = 0
-        if (allocated(model%leak) .and. side_release == 'atoms') born%cdf = born%cdf + &
+        if (allocated(model%passing) .and. side_release == 'atoms') born%cdf = born%cdf + &
             recycling*leaked()
         do a = 1, m%n
             born%x(:, a) = [m%x(1, a)*cos(m%x(2, a)), m%x(1, a)*sin(m%x(2, a)), m%x(3, a)]
@@ -1584,11 +1613,12 @@ contains
             'edge_transport: particles of the atoms'
         tally = at_nodes(cells, res(1)%cell) + at_nodes(cells, res(2)%cell)
         allocate (res(3)%tri, source=0*res(1)%tri)
-        if (.not. allocated(model%leak) .or. side_release == 'atoms') return
+        if (.not. allocated(model%passing) .or. side_release == 'atoms') return
         allocate (beside%inward(3, m%n), beside%impact)
         beside%impact%t = exp(flow%y(2, :))
         beside%cdf = recycling*leaked(beside%impact%t)
         beside%rate = sum(beside%cdf)
+        if (.not. beside%rate > 0) return
         beside%cdf = [(sum(beside%cdf(:a)), a=1, m%n)]/beside%rate
         beside%x = born%x; beside%e_slow = release_ev; beside%wall_ev = source%wall_ev
         do a = 1, m%n
@@ -1836,17 +1866,19 @@ contains
         end do
     end subroutine write_carbon
 
-    ! Ions [1/s] per node through the outer boundary and their temperature there, less than that
-    ! of the node.
+    ! Ions [1/s] per node through the surfaces in the vacuum and their temperature there, for those
+    ! that diffuse less than that of the node.
     function leaked(ti) result(s)
         real(dp), intent(inout), optional :: ti(:)
-        real(dp) :: s(m%n), f(4, 3)
+        real(dp) :: s(m%n), f(4, 3), share
         integer :: a
+        s = side_ions(m, model, flow%y)
+        if (.not. present(ti) .or. .not. side_leak(2) > 0) return
         do a = 1, m%n
             f = flow_leak(model, a, flow%y(:, a))
-            s(a) = f(1, 1)
-            if (present(ti) .and. s(a) > 0 .and. side_leak(2) > 0) ti(a) = &
-                f(1, 3)/s(a)*side_leak(1)/(side_leak(2)*qe)
+            if (.not. min(s(a), f(1, 1)) > 0) cycle
+            share = min(f(1, 1)/s(a), 1.0_dp)
+            ti(a) = (1 - share)*ti(a) + share*f(1, 3)/f(1, 1)*side_leak(1)/(side_leak(2)*qe)
         end do
     end function leaked
 
@@ -1936,7 +1968,7 @@ contains
             sum([(sum(res(k)%tri(TRI_DEPOSIT, :)), k=1, 3)]), 0.0_dp)
         if (hollow) call row('atoms_absorbed_inner_s', &
             sum([(res(k)%ends(1, MC_CORE), k=1, 3)]), 0.0_dp)
-        if (allocated(model%leak) .and. side_release == 'atoms') tally(1, :) = tally(1, :) + &
+        if (allocated(model%passing) .and. side_release == 'atoms') tally(1, :) = tally(1, :) + &
             recycling*leaked()
         call row('power_W_atoms_to_wall_particles', launched_w + res(3)%supplied + &
             sum(tally(1, :)*(1.5_dp*qe*exp(flow%y(2, :)) + mass_kg*(speed*flow%y(4, :))**2/2)) - sum(tally(CELL_POWER, :)) + &
