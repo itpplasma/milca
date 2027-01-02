@@ -2,19 +2,21 @@
 # Builds the working copy on a compute node of the cluster and runs tests there.
 # Usage, in a working copy with one configured build folder (for the sources of
 # the dependencies, nothing is compiled here):
-#   scripts/remote_check.sh [-f] [-c CORES] [-b BUILD_DIR] [TARGET...] [-- CTEST_ARGUMENTS]
+#   scripts/remote_check.sh [-f] [-c CORES] [-t MINUTES] [-b BUILD_DIR] [TARGET...] [-- CTEST_ARGUMENTS]
 #   scripts/remote_check.sh milca_check_mhd -- -L mhd -LE slow
 # -f builds with the installed ffc in a folder of its own, otherwise gfortran is used.
+# -t sets the time limit (default 30): the queue fits short jobs into its gaps.
 # No target builds all. No -- runs no test. The exit status is that of the build
 # or of ctest. The build folder stays on the cluster, so the next call compiles
 # what changed. Everything runs in one Slurm step, nothing on the login node.
 # MILCA_REMOTE names the host (default scluster).
 set -euo pipefail
-host=${MILCA_REMOTE:-scluster} cores=24 build='' compiler=gfortran targets=() tests=()
+host=${MILCA_REMOTE:-scluster} cores=24 minutes=30 build='' compiler=gfortran targets=() tests=()
 while [ $# -gt 0 ]; do
     case $1 in
     -f) compiler=ffc; shift ;;
     -c) cores=$2; shift 2 ;;
+    -t) minutes=$2; shift 2 ;;
     -b) build=$2; shift 2 ;;
     --) shift; tests=("$@"); [ $# -gt 0 ] || tests=(-LE slow); break ;;
     *) targets+=("$1"); shift ;;
@@ -92,6 +94,6 @@ EOF
     done
     # Its programs are links that find the parts beside their target.
     [ $compiler = gfortran ] || tar -C "$(readlink -f ~/.local/lib/ffc)/.." --transform 's,^\.,ffc,S' -cf - .
-} | zstd -q -T4 | ssh -o BatchMode=yes "$host" "srun -Q -J milca-check -c $cores -t 2:00:00 bash -c '
+} | zstd -q -T4 | ssh -o BatchMode=yes "$host" "srun -Q -J milca-check -c $cores -t $minutes bash -c '
     dir=\$(mktemp -d /var/tmp/milca-check-XXXXXX); trap \"rm -rf \$dir\" EXIT
     zstd -dq | tar -xif - -C \$dir && bash \$dir/job.sh \$dir < /dev/null'"

@@ -39,7 +39,9 @@ contains
         i = floor((hypot(x(1), x(2)) - c%r(1))/(c%r(2) - c%r(1)))
         j = floor((x(3) - c%z(1))/(c%z(2) - c%z(1)))
         if (i < 0 .or. i >= c%nr .or. j < 0 .or. j >= c%nz) return
-        k = min(c%planes - 1, int(modulo(atan2(x(2), x(1)), 2*pi)/(2*pi)*c%planes))
+        k = 0
+        if (c%planes > 1) &
+            k = min(c%planes - 1, int(modulo(atan2(x(2), x(1)), 2*pi)/(2*pi)*c%planes))
         n = 1 + i + c%nr*(k + c%planes*j)
     end function cell_of
 
