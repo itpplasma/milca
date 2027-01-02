@@ -3,6 +3,7 @@
 module milca_fast_outside
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortnum_rng, only: rng_t, rng_uniform
+    use milca_beam_source, only: line_on_wall
     use milca_boozer_mc, only: boozer_mc_outside_t
     use milca_edge_field, only: FIELD_OK
     use milca_edge_orbit, only: orbit_t, orbit_space_t, orbit_move, orbit_velocity, MOVE_CENTRE
@@ -38,6 +39,7 @@ module milca_fast_outside
         procedure :: build => outside_build
         procedure :: flight => outside_flight
         procedure :: start => outside_start
+        procedure :: again => outside_again
     end type
 contains
     !> Triangles of the edge of the plasma with nfp field periods. status /= 0: the flux coordinates
@@ -111,6 +113,20 @@ contains
         call mesh_add_triangles(self%edge, 1, tri, spread(0, 1, k))
         call mesh_finalize(self%edge, 64)
     end subroutine outside_build
+
+    !> Distance [m] from the point x outside of the plasma along the unit vector to the edge of the
+    !> plasma, huge if the line meets a wall before or misses it.
+    subroutine outside_again(self, x, along, distance)
+        class(fast_outside_t), intent(in) :: self
+        real(dp), intent(in) :: x(3), along(3)
+        real(dp), intent(out) :: distance
+        real(dp) :: wall
+        integer :: tri
+        call line_on_wall(self%edge, x, along, 0.0_dp, distance, tri)
+        if (tri == 0) return
+        call line_on_wall(self%orbit%mesh, x, along, 0.0_dp, wall, tri)
+        if (wall < distance) distance = huge(distance)
+    end subroutine outside_again
 
     !> Way of an ion that begins at the point x [m] with the velocity v [m/s] and has its guiding
     !> centre outside of the plasma, until the centre is inside. place: s, theta, zeta and v_par/v

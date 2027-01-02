@@ -86,7 +86,7 @@ contains
     end function atoms_rate
 
     !> Straight flight from the particle at a random gyration angle until the atom is ionised with
-    !> the stopping cross section of the beam or leaves the plasma.
+    !> the stopping cross section of the beam or leaves the plasma, with a wall for the last time.
     subroutine atoms_flight(self, marker, place, speed, pitch, g, lost)
         class(fast_exchange_t), intent(in) :: self
         integer, intent(in) :: marker
@@ -95,7 +95,7 @@ contains
         type(rng_t), intent(inout) :: g
         logical, intent(out) :: lost
         real(dp) :: u, b(3), e1(3), e2(3), e3(3), v(3), x(3), km, q(3), miss, h, l, depth, used, n, &
-            t, sigma, d(4), gyration, last, rate, found(4)
+            t, sigma, d(4), gyration, last, rate, found(4), next
         type(flux_point_t) :: p
         integer :: k
         km = self%mass/qe
@@ -125,7 +125,12 @@ contains
                 rate = n*sigma
                 last = l + h
             else if (l - last > gyration) then
-                exit
+                if (.not. associated(self%outside)) exit
+                ! the atom can meet the plasma again behind the hole of the torus
+                call self%outside%again(x + l*v/speed, v/speed, next)
+                if (.not. next < huge(next)) exit
+                l = l + next; last = l
+                cycle
             end if
             if (used + rate*h >= depth) then
                 l = l + (depth - used)/rate
