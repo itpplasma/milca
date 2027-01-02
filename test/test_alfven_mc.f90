@@ -15,7 +15,7 @@
 !!    sign miss those about a stagnation point and fail it.
 !! 8. Losses in a large wave do not depend on the time step.
 !! With arguments the table of docs/alfven.md instead: test_alfven_mc T_KEV MARKERS PERIODS SEED,
-!! or T_KEV points POINTS SPEEDS HARMONICS, or T_KEV surfaces SURFACES PITCHES.
+!! or T_KEV points POINTS SPEEDS HARMONICS, or T_KEV surfaces SURFACES PITCHES SPEEDS HARMONICS.
 module test_alfven_mc_types
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_fow_drive, only: fow_species_t
@@ -604,12 +604,12 @@ contains
     subroutine table()
         type(alfven_mc_options_t) :: opt
         type(alfven_mc_result_t) :: res
-        character(20) :: a(5)
+        character(20) :: a(6)
         real(dp) :: p(3), error, confined, total
         real(dp), allocatable :: s(:), w(:)
-        integer :: j, k, n, m, st, last
+        integer :: j, k, n, m, st, last, speeds
         a = ''
-        do j = 1, min(5, command_argument_count())
+        do j = 1, min(6, command_argument_count())
             call get_command_argument(j, a(j))
         end do
         read (a(1), *) total
@@ -622,13 +622,13 @@ contains
             if (st /= FOW_OK) error stop 'fow_power_points'
             print '(a, 2es12.4, f9.5)', 'points: power, its error, confined share ', sum(p), error, confined
         case ('surfaces')
-            read (a(3:4), *) n, m
+            read (a(3:6), *) n, m, speeds, last
             allocate (s(n), w(n))
             call gauss_legendre_ab(n, s_in, 1.0_dp, s, w)
             total = 0
             !$omp parallel do private(p, st) reduction(+:total) schedule(dynamic)
             do j = 1, n
-                call fow_power_surface(bf, mode, sp, s(j), m, [(k, k=-12, 12)], 60, 4.0_dp, p, st, &
+                call fow_power_surface(bf, mode, sp, s(j), m, [(k, k=-last, last)], speeds, 4.0_dp, p, st, &
                     label=FOW_LABEL_POSITION)
                 if (st /= FOW_OK) error stop 'fow_power_surface'
                 total = total + w(j)*sum(p)
