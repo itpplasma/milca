@@ -3,7 +3,7 @@
 # usage, in an empty folder on a machine with a card: bash seeds.sh REPOSITORY GK_TUBE_TURB GX "SEEDS OF MILCA" "SEEDS OF GX" [TPRIM]
 # Of the environment: NU (0.05), GRID, the velocities ("8 8"), ENDS, the step that sets the damping at the ends in gk_tube_turb (0, its own), END (600).
 # then: python3 -I heat_flux.py 150 m_*.q.dat h_*.out.nc
-set -eu
+set -eu; export LC_ALL=C    # a point in the numbers of printf
 S=$1/benchmarks/gk2-cbc-gx; milca=$2; gx=$3; tprim=${6:-2.49} nu=${NU:-0.05} ends=${ENDS:-0} end=${END:-600}; read -r nv nmu <<< "${GRID:-8 8}"
 unset $(env | grep -o '^SLURM_[A-Z_]*')    # MPI of GX
 cp $1/test/data/gk-cbc/cbc24.eik.out .

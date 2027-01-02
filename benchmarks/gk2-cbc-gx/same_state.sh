@@ -5,7 +5,7 @@
 # Fixed steps of RK4 in both. The codes damp the ends of the chains at the rate DAMP over the step, which is then the same. Of the environment:
 # NX (48), NY (16), DAMP (0), DT, END, SEED (1), for electrons MASS (2.7e-4) and NUS (1.65e-4,0.01). With END beyond the first saturation the codes
 # still follow one path, and the heat fluxes are compared without the error of their statistics.
-set -eu
+set -eu; export LC_ALL=C    # a point in the numbers of printf
 S=$1/benchmarks/gk2-cbc-gx; build=$2; gx=$3; python=$4; case=$5; nu=${NU:-0.05} nx=${NX:-48} ny=${NY:-16} damp=${DAMP:-0} seed=${SEED:-1} mass=${MASS:-2.7e-4} nus=${NUS:-1.65e-4,0.01}; shift 5
 unset $(env | grep -o '^SLURM_[A-Z_]*')    # MPI of GX
 cp $S/../../test/data/gk-cbc/cbc24.eik.out .
