@@ -71,7 +71,7 @@ module milca_boozer_mc
         real(dp), allocatable :: weakest(:), density(:)
         !> electron density [m^-3], temperatures of electrons and ions [J] and births over r
         logical :: plasma = .false.
-        type(cubic_spline_t) :: profile
+        real(dp), allocatable :: profile(:, :)
         real(dp), allocatable :: births(:)
     end type
 
@@ -314,18 +314,17 @@ contains
         q(:first - 1, :, :) = inner
     end subroutine regular_core
 
-    !> Electron density [m^-3], temperature [eV] and births, up to a factor, at
-    !> equal distances of r = sqrt(s) from 0 to 1. The ions have the temperature of the
-    !> electrons unless theirs is given.
+    !> Electron density [m^-3], temperature [eV] and births, up to a factor, at equal distances of
+    !> r = sqrt(s) from 0 to 1, with straight lines between them as in milca_neutral_beam. The ions
+    !> have the temperature of the electrons unless theirs is given.
     subroutine boozer_mc_profiles(f, density, temperature, births, status, ion_temperature)
         type(boozer_mc_field_t), intent(inout) :: f
         real(dp), intent(in) :: density(:), temperature(:), births(:)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: ion_temperature(:)
         real(dp) :: ions(size(temperature))
-        integer :: k
         status = BOOZER_MC_BAD_INPUT
-        if (size(density) < 4 .or. size(temperature) /= size(density) .or. &
+        if (size(density) < 2 .or. size(temperature) /= size(density) .or. &
             size(births) /= size(density)) return
         if (minval(density) < 0 .or. minval(temperature) <= 0 .or. minval(births) < 0 .or. &
             .not. maxval(births) > 0) return
@@ -335,9 +334,7 @@ contains
             if (minval(ion_temperature) <= 0) return
             ions = ion_temperature
         end if
-        call cubic_spline_init([((k - 1.0_dp)/(size(density) - 1), k=1, size(density))], &
-            reshape([density, temperature*qe, ions*qe], [size(density), 3]), f%profile, k)
-        if (k /= 0) return
+        f%profile = reshape([density, temperature*qe, ions*qe], [size(density), 3])
         f%births = births
         f%plasma = .true.
         status = BOOZER_MC_OK
@@ -454,7 +451,7 @@ contains
         ! time and place at the start of the step
         real(dp) :: from(4, lanes)
         real(dp) :: y(4, lanes), d(4, lanes), b(lanes), km, nu, background(BG_NF), &
-            slope(3, BG_NF), v(3), speed, p(3), p_r(3), t, &
+            slope(3, BG_NF), v(3), speed, p(3), t, &
             rate(2)
         ! optical depth up to the next charge exchange, angle swept about the axis, turning points
         real(dp), dimension(lanes) :: depth, swept
@@ -499,6 +496,7 @@ contains
         subroutine accepted()
             logical :: out, caught
             real(dp) :: share, before_step, span, radius(2), u
+            integer :: i
             out = hypot(y(1, k), y(2, k)) >= edge
             if (out) call cross_edge()
             caught = .false.
@@ -543,8 +541,10 @@ contains
                     ! far out for an ion on its way out
                     call rng_uniform(g(k), u)
                     radius(1) = min((1 - u)*radius(1) + u*radius(2), 1.0_dp)
-                    call cubic_spline_eval(f%profile, radius(1), p, p_r)
-                    background(BG_N) = max(p(1), 0.0_dp)
+                    u = radius(1)*(size(f%profile, 1) - 1)
+                    i = min(int(u), size(f%profile, 1) - 2)
+                    p = f%profile(i + 1, :) + (u - i)*(f%profile(i + 2, :) - f%profile(i + 1, :))
+                    background(BG_N) = p(1)
                     call collide(1, TALLY_ELECTRONS, span, radius(1))
                     call collide(2, TALLY_IONS, span, radius(1))
                     s(k)%y(4) = km*v(3)/b(k)

@@ -322,7 +322,8 @@ contains
         if (count(given(1, :few) >= 1) == 0) error stop 'no births outside'
     end subroutine losses
 
-    ! Trapped ions of one pitch on wide orbits through a temperature that falls to a fifteenth: the heat
+    ! Trapped ions of one pitch on wide orbits through a temperature that falls to a fifteenth and a
+    ! density that is flat up to two thirds of the radius and falls to a quarter: the heat
     ! of the electrons in every shell is their rate times the energy density that the steps of the
     ! orbits give. Collisions after a fixed number of steps, or at the end of steps whose number
     ! depends on the last collision, put the heat elsewhere, by 4 to 10 % here.
@@ -330,13 +331,13 @@ contains
         integer, parameter :: n = 1600, shells = 200, group = 20
         real(dp), parameter :: t = 1500, cold = 100, density = 2.0e20_dp, logarithm = 17
         real(dp) :: given(4, n), weight(n), energies(n), rate(2), turn, expected(shells), &
-            heat(shells), error(shells), kinetic
+            heat(shells), error(shells), kinetic, x
         type(boozer_mc_tally_t) :: tally
         type(fast_ion_profiles_t) :: o, d
         integer :: k
         ions%coulomb_log = logarithm
         call uniform(1.0_dp, density, t, shells)
-        call boozer_mc_profiles(f, [1, 1, 1, 1]*density, [(t + (cold - t)*k/3, k=0, 3)], &
+        call boozer_mc_profiles(f, [4, 4, 4, 1]*density/4, [(t + (cold - t)*k/3, k=0, 3)], &
             [1, 1, 1, 1]*1.0_dp, status)
         if (status /= BOOZER_MC_OK) error stop 'profiles'
         do k = 1, n
@@ -355,8 +356,10 @@ contains
             if (.not. o%density(k) > 0) cycle
             ! at the mean energy, on which the rate hardly depends
             kinetic = o%parallel(k)/2 + o%perpendicular(k)
-            call frequencies(sqrt(2*kinetic/o%density(k)/deuteron), 2.014_dp, density, &
-                t + (cold - t)*(k - 0.5_dp)/shells, 2.014_dp, [1, 1]*logarithm, rate, turn)
+            x = (k - 0.5_dp)/shells
+            call frequencies(sqrt(2*kinetic/o%density(k)/deuteron), 2.014_dp, &
+                density*min(1 - 0.75_dp*(3*x - 2), 1.0_dp), t + (cold - t)*x, 2.014_dp, &
+                [1, 1]*logarithm, rate, turn)
             expected(k) = rate(1)*kinetic
         end do
         heat = o%electrons*space%volume; error = d%electrons*space%volume
