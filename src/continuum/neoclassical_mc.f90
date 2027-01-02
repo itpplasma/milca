@@ -79,7 +79,8 @@ module milca_neoclassical_mc
         real(dp) :: collision = 0.02_dp
         !> largest relaxation time over the deflection time, reached by slow particles only
         real(dp) :: longest = 3e3_dp
-        !> global: markers start between start(1) and start(2) [m]
+        !> global: markers start between start(1) and start(2) [m], by default (0) in the whole field. The source
+        !> needs the default: markers that spread into an empty part of the field would be missing in the bins
         real(dp) :: start(2) = 0
         !> local, one speed for all markers if positive: v [m/s], nu_D [1/s], and dPhi/dpsi [1/s]
         real(dp) :: speed = 0, nu = 0, phi_prime = 0
@@ -292,18 +293,22 @@ contains
         type(nmc_flux_t), intent(out) :: flux
         integer, intent(out) :: status
         real(dp), allocatable :: total(:, :, :), square(:, :, :), d(:, :, :), volume(:)
+        type(nmc_control_t) :: run
         real(dp) :: scale, worst
         integer :: nb, k, next, lost
         integer(int64) :: steps
         status = NMC_BAD_INPUT
+        run = control
         nb = size(place) - merge(1, 0, control%global)
         if (nb < 1 .or. control%markers < 2*nb .or. .not. (control%step > 0 .and. control%collision > 0 .and. control%c0 >= 0 &
             .and. control%c1 > 0 .and. control%width > 0)) return
         if (control%speed > 0 .and. (control%global .or. .not. control%nu > 0)) return
         if (minval(place) < f%r_low .or. maxval(place) > f%r_high) return
         if (control%global) then
-            if (control%start(1) < f%r_low .or. control%start(2) > f%r_high .or. &
-                control%start(2) <= control%start(1) .or. any(place(2:) <= place(:nb))) return
+            if (.not. any(abs(control%start) > 0)) run%start = [f%r_low, f%r_high]
+            if (run%start(1) < f%r_low .or. run%start(2) > f%r_high .or. &
+                run%start(2) <= run%start(1) .or. any(place(2:) <= place(:nb))) return
+            if (control%source .and. (run%start(1) > f%r_low .or. run%start(2) < f%r_high)) return
         else if (control%width /= 1 .or. control%source) then
             return
         end if
@@ -311,16 +316,16 @@ contains
         allocate (total(nb, 4, 2), square(nb, 4, 2), d(nb, nmc_speed_bins, 0:2), volume(nb), source=0.0_dp)
         next = 0; lost = 0; steps = 0; worst = 0
         if (control%source) then
-            call run_together(f, p, control, place, nb, total, square, d, lost, steps, worst)
+            call run_together(f, p, run, place, nb, total, square, d, lost, steps, worst)
         else
             !$omp parallel reduction(+: total, square, d, lost, steps) reduction(max: worst)
-            call follow(f, p, control, place, nb, next, total, square, d, lost, steps, worst)
+            call follow(f, p, run, place, nb, next, total, square, d, lost, steps, worst)
             !$omp end parallel
         end if
         ! total: sums over the markers, square: of the squares per marker
         if (control%global) then
             volume = [(volume_between(f, place(k), place(k + 1)), k=1, nb)]
-            scale = volume_between(f, control%start(1), control%start(2))
+            scale = volume_between(f, run%start(1), run%start(2))
             total = total*scale; square = square*scale**2
         else
             volume = 1.0_dp/nb
@@ -679,8 +684,9 @@ contains
         !> Next marker in lane i, false if there is none.
         logical function fresh(i)
             integer, intent(in) :: i
-            real(dp) :: u(3), e(8), pr(7), x, largest
+            real(dp) :: u(3), e(8), pr(7), x, largest, cold
             integer :: m
+            logical :: hot
             !$omp atomic capture
             next = next + 1
             m = next
@@ -722,7 +728,15 @@ contains
                 speed_bin(i) = 1
             else
                 ! K/T from the Maxwellian or from a gamma distribution of shape 3, where most
-                ! of the 1/nu fluxes come from, with the weight to the Maxwellian
+                ! of the 1/nu fluxes come from, with the weight to the Maxwellian. Half of the markers of a
+                ! global run take the highest T of the field: f_M(r, K) of a marker that comes from a colder
+                ! place is otherwise many times its density, and a few markers hold the flux of a hot bin
+                cold = 1
+                if (control%global) then
+                    call rng_uniform(g(i), u(1))
+                    cold = temp(i)/maxval(p%table(3, :))
+                end if
+                hot = control%global .and. u(1) < 0.5_dp
                 do
                     call rng_uniform(g(i), u(1)); call rng_uniform(g(i), u(2)); call rng_uniform(g(i), u(3))
                     x = -log(1 - u(1)) - log(1 - u(2))*cos(2*pi*u(3))**2
@@ -730,10 +744,12 @@ contains
                     if (largest < 0.5_dp) x = -log((1 - u(1))*(1 - u(2))*(1 - u(3)))
                     if (x < fastest**2 .and. x > 0) exit
                 end do
+                if (hot) x = x/cold
                 kinetic(i) = x*temp(i)
                 v(i) = sqrt(2*kinetic(i)/p%mass)
-                weight(i) = exp(pr(1))*2/(1 + sqrt(pi)/4*x*sqrt(x))
-                speed_bin(i) = 1 + int(sqrt(x)*nmc_speed_bins/fastest)
+                weight(i) = exp(pr(1))*4/(1 + sqrt(pi)/4*x**1.5_dp &
+                    + cold**1.5_dp*exp(x*(1 - cold))*(1 + sqrt(pi)/4*(cold*x)**1.5_dp))
+                speed_bin(i) = min(1 + int(sqrt(x)*nmc_speed_bins/fastest), nmc_speed_bins)
             end if
             energy(i) = kinetic(i) + p%z*qe*pr(4)/control%width
             call rng_uniform(g(i), u(1))

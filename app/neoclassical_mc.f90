@@ -10,7 +10,8 @@
 !!   minor_radius  a [m]; 0 takes a of the file header
 !!   r_low, r_high range of the field [m]; n_r, n_theta, n_zeta its grid
 !!   radii         local: surfaces, global: edges of the bins [m]
-!!   global, width, markers, seed, step, c0, c1, longest, start: see nmc_control_t
+!!   global, width, markers, seed, step, c0, c1, longest: see nmc_control_t
+!!   start         global without source: markers start between these radii [m], by default in the whole field
 !!   source        global: keeps the profiles by a source of radius and total energy (default). Without
 !!                 it the fluxes fall with time where orbits are wide. hold, cell, groups: see nmc_control_t
 !!   ion_mass [kg], ion_z
@@ -88,6 +89,7 @@ program neoclassical_mc
     ! markers of one total energy have to keep their kinetic energy within a cell
     if (source .and. any(abs(row(5, :)*p%z)*cell/width > row(merge(4, 3, species == 'e'), :))) &
         error stop 'source: the potential changes by more than T in a cell, take a smaller cell or source = F'
+    if (source .and. any(abs(start) > 0)) error stop 'start: with the source the markers start in the whole field'
     control = nmc_control_t(markers=markers, seed=seed, global=global, width=width, step=step, &
         c0=c0, c1=c1, longest=longest, start=start, source=source, hold=hold, &
         cell=cell, groups=groups)
