@@ -1,10 +1,11 @@
 """External kink (2, 1) of a cylinder with a resistive wall in the fluid model of M3D-C1, radial finite elements.
 
-cylinder_wall_kink_elements.py [R0=10 TAU=100 RC=0.975 NU=1e-5 PO=1e-4 ETA=1e-7 GAMMA=1.6666667 MESH=8|FILE.tri]
+cylinder_wall_kink_elements.py [R0=10 TAU=100 RC=0.975 NU=1e-5 PO=1e-4 ETA=1e-7 GAMMA=1.6666667 VACUUM=1 HALO=1 MESH=8|FILE.tri]
 
 Linear compressible resistive viscous MHD with the profiles of the M3D-C1 runs (M3DC1 commit 90226c7a, init_rwm.f90):
 uniform current and B_z, pressure balancing the pinch, density and resistivity as steps of finite width, R0 in m and the
-other names as in docs/stability-benchmarks.md. Prints gamma tau_A of four calculations:
+other names as in docs/stability-benchmarks.md. VACUUM is the resistivity outside the wall (eta_vac of M3D-C1), HALO the
+one between plasma and wall (eta_max, by default eta_vac). Prints gamma tau_A of four calculations:
 elements  variables and weak form of M3D-C1 (psi, F, f, U, omega, chi, p), quintic elements with two continuous
           derivatives on its radial mesh, no induction outside the wall. MESH: cells of 20 mm/MESH at the faces
           of the wall, or the mesh of a run.
@@ -78,8 +79,9 @@ def eigenvalue(a, b, shift):
 
 
 class Case:
-    def __init__(self, r0, tau, rc, nu, po, eta, gamma):
+    def __init__(self, r0, tau, rc, nu, po, eta, gamma, vacuum=1, halo=1):
         self.r0, self.nu, self.po, self.eta0, self.gamma = LD(r0), nu, po, eta, gamma
+        self.vacuum, self.halo = vacuum, halo
         self.k, self.c = -1 / self.r0, 1 / (LD("1.1") * self.r0)  # B_theta = c r in the plasma
         self.eta_wall = WALL * THICK / (2 * tau * self.r0)
         self.step = 1 + 2 * np.log(rc / A)
@@ -95,7 +97,7 @@ class Case:
         return 1 + (RHO_OUT - 1) / 2 * (1 + np.tanh((self.flux(r) - LD("1.03")) / LD("0.02")))
 
     def resistivity(self, r):
-        return self.eta0 + (1 + np.tanh((self.flux(r) - self.step) / LD("0.03"))) / 2
+        return self.eta0 + self.halo * (1 + np.tanh((self.flux(r) - self.step) / LD("0.03"))) / 2
 
 
 def forces(add, a, b, case, r, bt, j0, p0, dp, rho, v, dv, field, curl, p):
@@ -199,7 +201,7 @@ def elements(case, nodes, jumps=False, induction=False):
         curl = im * field[2] - ik * field[1], ik * field[0] - d(F, 1), -lap(PSI)
         v = im * d(U, 0) + d(CHI, 1), -d(U, 1) + im * d(CHI, 0), d(OM, 0)
         value, slope, second = (x @ state[i] for x in h)
-        eta = value[:, 3] if e < wall_in else case.eta_wall * one if e < wall_out else one
+        eta = value[:, 3] if e < wall_in else case.eta_wall * one if e < wall_out else case.vacuum * one
         er, et, ez = (eta[:, None] * x for x in curl)
         if e < wall_in:
             bt, dp = slope[:, 0], slope[:, 1]
@@ -276,7 +278,7 @@ def direct(case, degree=5):
         v, dv, p = [d(f) for f in range(3)], [d(f, 1) for f in range(3)], d(6)
         ar, at, az = d(3), d(4), d(5)
         field = im * az - ik * at, ik * ar - d(5, 1), d(4, 1) + at * ri - im * ar
-        eta = case.resistivity(r) if middle < INNER else case.eta_wall * one if middle < OUTER else one
+        eta = case.resistivity(r) if middle < INNER else case.eta_wall * one if middle < OUTER else case.vacuum * one
         if middle < INNER:
             inside = one * (middle < A)
             bt = np.where(r < A, case.c * r, case.c * A * A / r)
@@ -314,7 +316,8 @@ def direct(case, degree=5):
 
 
 if __name__ == "__main__":
-    option = dict(R0="10", TAU="100", RC="0.975", NU="1e-5", PO="1e-4", ETA="1e-7", GAMMA="1.6666667", MESH="8")
+    option = dict(R0="10", TAU="100", RC="0.975", NU="1e-5", PO="1e-4", ETA="1e-7", GAMMA="1.6666667", VACUUM="1", HALO="1",
+                  MESH="8")
     option.update(x.split("=", 1) for x in sys.argv[1:])
     name = option.pop("MESH")
     case = Case(*map(float, option.values()))

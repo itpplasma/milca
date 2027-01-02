@@ -135,11 +135,12 @@ in the second and third field period, on the midplane it is fixed by the symmetr
 | inside | 20, 15, 12, 5, 17 | 0.2 % | 0.0005 | 4.8e-4 / 1.6e-3 | 4.2e-5 / 2.9e-4 | 320 |
 | inside | 22, 15, 12, 5, 19 | -1.1 % | 0.0006 | 3.8e-4 / 2.0e-3 | 4.3e-5 / 2.5e-4 | 450 |
 | inside | 24, 15, 8, 5, 21 | -0.8 % | 0.0004 | 2.2e-4 / 1.2e-3 | 5.1e-5 / 2.7e-4 | 640 |
-| at the edge | 18, 15, 8, 5, 15 | -0.4 % | 0.0003 | 4.6e-4 / 1.5e-3 | 1.4e-4 / 7.6e-4 | 480 |
-| at the edge | 20, 15, 8, 5, 17 | 0.2 % | 0.0005 | 3.9e-4 / 1.5e-3 | 1.4e-4 / 7.1e-4 | 370 |
+| at the edge | 18, 15, 8, 5, 15 | -0.4 % | 0.0003 | 4.6e-4 / 1.5e-3 | 1.4e-4 / 7.6e-4 | 370 |
+| at the edge | 20, 15, 8, 5, 17 | 0.2 % | 0.0005 | 3.9e-4 / 1.5e-3 | 1.4e-4 / 7.1e-4 | 460 |
 
 - The phase meets [gate M3](../../docs/equilibrium-mrxmhd.md#gates) from 16 modes. The width does with 20 and 24 modes, with 22 it is just outside
   the 1 %. In the low shear it scatters by that much at a field error of 4e-4.
+- Greene's residue of the O line, the rotation about it, is not converged: 0.029 to 0.061 with 16 to 24 modes, 0.047 in the coil field.
 - The field in the region of the island does not reach the limit of 1e-4. It falls with the poloidal modes, n up to 20 instead of 15 and 12
   instead of 8 elements do not help: its boundaries run 10 to 70 mm beside a separatrix, whose corners need high m.
 - With the plasma boundary at 6.132 m, 10 mm from the separatrix, the width is -1.7 % with 20 and -1.6 % with 22 modes.
