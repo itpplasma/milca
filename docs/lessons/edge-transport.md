@@ -57,6 +57,10 @@ a node and the next plane or a wall, the private region lies below the X-point b
 - **Settings from the output, not from their names.** The input of SOLPS-ITER limits the stress to the share 0.5 of \(p_i\). It does so before the
   factor \(\frac43\), so the share is 0.67. Its stress leaves out the strain of the drifts across the field. Both follow from the coefficients and limit factors
   that the published state contains, and the sum of all terms in each region shows that none is missing.
+- **A small term with a steep slope.** \(B_p^2/B^2\) is 3 % at the edge of TCV-X21 and was left out of \(|B|\) in the drifts. The magnetic drift goes with the slope of \(1/B^2\), and there it is 20 % at the outer midplane. The published drift velocities,
+  compared face by face with \(T\nabla(1/B^2)\), showed it. The test of the drifts had a field with \(B_p\ll B\) and an exact solution for \(B=B_\varphi\), so it could not.
+- **Coefficients are not fluxes.** The conductivities in the output of SOLPS-ITER hold the whole area of a face, and the flux has the part that faces the field. Where the cells are slanted by 75 degrees the two differ by a factor of four, which looked like an error of the code.
+  Rebuild the published flux from the published coefficients before judging them.
 - **Finer cells do not cure a missing term.** On cells of 5.5 mm the excess in the private region grew.
 
 ## Newton that repeats itself
