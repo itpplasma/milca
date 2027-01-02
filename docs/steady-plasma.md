@@ -313,6 +313,7 @@ Two stellarators with current, $s$ at a number of radial elements and of poloida
 | W7-X, 50 kA, no pressure | $(5,-5)$ | 0.81695 (12, 8) | 0.81743 | 0.81851 | 0.81656 | 1e-4 | 2e-3 |
 
 - $\partial s/\partial\ln I$ agrees within 1 %.
+- DESC with 8 and 10 radial, poloidal and toroidal orders: 0.3900 and 0.3904, 0.7331 and 0.7325, 0.9748 and 0.9740 in the quasi-axisymmetric one (force error 8e-5), 0.811 and 0.819 in W7-X (5e-4).
 - Both codes differ by about 1e-4 in $\iota$, with changing sign along $s$. W7-X has little shear, $d\iota/ds=0.05$ at this surface, so that 1e-4 in $\iota$ moves it by 2e-3.
 - In W7-X harmonics beyond 12 bring the surface back towards VMEC++: $s=0.8179$ with 16 elements and 16 harmonics.
 - `rational_s_band` of one surface can be small by chance, because it is the difference of two resolutions times a factor. In W7-X it is 2.6e-3 with 16 elements and 10 harmonics, and 4e-5 with 24
