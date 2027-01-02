@@ -198,9 +198,14 @@ foreach(kind fixed free kink)
     set_tests_properties(spline_fourier_current_sensitivity_${kind} PROPERTIES TIMEOUT 600
         PROCESSORS 4 ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1")
 endforeach()
+add_test(NAME spline_fourier_current_sensitivity_margin COMMAND test_spline_fourier_coil_sensitivity margin)
+set_tests_properties(spline_fourier_current_sensitivity_margin PROPERTIES TIMEOUT 3600 PROCESSORS 12
+    ENVIRONMENT "OMP_NUM_THREADS=12;OPENBLAS_NUM_THREADS=1")
+milca_test_labels(spline_fourier_current_sensitivity_margin slow CLASSES mhd
+    TARGETS test_spline_fourier_coil_sensitivity)
 add_executable(test_state_stability test/test_state_stability.f90)
 target_link_libraries(test_state_stability PRIVATE milca_ideal_vmec)
-foreach(case kink hot wall tearing ballooning margin vertical surfaces islands sequence)
+foreach(case kink hot wall tearing ballooning margin passive vertical surfaces islands sequence)
     add_test(NAME state_stability_${case} COMMAND test_state_stability ${case}
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/state_stability_${case})
     file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/state_stability_${case})

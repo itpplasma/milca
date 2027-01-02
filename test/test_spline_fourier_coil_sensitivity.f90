@@ -52,7 +52,7 @@ program test_spline_fourier_coil_sensitivity
     use milca_local_ballooning, only: ballooning_t, local_ballooning, ballooning_gradient
     use milca_coils_3d, only: coil_set_from_polylines, coil_set_b_pullback
     use milca_coil_growth, only: coil_slope_t, coil_growth_t, coil_growth, coil_symmetry
-    use milca_state_stability, only: state_mode_t, state_stability
+    use milca_state_stability, only: state_mode_t, state_margin_t, state_stability, state_margin, MARGIN_CURRENT
     use milca_flux_symmetry, only: flux_symmetry_error
     use milca_flux_sfl, only: sfl_flux_t, sfl_flux_init, SFL_BOOZER
     use milca_stability_driver, only: given, family_study, found_growth, r0, mass_density
@@ -103,7 +103,7 @@ program test_spline_fourier_coil_sensitivity
     character(:), allocatable :: reason
     character(8) :: arg
     call get_command_argument(1, arg)
-    kink = arg == 'kink'
+    kink = arg == 'kink' .or. arg == 'margin'
     free = arg == 'free' .or. kink
     h = 1e-3_dp; coil = 0; shift = 0
     call solve(base, vac, 0.0_dp)
@@ -118,6 +118,12 @@ program test_spline_fourier_coil_sensitivity
         call linear%init(base, ok)
     end if
     if (ok /= 0) error stop 'factor'
+    if (kink) call growth_input()
+    if (arg == 'margin') then
+        call margins()
+        print '(a)', 'PASS margin between coils'
+        stop
+    end if
     call sf_flux(base, ns, 1.0_dp, eq)
     call flux_space_init(space, [(j/8.0_dp, j=0, 8)], 3, m, n, 2, 16, 10, ok)
     if (ok /= 0) error stop 'space'
@@ -156,10 +162,6 @@ program test_spline_fourier_coil_sensitivity
     print '(a,2es20.12)', 'eigenvalue, ballooning gamma^2', mode%lambda, line%gamma2
     if (kink) then
         ! The growth rate of a mode with a free edge as nested_equilibrium returns it
-        open (newunit=io, file='coil_growth_test.nml', status='replace')
-        write (io, '(a)') "&stability mass_density = 1e-7, free = T, chart = 'vmec', rows = -1,1,4, "// &
-            "conjugates = F, cells = 8, core = 0, nvt = 48, nvz = 24, ntheta = 24, nzeta = 10 /"
-        close (io)
         field = coils(amps, 0.0_dp)
         call coil_growth(linear, base, vac%sf_vacuum_t, field, 'coil_growth_test.nml', growth, reason)
         if (len(reason) > 0) then
@@ -241,6 +243,77 @@ program test_spline_fourier_coil_sensitivity
     if (free) call follow()
     print '(a)', 'PASS derivatives with prescribed current, '//trim(arg)
 contains
+    subroutine margins()
+        !! The plasma current at which the kink vanishes between fixed coils: states next to it are stable on
+        !! one side and unstable on the other, and its derivative in the pressure is that of margins
+        !! from states with other pressure. Less pressure than the base state keeps the transform at the
+        !! edge away from 2/3, where another harmonic takes over.
+        type(state_margin_t) :: margin(3)
+        type(state_mode_t) :: near
+        integer :: status
+        type(sf_vacuum_t), allocatable :: outside
+        type(sf_map_t) :: map
+        real(dp), parameter :: pressure(3) = [0.935_dp, 0.95_dp, 0.965_dp], accuracy = 1e-4_dp
+        real(dp) :: rates(2), slope
+        integer :: i
+        change = sf_data_t()
+        allocate (change%edge(base%nmode, 2), change%current(base%nrad), source=0.0_dp)
+        allocate (change%pressure, source=base%profile%pressure)
+        coil = 0; shift = 0
+        do i = 1, 3
+            call solve(map, other, pressure(i) - 1)
+            outside = other%sf_vacuum_t
+            ! The grid of the other cases moves the growth rate threefold
+            outside%nystrom_grid = [40, 24]
+            call near_state(map, status, outside)
+            if (status /= 0) error stop 'state on the finer grid'
+            call state_margin(map, 'coil_growth_test.nml', MARGIN_CURRENT, near_state, margin(i), reason, &
+                accuracy=accuracy, vac=outside)
+            if (len(reason) > 0) print '(a)', reason
+            if (len(reason) > 0 .or. margin(i)%open) error stop 'margin of a free boundary'
+        end do
+        do i = 1, 2
+            stronger = margin(2)%factor*(1 + (2*i - 3)*0.01_dp)
+            call solve(map, other, pressure(2) - 1)
+            outside = other%sf_vacuum_t
+            outside%nystrom_grid = [40, 24]
+            call near_state(map, status, outside)
+            if (status /= 0) error stop 'state on the finer grid'
+            call state_stability(map, 'coil_growth_test.nml', near, reason, slopes=.false.)
+            if (len(reason) > 0) error stop 'state next to the margin'
+            rates(i) = near%rate
+        end do
+        stronger = 1
+        slope = log(margin(3)%factor/margin(1)%factor)/log(pressure(3)/pressure(1))
+        print '(a,f9.6,a,es9.2,a,2es11.3)', 'current at the margin times', margin(2)%factor, ' +-', margin(2)%change, &
+            ', rates 1 % below and above', rates
+        print '(a,2es14.5)', 'derivative in the pressure, of margins at other pressure', margin(2)%slope%pressure, slope
+        if (.not. (rates(1) <= 0 .and. rates(2) > 0)) error stop 'no margin between the states'
+        ! Two limits, each known to accuracy
+        if (.not. abs(margin(2)%slope%pressure - slope) < sqrt(2.0_dp)*accuracy/log(pressure(3)/pressure(1))) &
+            error stop 'derivative of the margin'
+    end subroutine margins
+
+    subroutine growth_input()
+        open (newunit=io, file='coil_growth_test.nml', status='replace')
+        write (io, '(a)') "&stability mass_density = 1e-7, free = T, chart = 'vmec', rows = -1,1,4, "// &
+            "conjugates = F, cells = 8, core = 0, nvt = 48, nvz = 24, ntheta = 24, nzeta = 10 /"
+        close (io)
+    end subroutine growth_input
+
+    subroutine near_state(map, status, vac)
+        type(sf_map_t), intent(inout) :: map
+        integer, intent(out) :: status
+        type(sf_vacuum_t), intent(inout), optional :: vac
+        type(trust_region_options_t) :: options
+        type(trust_region_result_t) :: result
+        options%max_iterations = 200
+        options%gradient_tolerance = 0; options%relative_tolerance = 1e-10_dp
+        call sf_trust_solve(map, vac, options, result, status, slice=.true.)
+        ! The solves stall at a gradient near 2e-12, above the tolerance
+        if (status == 0 .and. .not. result%gradient_norm < 1e-11_dp) status = 1
+    end subroutine near_state
+
     subroutine follow()
         !! States of displaced coils by Newton steps from the base state: against the
         !! minimisation, and on both field periods without stellarator symmetry.

@@ -1250,6 +1250,7 @@ contains
         real(dp), intent(in) :: factor
         type(state_mode_t) :: modes(size(stability_files)), other
         type(state_margin_t) :: margins(size(stability_files))
+        type(sf_vacuum_t), allocatable :: outside
         character(:), allocatable :: reason
         real(dp) :: band(size(stability_files))
         integer :: k, n
@@ -1277,12 +1278,13 @@ contains
                 if (len(reason) == 0) band(k) = factor*abs(other%rate - modes(k)%rate)
             end if
             if (stability_margin(k) == '') cycle
-            if (free_boundary .or. smooth .or. all(stability_margin(k) /= [character(8) :: &
-                'pressure', 'current'])) call fail('stability_margin is pressure or current and' &
-                //' needs a fixed boundary without smooth_start')
+            if (smooth .or. all(stability_margin(k) /= [character(8) :: 'pressure', 'current'])) &
+                call fail('stability_margin is pressure or current without smooth_start')
             margin_report = sf_report
+            if (allocated(outside)) deallocate (outside)
+            if (pressure_balance) outside = exterior
             call state_margin(sf, trim(stability_files(k)), merge(MARGIN_PRESSURE, &
-                MARGIN_CURRENT, stability_margin(k) == 'pressure'), solve_again, margins(k), reason)
+                MARGIN_CURRENT, stability_margin(k) == 'pressure'), solve_again, margins(k), reason, vac=outside)
             if (len(reason) > 0) call fail(trim(stability_files(k))//': '//reason)
             print '(5a,f9.5)', '  marginal at ', trim(merge('least ', '      ', margins(k)%open)), &
                 ' the ', trim(stability_margin(k)), ' times', margins(k)%factor
@@ -1479,9 +1481,21 @@ contains
         call map%profile%evaluate(s, iota, p, integral)
     end function iota_of
 
-    subroutine solve_again(map, status)
+    subroutine solve_again(map, status, vac)
         type(sf_map_t), intent(inout) :: map
         integer, intent(out) :: status
+        type(sf_vacuum_t), intent(inout), optional :: vac
+        type(nested_options_t) :: near
+        real(dp) :: circulation
+        character(256) :: note
+        if (present(vac)) then
+            ! From the near state, not again through the coarse and the pressure-free one
+            near = options
+            near%continuation = .false.; near%mpol_start = 0
+            circulation = vac%circulation
+            call nested_free_boundary(map, coils, near, margin_report, status, note, vac, circulation)
+            return
+        end if
         call nested_fixed_boundary(map, options, margin_report, status, &
             (margin_report%initial_gradient))
     end subroutine solve_again

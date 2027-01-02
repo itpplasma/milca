@@ -176,6 +176,10 @@ $v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R
 
 - Near the limit $-\gamma^2$ lies next to the stable spectrum at zero, where the search for the eigenvector stalls. The number of eigenvalues below a
   bound then brackets $\gamma^2$ to 1e-3, and an inverse iteration from the bracket gives the mode (`ideal_families_slow_modes`, where the eigenvalue falls by a factor of 2e8).
+- With a resistive wall or passive coils the limit is that without them: their currents are proportional to $\gamma$ and vanish at $\gamma=0$. Above it the plasma is unstable on the
+  time of the wall, up to the limit with an ideal wall. Feedback coils are refused.
+- With a free edge between coils the currents of the coils stay as they are, while $p$ or $I$ changes. The plasma moves, so this limit differs from that of a fixed edge. $f$ may belong to
+  one end of an unstable range between two currents.
 - The derivatives hold profiles and current as given. The answer of transport and bootstrap current to them is left out.
 - Cells packed at a rational surface (`pack_iota`) move with it. The derivative is that at fixed cells and differs by the error of the mesh, 2e-4 in the
   test case.
@@ -195,6 +199,8 @@ $v_A^2$ takes its change with the flux and the density, not that of $B_0$ and $R
 | `spline_fourier_current_sensitivity_kink`, free boundary with coils, all data at once | the same | 4e-5 |
 | `state_stability_margin`, ballooning limit in $p$ and $I$, kink limit in $p$ | states at $f\pm1$ %, (8) against the factors of other states | stable on one side, unstable on the other, 1e-4, 2e-4 and 4e-3 |
 | the same | scaling of ideal MHD, $\partial\ln p_c/\partial\ln I+\partial\ln p_c/\partial\ln\psi=2$ | below 1e-3 |
+| `state_stability_passive`, wall of 1e3 and 1e4 S | growth with the wall at $f\pm3$ % | stable below, $\gamma$ over the conductance above to 0.4 % |
+| `spline_fourier_current_sensitivity_margin`, kink limit in $I$ between coils | states at $f\pm1$ %, limits at $p\pm1.5$ % | stable below, unstable above, 1.4 % in $\partial\ln f/\partial\ln p$ with 3.7 % from the accuracy of the limits |
 
 **Pressure limit.** Tokamak with $R_0=1$ m, $a=0.33$ m, elongation 1.6, 360 kA and $p=p_0(1-s)^2$, $n=1$, no wall. DCON, whose solution is
 [independent](stability-benchmarks.md#vacuum-matrix-and-beta-limit-against-dcon-and-gpecjl), finds the limit at $p_0=30.02$ kPa
