@@ -36,6 +36,8 @@ module milca_heat_3d
         !> The density at the wall follows from the momentum on the way there. Otherwise it is that
         !> of the node, and the ions leave with the speed of sound even if they were faster.
         logical :: wall_momentum = .true.
+        !> The flow along the field carries the density upstream and not the mean flux of both ends.
+        logical :: upstream_density = .false.
         !> The same length per node instead.
         real(dp), allocatable :: free(:)
         real(dp) :: mass(2) = [m_e, 3.3435837768e-27_dp]

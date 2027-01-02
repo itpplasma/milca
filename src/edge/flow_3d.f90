@@ -766,6 +766,7 @@ contains
                     y(2, a) + rich(2), far(2) + ends(2), &
                     sg*speed*y(4, a), sg*speed*far(4), aa, ab, both, model%ion_mass(a), &
                     2*both - model%ion_mass(a), qe, real(s, dp), &
+                    merge(1.0_dp, 0.0_dp, model%upstream_density), &
                     t(1, 1), t(2, 1), t(3, 1), t(4, 1), t(5, 1), t(6, 1), t(7, 1), t(8, 1), &
                     t(9, 1), t(1, 2), t(2, 2), t(3, 2), t(4, 2), t(5, 2), t(6, 2), t(7, 2), &
                     t(8, 2), t(9, 2), t(1, 3), t(2, 3), t(3, 3), t(4, 3), t(5, 3), t(6, 3), &

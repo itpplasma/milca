@@ -68,7 +68,7 @@ The stress acts up to the wall. Between the last node and the wall it follows fr
 
 The Coulomb logarithm of \(\kappa_0\), \(\tau_i\) and \(P_{ei}\) is that of the NRL formulary at the \(n_e\) and \(T_e\) of the node, 12 at the edge of TCV. `coulomb_log` > 0 replaces it.
 
-Six settings bring these closures to the form of published runs of edge codes. None is the default.
+Eight settings bring these closures to the form of published runs of edge codes. None is the default.
 
 | Option | Instead | Form | Use |
 |---|---|---|---|
@@ -78,6 +78,8 @@ Six settings bring these closures to the form of published runs of edge codes. N
 | `stress_limit = 0.6667` | 0.5 | SOLPS-ITER limits \(\eta_0\nabla_\parallel u\) to the share 0.5 of \(p_i\) and multiplies by \(\frac43\) afterwards | SOLPS-ITER |
 | `drift_stress = F` | \(W\) of (2a) | \(W=0\), the stress of the flow along the field alone. A rigid rotation then has a stress, which is wrong, but small in front of walls | SOLPS-ITER. Its manual of the equations (B2-SOLPS5.2, 31 August 2022, page 47) multiplies the strain of both drifts by zero, and the published state of TCV-X21 keeps the momentum without them, on closed surfaces as well |
 | `coulomb_log_cold` | \(24-\ln(\sqrt n/T_e)\) above \(e^2\) eV | \(23-\ln(\sqrt n/T_e^{3/2})\) everywhere | SOLPS-ITER. The formulary limits it to cold electrons, and at 75 eV it is 9 % too large |
+| `wall_density = 'cell'` | \(n_t\) from the momentum, (17a) | \(n_t=n\) of the cell in front of the plate, whose ions leave with \(c_s\) even if the flow there is faster | SOLPS-ITER. In the published states of TCV-X21 ([Zenodo](https://doi.org/10.5281/zenodo.23217588)) the ion flux to the plates is \(nc_s\) of the last cell. (17a) gives half of it for plasma at rest in the cell and the same at \(u=c_s\), and keeps the momentum between cell and plate |
+| `flow_density = 'upstream'` | mean flux of both ends in (12) | the density of the upstream end times the mean of \(u\) | SOLPS-ITER, the same states. Of first order in the step, where the mean is of second |
 
 **Thermal force with a limit.** The manual of SOLPS-ITER (B2-SOLPS5.2, 31 August 2022) limits the thermal force in Ohm's law and leaves the 0.71 in the electron heat flux without a limit. The seven published states of TCV-X21 ([Zenodo](https://doi.org/10.5281/zenodo.23217588)) show both.
 The limit in Ohm's law is that of the conduction on every face. In the convective heat, the coefficient of the current is 0.71 where the limit is weak, and 0.74 to 1.5 where it takes more than half of the conduction and a limited one would be below 0.36.
