@@ -7,7 +7,6 @@ Method and findings: [docs/fast-ions.md](../../docs/fast-ions.md#against-ascot5)
 | `ascot5.py`, `run.sh` | tokamak of `examples/fast-orbits/wall.nml`: births of `neutral_beam` followed by `alpha_orbits` and by ASCOT5 until they are thermal or lost |
 | `exchange.py` | the same tokamak with atoms: charge exchange, ionisation of the atoms on their way, ions and atoms on the wall, full gyration in ASCOT5 |
 | `invariants.py` | the ions that only one code loses without collisions, followed as particles and as guiding centres from the same births |
-| `ascot5_seed.c` | random numbers of their own for the pieces of a run of ASCOT5 that is split over processes |
 | `w7x.py` | W7-X with the coils and the boundary of simsopt and a wall 10 cm outside of the plasma, full gyration in ASCOT5 |
 | `w7x_field.py` | the same beam with guiding centres in both codes up to the edge of the plasma, in ASCOT5 with the field of the equilibrium file that MILCA takes, or with that of the coils. Its `table` takes the mean over repeated runs, also for the wall run of `w7x.py` |
 
@@ -38,4 +37,4 @@ python invariants.py table work > invariants.csv
 
 The steps of ASCOT5 matter. With its adaptive ones, 5 to 20 degrees long, its pressure and heat were 1 to 2 % off those with 0.1 µs.
 
-ASCOT5 starts its random numbers from 0 in every process (`simulate.c`). One process with 32 threads and 32000 births gives independent runs all the same, as the threads draw in another order each time: 37.3 % of the ions have another fate in a second run, where the means of MILCA predict 37.3 ± 0.3 %. Pieces of 80 births on 4 threads are not independent: the variance over the 80 positions in a piece of the mean over 66 pieces is 5 to 9 times what it should be. Give them seeds with `ascot5_seed.c`.
+A run of ASCOT5 can be split over processes. All of them start the random numbers from 0 (`simulate.c`), but the 66 pieces of `cx` with 80 births each were independent: the squared deviation from the mean of MILCA, summed over the ions with the same number in all pieces, was 1.06 ± 0.16 times that of the single ions.
