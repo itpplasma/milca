@@ -12,8 +12,8 @@ module milca_joint_model
     use milca_plasma_response
     implicit none
     private
-    public :: joint_model_t, joint_plasma_t, joint_prior_t, joint_likelihood, joint_posterior_density, &
-        joint_unknowns, normal_share
+    public :: joint_model_t, joint_plasma_t, joint_prior_t, joint_likelihood, joint_exact, &
+        joint_unknowns
 
     integer, parameter, public :: CONVENTIONAL = 1, SPHERICAL = 2, STELLARATOR = 3, classes = 3
     !> Unknowns. The transfer is the spread between the classes, the next three are the deviations of the classes in
@@ -493,9 +493,9 @@ contains
         call self%rows(x, y, row, row_variance, group, group_variance, variance, good, full=.true., found=found)
     end subroutine joint_solve
 
-    subroutine joint_posterior_density(n, u, f, context, status)
-        !! For importance_sample: ln of the density of the measurements times the prior, in the normal coordinates u of the
-        !! unknowns. The plasmas solve the exact equations, and the surfaces only give the effect of the deviations
+    subroutine joint_exact(n, u, f, context, status)
+        !! For surrogate_sample: as joint_likelihood, but the plasmas solve the exact equations. The surfaces only give the
+        !! effect of the deviations
         integer, intent(in) :: n
         real(dp), intent(in) :: u(n)
         real(dp), intent(out) :: f
@@ -507,20 +507,14 @@ contains
         type is (joint_model_t)
             block
                 real(dp) :: by_device(size(context%device)), exact(measured, size(context%row)), x(unknowns)
-                x = joint_unknowns(context%prior, normal_share(u))
+                x = joint_unknowns(context%prior, u)
                 call context%solve(x, exact, good)
                 if (good) call context%density(x, by_device, good, exact=exact)
-                f = sum(by_device) - 0.5_dp*sum(u**2) - 0.5_dp*n*log(2*acos(-1.0_dp))
+                f = sum(by_device)
             end block
         end select
         call status_set(status, merge(FORTNUM_OK, FORTNUM_DOMAIN_ERROR, good), '')
-    end subroutine joint_posterior_density
-
-    elemental real(dp) function normal_share(z)
-        !! Probability of a normal variable below z
-        real(dp), intent(in) :: z
-        normal_share = 0.5_dp*erfc(-z/sqrt(2.0_dp))
-    end function normal_share
+    end subroutine joint_exact
 
     subroutine joint_density(self, x, by_device, good, deviation, covariance, expected, exact)
         !! ln of the density of the measurements of each device. deviation, covariance: of the deviations of each device after
@@ -570,11 +564,11 @@ contains
     end subroutine joint_density
 
     pure real(dp) function joint_window(self, x) result(w)
-        !! ln of a factor that keeps samples where the surfaces have points: one up to 1.2 times their mean distance. Polynomials
+        !! ln of a factor that keeps samples where the surfaces have points: one up to 1.35 times their mean distance. Polynomials
         !! fail outside. Division by it, with the exact equations, gives the density without this limit
         class(joint_model_t), intent(in) :: self
         real(dp), intent(in) :: x(unknowns)
-        real(dp), parameter :: reach = 1.2_dp, steep = 100.0_dp
+        real(dp), parameter :: reach = 1.35_dp, steep = 100.0_dp
         real(dp) :: change(changes), d(inputs)
         integer :: kind, i
         w = 0

@@ -1,6 +1,6 @@
 # Models with coefficients from measurements on many devices, and the error budget of model chains.
 # FortInfer owns the statistics: posterior distributions, evidence, comparison of models.
-set(MILCA_FORTINFER_REVISION "9c23c5ca02f94ed8d41c3751caa3bead59fed49e")
+set(MILCA_FORTINFER_REVISION "675456852a2e0ba1cde7222c4e27c0f5d836a1f1")
 FetchContent_Declare(fortinfer
     GIT_REPOSITORY https://github.com/lazy-fortran/fortinfer.git
     GIT_TAG ${MILCA_FORTINFER_REVISION})

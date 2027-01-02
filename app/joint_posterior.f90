@@ -7,9 +7,8 @@ program joint_posterior
     use fortnum_rng, only: rng_t, rng_seed, rng_normal, rng_uniform
     use fortnum_status, only: fortnum_status_t, FORTNUM_OK
     use fortinfer_nested, only: nested_options_t, nested_result_t, nested_sample
-    use fortinfer_importance, only: importance_options_t, importance_result_t, importance_sample
     use fortinfer_psis, only: psis_smooth
-    use fortinfer_tails, only: normal_quantile
+    use fortinfer_surrogate, only: surrogate_options_t, surrogate_result_t, surrogate_sample
     use milca_joint_model
     use milca_plasma_response
     use milca_profile_case, only: profile_case_t, profile_case_read
@@ -26,13 +25,12 @@ program joint_posterior
     type(target_t), allocatable :: goal(:)
     type(nested_options_t) :: options
     type(nested_result_t) :: fit
-    type(importance_result_t) :: final
+    type(surrogate_result_t) :: final
     type(fortnum_status_t) :: status
     character(1024) :: input, table, prefix
     character(32) :: left_out(most), prior_name(most)
     real(dp) :: prior_scale(most), prior_centre(most), within(EDGE), truth(unknowns)
     integer :: points, cells, seed, live, batch, draws, synthetic, samples, rounds
-    real(dp) :: effective
     real(dp) :: alpha_effect !! width of the effect of alpha heating on turbulence, for which there is no measurement
     logical :: use_energy, use_temperature, use_centre, sample
     real(dp), allocatable :: x(:, :), found(:), weight(:)
@@ -42,7 +40,7 @@ program joint_posterior
     integer :: k, pass, outside
     integer(int64) :: t0, t1, rate
     namelist /run/ table, prefix, left_out, prior_name, prior_scale, prior_centre, within, points, cells, seed, &
-        live, batch, draws, samples, rounds, effective, synthetic, use_energy, use_temperature, use_centre, sample, alpha_effect
+        live, batch, draws, samples, rounds, synthetic, use_energy, use_temperature, use_centre, sample, alpha_effect
     call get_command_argument(1, input)
     call system_clock(t0, rate)
     call read_input()
@@ -97,7 +95,7 @@ contains
         table = ''; prefix = 'joint'; left_out = ''; prior_name = ''; prior_scale = 1; prior_centre = 0
         within = [1.3_dp, 1.3_dp, 1.1_dp, 0.3_dp, 0.25_dp, 0.3_dp, 0.5_dp, 0.3_dp, 0.6_dp]
         points = 900; cells = 40; seed = 1; live = 100; batch = 32; draws = 2000; synthetic = 0
-        samples = 600; rounds = 12; effective = 1000
+        samples = 700; rounds = 3
         use_energy = .true.; use_temperature = .true.; use_centre = .true.; sample = .true.; alpha_effect = 0.2_dp
         open (newunit=io, file=trim(input), status='old', action='read', iostat=st)
         if (st /= 0) call fail('cannot open '//trim(input))
@@ -255,7 +253,7 @@ contains
             end associate
         end do
         open (newunit=io, file=trim(prefix)//'-draws.csv', status='replace', action='write')
-        write (io, '(*(a, :, ","))') 'log_density', (trim(unknown_name(k)), k=1, unknowns)
+        write (io, '(*(a, :, ","))') 'log_likelihood', (trim(unknown_name(k)), k=1, unknowns)
         do k = 1, size(x, 2)
             write (io, '(*(es14.6, :, ","))') found(k), x(:, k)
         end do
@@ -361,19 +359,18 @@ contains
     end subroutine check_surfaces
 
     subroutine sample_exact()
-        !! Draws x of equal weight and the evidence from the exact equations, beginning with the draws of the surfaces
-        real(dp) :: start(unknowns, size(x, 2)), total, u
+        !! Draws x of equal weight and the evidence from the exact equations
+        type(surrogate_options_t) :: how
+        real(dp) :: total, u
         type(rng_t) :: generator
         integer :: j, k
-        do j = 1, size(start, 2)
-            start(:, j) = [(normal_quantile(min(max(fit%u(k, j), 1e-12_dp), 1 - 1e-12_dp)), k=1, unknowns)]
-        end do
-        call importance_sample(unknowns, joint_posterior_density, start, &
-            importance_options_t(points=samples, rounds=rounds, enough=effective, least=min(150.0_dp, samples/3.0_dp), &
-                seed=int(seed, int64) + 77_int64), model, final, status)
+        how%rounds = rounds; how%points = samples
+        how%rough = nested_options_t(live=live, batch=batch, slices=30, seed=int(seed, int64) + 1000_int64)
+        how%final = nested_options_t(live=2*live, batch=batch, slices=60, draws=draws, seed=int(seed, int64) + 2000_int64)
+        call surrogate_sample(unknowns, joint_likelihood, joint_exact, how, model, final, status)
         if (.not. allocated(final%weight)) call fail(status%msg)
-        print '(a, i0, a, f7.1, a, i0, a, f6.2)', 'exact model: rounds ', final%rounds, ', effective draws ', final%samples, ' of ', &
-            size(final%weight), ', khat ', final%khat
+        print '(a, *(f8.2))', 'spread of ln(exact/surfaces) in the rounds of the correction and at the end', final%spreads, final%spread
+        print '(a, f7.1, a, i0, a, f6.2)', 'exact model: effective draws ', final%samples, ' of ', size(final%weight), ', khat ', final%khat
         call rng_seed(generator, int(seed, int64) + 991_int64, status); call rng_uniform(generator, u)
         ! Systematic resampling: the number of copies differs from the weight times draws by less than one
         deallocate (x); allocate (x(unknowns, draws), found(draws))
@@ -382,7 +379,7 @@ contains
             do while (total*draws < j - 1 + u .and. k < size(final%weight))
                 k = k + 1; total = total + final%weight(k)
             end do
-            x(:, j) = joint_unknowns(model%prior, normal_share(final%x(:, k))); found(j) = final%log_density(k)
+            x(:, j) = joint_unknowns(model%prior, final%u(:, k)); found(j) = final%log_likelihood(k)
         end do
     end subroutine sample_exact
 
