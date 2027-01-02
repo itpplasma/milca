@@ -796,7 +796,7 @@ foreach(case tokamak stellarator)
 endforeach()
 add_executable(test_bootstrap_current test/test_bootstrap_current.f90)
 target_link_libraries(test_bootstrap_current PRIVATE milca_ideal_flux_charts)
-foreach(case formula conductivity average chart label extremum current)
+foreach(case formula share conductivity average chart label extremum current)
     add_test(NAME bootstrap_current_${case} COMMAND test_bootstrap_current ${case})
     set_tests_properties(bootstrap_current_${case} PROPERTIES TIMEOUT 120
         ENVIRONMENT "OMP_NUM_THREADS=4;OPENBLAS_NUM_THREADS=1" PROCESSORS 4)

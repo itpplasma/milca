@@ -92,9 +92,16 @@ transport ignore $\tau-1$. The output holds the smallest $\tau$ (`firehose_margi
 | current with the electrons that the ions drag | $\langle j\cdot B\rangle$ next to the bootstrap current. The loop voltage completes the rest |
 
 - A table of alpha particles needs `fast_alphas = F` and `model%alpha_confined = 0`, or they count twice.
-- Reactions of the beam with the plasma do not enter the fusion power. [`profile_transport`](profile-transport.md) has them, without orbits and without a beam line.
-- The ions of the table do not displace thermal ones, which stay at the density that $n_e$ and $Z_{\rm eff}$ give. In the tokamak below they are 2.4 % of the
-  electrons, 15 % at $\rho=0.07$ and up to 2/3 next to the axis. The thermal energy is too high by up to 3 %, and the central pressure by more.
+- Reactions of the ions with the plasma, in the table, add to the fusion power and its charged products to the heating. Those of `neutral_beam` need `ion_mass` of one isotope. The same beam
+  gives the same heat and reactions in [`profile_transport`](neutral-beams.md#analytical-limits) where the births are the same.
+- The ions of the table take the place of thermal ones, so that the charges still add up to $n_e$. Their density is linear between the centres of the shells. More of them
+  than the impurities leave room for stop the program. The output `ion_density` holds the thermal ions that remain.
+  The drift-kinetic solver instead of the fit for the bootstrap current keeps one neutral species of thermal ions.
+- The tokamak below loses 2.7 % of its thermal ions on average, but up to 73 % at $\rho=0.02$ with 80 shells and 47 % with 20. The fast ions stay on the surface of their birth,
+  which peaks their density where the beam crosses the axis. Real orbits, about
+  $(\rho_L/R_0)^{2/3}R_0=11$ cm wide there, spread them. The quantities of the table below change by less than 1 % between 20 and 80 shells.
+- Alpha particles of `fast_alphas` have a pressure but displace no ions. In the [ITER example](#example) their 56 MJ at a mean of 1.3 MeV hold 0.6 % of the charge of the electrons. A table of
+  `alpha_orbits` displaces them.
 - The table belongs to the equilibrium and profiles that made it. Both programs in turn
   ([script](../benchmarks/steady-plasma/beam_loop.py)) settle in four passes to 1e-4, each ten times closer than the one before.
 
@@ -102,16 +109,16 @@ transport ignore $\tau-1$. The output holds the smallest $\tau$ (`firehose_margi
 
 | Quantity | without the beam | with it |
 |---|---|---|
-| $T_e(0)$, $T_i(0)$ | 3.62, 1.82 keV | 3.85, 3.24 keV |
-| thermal energy, fast ions | 222, 0 kJ | 265, 57 kJ |
-| bootstrap, driven current | 120, 0 kA | 141, 89 kA |
-| loop voltage | 0.393 V | 0.317 V |
-| magnetic axis | 1.7667 m | 1.7833 m |
+| $T_e(0)$, $T_i(0)$ | 3.62, 1.82 keV | 3.85, 3.33 keV |
+| thermal energy, fast ions | 223, 0 kJ | 260, 58 kJ |
+| bootstrap, driven current | 112, 0 kA | 121, 89 kA |
+| loop voltage | 0.396 V | 0.324 V |
+| magnetic axis | 1.7666 m | 1.7819 m |
 
-The driven current is 0.99 % above that of `neutral_beam`, which leaves out the current across the field that closes $\langle j\cdot B\rangle$. Its factor
-$\exp[\mu_0(p-p_{\rm edge})/\langle B^2\rangle]$ gives 0.92 %. With 20 shells the excess is 1.3 %, and no quantity of the table changes by more than 0.7 %.
+The driven current is 0.98 % above that of `neutral_beam`, which leaves out the current across the field that closes $\langle j\cdot B\rangle$. Its factor
+$\exp[\mu_0(p-p_{\rm edge})/\langle B^2\rangle]$ gives 0.89 %. With 20 shells the excess is 1.3 %, and no quantity of the table changes by more than 1 %.
 
-The quasi-axisymmetric stellarator of [the next section](#when-an-isotropic-pressure-is-enough) with 10 MW of deuterium at 500 keV more (`stellarator` in the script): 411 kJ of fast ions, 0.26 % less in the plasma
+The quasi-axisymmetric stellarator of [the next section](#when-an-isotropic-pressure-is-enough) with 10 MW of deuterium at 500 keV more (`stellarator` in the script): 411 kJ of fast ions, 0.14 % less in the plasma
 than in the table, and a driven current of 6.3 kA next to 420 kA of bootstrap current, 0.26 % above `neutral_beam` with 0.22 % expected.
 
 ### When an isotropic pressure is enough

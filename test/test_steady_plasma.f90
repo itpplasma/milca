@@ -12,7 +12,9 @@ program test_steady_plasma
     !     shells. The driven current is that of neutral_beam, which integrates it on the surfaces of the
     !     equilibrium without the beam and leaves out the current across the field that closes it:
     !     0.9 %, and 0.7 % for another equilibrium and 20 shells (benchmarks/steady-plasma/beam_loop.py).
-    !     The energy of the fast ions is that of the table, on the volumes of this equilibrium.
+    !     The energy of the fast ions is that of the table, on the volumes of this equilibrium. Carbon
+    !     with Z_eff = 1.8 leaves 0.86667 n_e for all ions (0.84 + 0.02667), and of these the density of
+    !     the fast deuterons in the table is missing among the thermal ones.
     ! ash FILE OTHER: the ITER plasma with 5 % helium ash and no other impurity. Once Z_eff is left to the
     !     program, once it is given as 0.90 + 4*0.05 = 1.10. Both are the same plasma, up to the last
     !     change of the iteration.
@@ -57,9 +59,12 @@ program test_steady_plasma
 contains
     subroutine beam()
         character(200) :: line
-        real(dp) :: row(12), heat, energy, driven
-        integer :: io, status
-        heat = 0; energy = 0; driven = 0
+        real(dp) :: row(12), heat, energy, driven, fast, missing
+        real(dp), allocatable :: x(:), dense(:), thermal(:)
+        integer :: io, status, i
+        heat = 0; energy = 0; driven = 0; fast = 0; missing = 0
+        x = array('profile_s'); dense = array('electron_density'); thermal = array('ion_density')
+        dense = dense*(1 - 5*0.8_dp/30) - thermal
         open (newunit=io, file='beam-fast.csv', status='old', action='read')
         do
             read (io, '(a)', iostat=status) line
@@ -69,6 +74,13 @@ contains
             read (io, *) row
             if (row(2) < 0.9_dp + 1.0e-9_dp) heat = heat + row(3)*sum(row(4:6))
             energy = energy + row(3)*(row(9)/2 + row(10))
+            if (row(2) > 0.9_dp + 1.0e-9_dp) cycle
+            fast = fast + row(3)*row(8)
+            ! Mean over ten points of the shell, whose volume is uniform in s
+            do i = 1, 10
+                missing = missing + row(3)/10*linear(x, dense, row(1)**2 &
+                    + (i - 0.5_dp)/10*(row(2)**2 - row(1)**2))
+            end do
         end do
         close (io)
         open (newunit=io, file='beam.log', status='old', action='read')
@@ -85,7 +97,15 @@ contains
         call close_to('driven current', scalar('fast_current'), driven*1.0e3_dp, 3.0e-2_dp)
         call close_to('energy of the fast ions', scalar('fast_energy'), energy, 3.0e-2_dp)
         call close_to('current', scalar('ctor'), 1.0e6_dp, 1.0e-3_dp)
+        call close_to('thermal ions displaced', missing, fast, 1.0e-2_dp)
     end subroutine beam
+
+    pure real(dp) function linear(x, y, at)
+        real(dp), intent(in) :: x(:), y(:), at
+        integer :: j
+        j = max(1, min(count(x <= at), size(x) - 1))
+        linear = y(j) + (at - x(j))/(x(j + 1) - x(j))*(y(j + 1) - y(j))
+    end function linear
 
     subroutine close_to(name, found, expected, tolerance)
         character(*), intent(in) :: name

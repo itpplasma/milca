@@ -120,6 +120,8 @@ module milca_profile_transport
     type :: profile_fast_species_t
         real(dp) :: mass = 2, charge = 1 !! mass in atomic units
         real(dp), allocatable :: fraction(:), pressure(:) !! [Pa]
+        !> Their reactions with the thermal ions if allocated [1/(m^3 s)], (channel, node), held
+        real(dp), allocatable :: reactions(:, :)
     end type profile_fast_species_t
 
     !> Allocated with the bounds 0:n. particles [m^-3 s^-1] counts if solve_density, otherwise
@@ -518,6 +520,12 @@ contains
             else
                 call beam_node(model, input, k, s, ds, dk, main, pair, d, &
                     beam_yields(model, input, k, s), born_rate, dborn_rate, into, dinto, beamed)
+            end if
+        end if
+        if (allocated(input%fast)) then
+            if (allocated(input%fast%reactions)) then
+                born_rate = born_rate + input%fast%reactions(:, k)
+                if (present(beamed)) beamed = beamed + input%fast%reactions(:, k)
             end if
         end if
         heat = 0; dheat = 0

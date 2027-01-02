@@ -1180,6 +1180,8 @@ contains
             dims='profile')
         call result%write('electron_density', plasma%values(:, 1), 'm^-3', 'electron density', &
             dims='profile')
+        call result%write('ion_density', plasma%values(:, 1)*plasma%ion_share, 'm^-3', &
+            'density of all thermal ions', dims='profile')
         call result%write('electron_temperature', plasma%values(:, 2), 'eV', &
             'electron temperature', dims='profile')
         call result%write('ion_temperature', plasma%values(:, 3), 'eV', 'ion temperature', &

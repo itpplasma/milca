@@ -31,6 +31,8 @@ program test_bootstrap_current
     select case (case)
     case ('formula')
         call formula()
+    case ('share')
+        call share()
     case ('conductivity')
         call conductivity()
     case ('average')
@@ -44,7 +46,7 @@ program test_bootstrap_current
     case ('current')
         call current()
     case default
-        error stop 'usage: test_bootstrap_current formula|conductivity|average|chart|label|extremum|current'
+        error stop 'usage: test_bootstrap_current formula|share|conductivity|average|chart|label|extremum|current'
     end select
 contains
     subroutine formula()
@@ -74,6 +76,30 @@ contains
             if (any(abs(jb/expected(:, c) - 1) > 1e-11_dp)) error stop 'formula'
         end do
     end subroutine formula
+
+    subroutine share()
+        ! With uniform temperatures only the slope of the whole pressure drives the current, whether it
+        ! comes from n_e or from n_i/n_e. So the current over that slope does not change when fast ions
+        ! take the place of some thermal ones. The collisionalities do not contain n_i/n_e.
+        type(bootstrap_surface_t) :: o
+        type(bootstrap_plasma_t) :: plasma
+        real(dp), parameter :: n = 4e19_dp, te = 2e3_dp, ti = 3e3_dp, unit = 1.602176634e-19_dp
+        real(dp) :: s, plain, diluted, slope, jb
+        o%s = 0.3_dp; o%psi_s = 0.5_dp; o%iota = 0.6_dp; o%g = 3; o%inverse = 0.5_dp; o%eps = 0.15_dp
+        o%trapped = 0.5_dp; o%b2 = 4
+        plasma%knots = [0.0_dp, 1.0_dp]; plasma%z = 1.5_dp; plasma%ions = 0.8_dp
+        plasma%values = reshape([n, n/2, te, te, ti, ti], [2, 3])
+        plasma%slopes = reshape([-n/2, -n/2, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp], [2, 3])
+        plain = bootstrap_ratio(o, plasma, 1)
+        ! n_i/n_e = 0.5 + 0.3 s
+        plasma%ion_share = [0.5_dp, 0.8_dp]; plasma%ion_slopes = [0.3_dp, 0.3_dp]
+        diluted = bootstrap_ratio(o, plasma, 1)
+        s = o%s; jb = bootstrap_parallel(o, plasma, 1)
+        slope = unit*(-n/2*(te + (0.5_dp + 0.3_dp*s)*ti) + n*(1 - s/2)*0.3_dp*ti)
+        print '(a, 3es20.12)', 'share ', plain, diluted, jb/(o%b2*slope)
+        if (abs(diluted/plain - 1) > 1e-12_dp) error stop 'share: coefficient'
+        if (abs(jb/(o%b2*slope)/plain - 1) > 1e-12_dp) error stop 'share: current'
+    end subroutine share
 
     subroutine conductivity()
         ! trapped fraction, collisionality, effective charge
