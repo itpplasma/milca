@@ -176,17 +176,25 @@ contains
     end subroutine find_mode
 
     subroutine resistive_search()
-        ! The search converges next to a mode only. From other start values an unstable state is
-        ! not taken for a stable one.
-        real(dp), parameter :: factor(7) = [1.0_dp, 0.3_dp, 3.0_dp, 0.1_dp, 10.0_dp, 0.03_dp, 30.0_dp]
+        ! The search converges next to a mode only, and one without a mode sees no rate above twice
+        ! its start value. A state is stable if the search from ten times growth finds none either.
+        real(dp), parameter :: factor(6) = [0.3_dp, 3.0_dp, 0.1_dp, 10.0_dp, 0.03_dp, 30.0_dp]
         real(dp) :: first
         integer :: k
         first = growth
-        do k = 1, size(factor)
-            growth = factor(k)*first
+        call family_study('')
+        if (found_below == 0) then
+            growth = 10*first
             call family_study('')
-            if (found_below >= 0) exit
-        end do
+        end if
+        if (found_below < 0) then
+            do k = 1, size(factor)
+                growth = factor(k)*first
+                call family_study('')
+                if (found_below > 0) exit
+            end do
+            if (found_below == 0) found_below = -1
+        end if
         growth = first
     end subroutine resistive_search
 

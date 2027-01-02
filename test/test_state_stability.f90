@@ -58,6 +58,7 @@ program test_state_stability
         settings = family//"problem = 'resistive', growth = 300"
         call slopes([character(11) :: 'pressure', 'current', 'flux', 'density', 'resistivity'], &
             1.0e-4_dp, noise=1.2e-7_dp)
+        call start_values()
     case ('ballooning')
         pascal = 0.06_dp
         settings = "problem = 'ballooning', chart = 'vmec', surfaces = 0.3, 0.6, nalpha = 1, " &
@@ -424,6 +425,16 @@ contains
         settings = grid//even//"problem = 'resistive', resistivity = 1e-5, growth = 1e5"
         mode = studied(map, 'none', 0.0_dp); rates(3) = mode%rate
     end subroutine both_families
+
+    subroutine start_values()
+        ! From 15 times the rate the search does not converge, and from 45 times it finds no mode
+        real(dp) :: near, far
+        near = rate('none', 0.0_dp)
+        settings = family//"problem = 'resistive', growth = 4000"
+        far = rate('none', 0.0_dp)
+        print '(a,2es14.6)', 'rate from start values of 300 and 4000 1/s', near, far
+        if (.not. abs(far/near - 1) < 1e-5_dp) error stop 'an unstable state is taken for a stable one'
+    end subroutine start_values
 
     subroutine packing()
         ! A rational surface outside of the plasma packs no cells at the edge
