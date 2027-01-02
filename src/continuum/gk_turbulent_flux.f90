@@ -39,6 +39,7 @@ module milca_gk_turbulent_flux
         complex(dp), allocatable :: omega(:, :, :), phi(:, :, :, :) !! (mode, k_x, k_y), (z, ...)
         integer :: carrier(binormal) = 0 !! k_x that carries the heat, 0 where all are stable
         logical :: search = .false. !! the next call searches for further modes
+        logical :: carriers = .false. !! a call follows the modes that carry the heat alone, for derivatives
     end type gk_tracks_t
 contains
     subroutine gk_turbulent_flux(line, dl, turns, species, flux, status, tracks, spectrum, &
@@ -99,7 +100,7 @@ contains
         real(dp) :: ion, step, amplitude, pressure, reach, tolerance
         complex(dp), dimension(branches, radial, binormal) :: omega, near, before, offered
         complex(dp), allocatable, dimension(:, :, :, :) :: mode, form, shape_before
-        integer :: n, job, j, failed, first, stage, window, pass, every
+        integer :: n, job, j, failed, first, stage, window, pass, every, aside
         integer, dimension(binormal) :: carrier, centre
         logical :: follow, known, twisted, resolved, squeezed, fresh(branches, radial, binormal)
         logical :: done(radial, binormal) !! by the former windows of k_x
@@ -135,6 +136,9 @@ contains
                 known = any(aimag(tracks%omega) > 0) .and. size(tracks%phi, 1) == n
             follow = known .and. .not. tracks%search
         end if
+        ! Neighbours in k_x show where the carrier moves
+        aside = 1
+        if (follow) aside = merge(0, 1, tracks%carriers)
         omega = 0; before = 0; carrier = 0; centre = 0
         if (known .and. .not. follow) then
             before = tracks%omega; shape_before = tracks%phi
@@ -151,7 +155,7 @@ contains
         reach = 0
         if (pressure > 0) reach = species(1)%fprim + species(1)%tprim
         ! The window of k_x moves until it holds the carrier and its neighbours
-        do window = 1, merge(radial, 1, follow)
+        do window = 1, merge(radial, 1, follow .and. aside > 0)
             ! The modes of the last state stand for those of stronger drives
             do stage = merge(size(stronger), 1, known), size(stronger)
                 here => rough
@@ -166,7 +170,7 @@ contains
                     omega = 0; mode = 0
                 end if
                 ! The modes of stronger drives are start values alone
-                tolerance = merge(1e-6_dp, 1e-3_dp, stage == size(stronger))
+                tolerance = merge(merge(1e-4_dp, 1e-6_dp, aside == 0), 1e-3_dp, stage == size(stronger))
                 call offer(before, shape_before)
                 if (follow) call offer(tracks%omega, tracks%phi)
                 if (.not. follow .and. (stage == 1 .or. stage == size(stronger))) then
@@ -178,7 +182,7 @@ contains
                 end if
                 ! Modes that these miss are found from those at the neighbouring wave numbers
                 offered = 0
-                do pass = 1, passes
+                do pass = 1, merge(passes, 0, aside > 0)
                     near = omega; form = mode
                     fresh = aimag(omega) > 0 .and. .not. listed(omega, offered)
                     if (.not. any(fresh)) exit
@@ -193,11 +197,11 @@ contains
             !$omp end taskloop
             if (.not. follow) exit
             do j = 1, binormal
-                done(max(centre(j) - 1, first):min(centre(j) + 1, radial), j) = .true.
+                done(max(centre(j) - aside, first):min(centre(j) + aside, radial), j) = .true.
             end do
             if (all(carrier == 0)) exit
             centre = nearest(carrier)
-            if (all([(all(done(max(centre(j) - 1, first):min(centre(j) + 1, radial), j)), &
+            if (all([(all(done(max(centre(j) - aside, first):min(centre(j) + aside, radial), j)), &
                 j=1, binormal)])) exit
         end do
         status = merge(0, 1, failed == 0)
@@ -304,9 +308,9 @@ contains
             integer, intent(in) :: i, j
             complex(dp) :: w, phi(n)
             integer :: a, b, q, s, st
-            if (i < first .or. (follow .and. abs(i - centre(j)) > 1)) return
+            if (i < first .or. (follow .and. abs(i - centre(j)) > aside)) return
             if (done(i, j)) return
-            do s = 0, 4
+            do s = 0, merge(0, 4, aside == 0)
                 a = i + merge(2*s - 3, 0, s == 1 .or. s == 2)
                 b = j + merge(2*s - 7, 0, s > 2)
                 if (a < first .or. a > radial .or. b < 1 .or. b > binormal) cycle

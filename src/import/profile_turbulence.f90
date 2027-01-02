@@ -538,6 +538,7 @@ contains
             if (.not. any(abs(y(:, k)) > 0)) return
             if (i < first .or. i > 7 - first) return
             own = lines(k)
+            own%tracks%carriers = .true.; own%electron_tracks%carriers = .true.
             shifted = x(:, k)
             other = state
             if (i <= 3) then
