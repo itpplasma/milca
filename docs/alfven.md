@@ -445,13 +445,10 @@ speeds and refined by regula falsi ([fow_drive.f90](../src/mhd/fow_drive.f90)).
 | zero-width limit of (18) | `B = B0 (1 - eps0 s cos theta)`, `omega` on the resonance, orbit width (mass at fixed speed) reduced tenfold | relative difference of `|H_l|` to the thin form (15) from 7.7e-2 to 8.7e-3 (passing) and from 0.41 to 2.5e-2 (trapped), of `omega_theta` from 9.9e-3 to 1.1e-3 and from 5.5e-2 to 5.7e-3 (CTest `fow_drive_thin_limit`) |
 | zero-width limit of (20), `local` | ITPA, mass and `T_f` divided by 100 and by 1000 (thermal speed kept), thin result recomputed at the same mass | relative difference of `gamma` 1.8e-2 and 1.7e-3 |
 | ITPA-EP TAE [6], resolution | `T_f = 400 keV`, `local` | `gamma` changes by 1.7 % from 24 to 48 surfaces, by 0.8 % with doubled `lambda0` and speed grids (24, 48 to 48, 96) and by 0.2 % when `l` is widened from -5..25 to -15..40 |
-| ITPA-EP TAE [6], finite orbit width | `T_f = 50 ... 800 keV`, no finite Larmor radius | maximum 3.67e4 1/s at 400 keV. Against the +-15 % band of the zero-Larmor-radius codes [6, fig. 1a] (digitized, `T_f >= 300 keV`): inside at 300 keV, at its lower edge at 400 keV (-0.3 %), below it by 5 % at 500 keV, 8 % at 600 keV, 11 % at 700 keV and 16 % at 800 keV. `local` lowers `gamma` by 2.4 % at 400 keV |
 
-The curve turns over near 400 keV, as those of [6] do. Below 200 keV it
-lies above MILCA's zero-width result and within 6 % of CAS3D-K's
-zero-width line (+6 % at 100 keV, +4 % at 150 keV, -4 % at 200 keV). The
+On the ITPA case `gamma` turns over near 400 keV, as the curves of [6] do. The
 radial label of `F` is `s0` here. The orbit average and F0 at the position
-follow below. Inputs, scans and the figure are in the same data repository.
+follow below.
 
 ### Finite Larmor radius
 
@@ -491,18 +488,8 @@ input line reads `n_lambda n_u local flr n_g` with integers `local` (0 or 1),
 | J0 factor of `H_l` | same orbit | `|H_l|` falls to 0.956 of its value, against `J0(m rho_L/r) = 0.952` at the orbit-averaged `rho_L` (bound 15 % of `1 - J0` for the variation of `B` and `r` along the orbit) |
 | ring resolution | ITPA, `T_f = 400 keV` | relative change of `gamma` 1.6e-6 from `n_g = 8` to 32 |
 
-| `T_f` [keV] | 100 | 200 | 250 | 300 | 400 | 500 | 600 | 800 |
-|---|---|---|---|---|---|---|---|---|
-| no FLR, `gamma` [1e3 1/s] | 7.91 | 25.8 | 31.2 | 34.4 | 36.7 | 36.0 | 34.2 | 29.6 |
-| J0 | 6.71 | 20.0 | 23.6 | 25.5 | 26.3 | 25.2 | 23.5 | 19.8 |
-| ring | 5.89 | 17.6 | 20.7 | 22.3 | 23.0 | 22.0 | 20.4 | 17.2 |
-| J0 against the mean of the FLR codes [6, fig. 1b] | | | +20 % | +17 % | +11 % | +9 % | +1 % | |
-| ring against that mean | | | +5 % | +3 % | -3 % | -5 % | -12 % | |
-
-The mean comes from the digitized band of [6, fig. 1b], the mean of the FLR
-codes `+-20 %`, which spans 225 to 600 keV. FLR lowers the maximum at 400 keV
-by 28 % (J0) and 37 % (ring), and the ring lies 12.5 % below J0 there. The
-thermal Larmor radius of the deuterons is 0.043 m at 400 keV and 3 T.
+The growth rates of the ITPA case with both options are in
+[the data repository](https://github.com/itpplasma/milca-benchmark-data/blob/main/benchmarks/alfven/itpa/tae_drive/RESULTS.md).
 
 ### Radial label of F
 
@@ -528,18 +515,7 @@ co-passing, counter-passing or trapped. `local` applies to `s0` only.
 | zero-width limit | ITPA, mass and `T_f` divided by 100 and by 1000 | relative difference of `gamma` between the labels 4.5e-4 and 3.9e-5 |
 | difference steps | ITPA, 400 keV, steps `1e-4` instead of `1e-5` | relative change of `gamma` 1.1e-4 |
 
-| `T_f` [keV] | 100 | 200 | 300 | 400 | 500 | 600 | 800 |
-|---|---|---|---|---|---|---|---|
-| no FLR, `s0`, `gamma` [1e3 1/s] | 7.91 | 25.8 | 34.4 | 36.7 | 36.0 | 34.2 | 29.6 |
-| no FLR, `s_bar` | 6.57 | 21.3 | 28.5 | 30.4 | 29.9 | 28.4 | 24.7 |
-| ring FLR, `s0` | 5.89 | 17.6 | 22.3 | 23.0 | 22.0 | 20.4 | 17.2 |
-| ring FLR, `s_bar` | 5.06 | 15.0 | 18.9 | 19.4 | 18.5 | 17.1 | 14.4 |
-
-From 100 keV on `s_bar` lowers `gamma` by 16 to 17 % without FLR and by 14 to
-16 % with the ring FLR. Without FLR, `s_bar` lies 13 % (300 keV) to 30 % (800 keV) below the lower edge of the
-band of [6, fig. 1a], where `s0` lies +5 % to -16 % from it. With the ring FLR,
-`s_bar` lies +9 % to -8 % from the lower edge of the band of [6, fig. 1b]
-(300 to 600 keV), where `s0` lies +29 % to +10 % from it.
+On the ITPA case `s_bar` lowers `gamma` by 14 to 17 % from 100 keV on.
 
 ### F0 at the guiding-centre position
 
@@ -582,18 +558,16 @@ input line.
 | zero-width limit | same field, `n = n0 exp(-10 s)`, mass divided by 10 at fixed thermal speed | `P` of (26) against `P` of `s0`, relative to the density-gradient drive: 3.0e-2 and 2.1e-3 |
 | zero-width limit | ITPA, mass and `T_f` divided by 100 and by 1000 | relative difference of `gamma` against `s0` 3.4e-3 and 3.2e-4 |
 
-| `T_f` [keV] | 100 | 200 | 250 | 300 | 400 | 500 | 600 | 800 |
-|---|---|---|---|---|---|---|---|---|
-| no FLR, F0 at the position, `gamma` [1e3 1/s] | 8.31 | 27.1 | 32.9 | 36.5 | 39.3 | 38.9 | 37.2 | 32.7 |
-| no FLR, `s0` | 7.91 | 25.8 | 31.2 | 34.4 | 36.7 | 36.0 | 34.2 | 29.6 |
-| ring FLR, F0 at the position | 6.14 | 18.2 | 21.4 | 23.1 | 23.8 | 22.8 | 21.2 | 17.9 |
-| ring FLR, `s0` | 5.89 | 17.6 | 20.7 | 22.3 | 23.0 | 22.0 | 20.4 | 17.2 |
-
-- **Against the labels.** F0 at the position gives a 5 to 11 % higher `gamma` than `s0`, and a 26 to 32 % higher one than `s_bar` (no FLR, 100 to 800 keV).
-- **Fig. 1a band.** Without FLR, the position model lies between +11 % (300 keV) and +1 % (600 keV) from the lower edge of the band [6, fig. 1a], and 2 % and 7 % below that edge at 700 and 800 keV. Against the band mean this is -5 % to -21 %.
-- **Fig. 1b band.** With the ring FLR it lies +9 % (250 keV) to -9 % (600 keV) from the mean of the FLR codes [6, fig. 1b].
-- **Model to compare.** The participants used an F0 of `s` with the relaxation switched off [6, section 4.4.1], so this is the MILCA result to compare with them. The models of the open and the benchmark codes, with source references, are collected in [writeups/theory/ep_alfven_drive_source_correspondence.md](https://github.com/itpplasma/writeups/blob/main/theory/ep_alfven_drive_source_correspondence.md).
-- **Remaining fall-off.** Above 500 keV MILCA falls off faster than the published mean. The candidates are the mode, which here has no pressure term and a 3 % higher frequency than CAS3D's, and the fast-ion modification of the mode in the non-perturbative codes. Neither is tested here.
+The participants of [6] used an F0 of `s` with the relaxation switched off
+[6, section 4.4.1], so this is the model to compare with them. At the full orbit
+width of the ITPA case the product grid of (26) misses 2 to 13 % of the power, the
+more the hotter the ions, and the comparison uses the scattered points of (29a).
+Without FLR on the reduced mode `gamma` then lies inside the band of [6, fig. 1a] at
+every temperature it covers, 300 to 800 keV. The growth rates, with the
+inputs and the comparison with both bands, are in
+[the data repository](https://github.com/itpplasma/milca-benchmark-data/blob/main/benchmarks/alfven/itpa/tae_drive/RESULTS.md).
+The models of the open and the benchmark codes, with source references, are collected in
+[writeups/theory/ep_alfven_drive_source_correspondence.md](https://github.com/itpplasma/writeups/blob/main/theory/ep_alfven_drive_source_correspondence.md).
 
 ### Full ideal MHD
 
@@ -627,20 +601,9 @@ from `E = i omega xi x B`, so `xi_perp = i B x grad phi/(omega B^2)`, and
 The 2.8 % between (6) and full MHD (65.685 against 63.863 kHz) is the
 frequency difference between MILCA's reduced mode and CAS3D.
 
-On the full-MHD mode, with F0 at the position:
-
-| `T_f` [keV] | 100 | 200 | 300 | 400 | 500 | 600 | 800 |
-|---|---|---|---|---|---|---|---|
-| zero orbit width, `gamma` [1e3 1/s] | 5.76 | 27.3 | 58.8 | 94.1 | | | |
-| zero orbit width, reduced mode (6) | 5.12 | 24.6 | 53.8 | 86.5 | | | |
-| no FLR | 9.01 | 26.3 | 33.8 | 35.4 | 34.5 | 32.7 | 28.4 |
-| ring FLR | 6.42 | 17.2 | 20.9 | 21.0 | 19.8 | 18.2 | 15.2 |
-
-- **Zero orbit width.** The full mode raises `gamma` by 9 to 13 % at these temperatures.
-- **Finite orbit width.** Above 200 keV `gamma` falls, by 10 % at 400 keV and 13 % at 800 keV.
-- **Fig. 1a band [6].** Without FLR the result lies +3 % (300 keV) to -19 % (800 keV) from the lower edge.
-- **Fig. 1b band [6].** With the ring FLR it lies 0 % to -21 % from the mean between 250 and 600 keV.
-- **Remaining fall-off.** The full ideal-MHD mode does not remove the fall-off above 500 keV.
+On this mode the zero-width `gamma` rises by 9 to 13 %, and with finite orbit
+width and F0 at the position it falls by 3 to 12 % from 200 keV on. Without FLR it
+leaves the band of [6, fig. 1a] at its lower edge above 600 keV.
 
 ### Zero orbit width against ALFVEX and CAS3D-K
 
@@ -766,7 +729,7 @@ Power of the linear mode in the field of this test (`omega = 1.5e5 rad/s`,
 
 ## Next
 
-- **Fall-off above 500 keV.** Not removed by the full ideal-MHD mode. The next candidate is the fast-ion change of the mode in the non-perturbative codes.
+- **Full-MHD mode above 600 keV.** Without FLR `gamma` lies 2 % (700 keV) and 8 % (800 keV) below the band of [6, fig. 1a]. The next candidate is the fast-ion change of the mode in the non-perturbative codes, which P1k computes.
 - **CAS3D-K at low temperature.** The factor of 1.6 at 52 keV.
 - **Independent label measurement.** The factor between F0(s) and F0(P_phi), measured in M3D-C1. Its default module `particle.f90` implements the first, and `particle_com.f90`, outside its default build, the second.
 - **Gap modes at beta = 4 %.** On the VMEC++ W7-X deck at 4 % (`ns = 99`), `m = -4..18`, `n = -1 + 5k`, `|k| <= 3`, the full-MHD continuum with `gamma = 0` has a gap between about 90 and 118 kHz for `rho = 0.2 .. 0.45`. The 16 global modes nearest 103 kHz are `(13, -11)` modes at `rho = 0.16 .. 0.20` that move by 1 to 3 kHz between core radii 0.05 and 0.1 and between 48 and 64 elements, so they are continuum modes next to the core, not a gap mode. With `gamma = 5/3` the slow continuum fills 60 to 160 kHz at every radius.
