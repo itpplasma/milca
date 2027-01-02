@@ -424,7 +424,8 @@ With \(n\) the density of the fuel, \(r_e=1+\sum kn_k/n\) electrons and \(r_i=1+
 | pressure of (2), sound speed, convected heat | \(n(r_eT_e+r_iT_i)\), \(r_e\) and \(r_i\) times that of the fuel |
 | heat across the field | \(r_en\chi_e\nabla T_e\), \(r_in\chi_i\nabla T_i\) |
 | sheath | \(r_e\) electrons per ion of the fuel |
-| inertia, sound speed | \(\rho=n(m_i+m_z\sum n_k/n)\), \(c_s=\sqrt{p/\rho}\), not in the drifts |
+| sound speed | \(c_s=\sqrt{p/\rho}\), \(\rho=nm_i+m_z\sum n_k\) |
+| inertia | \(m_i\) of the fuel, and the force \(-\nabla\cdot\sum_km_z\mathbf\Gamma_ku_k\) |
 | thermal force | 0.71 times \(\frac{3.176}{1.485}\frac{Z+0.485}{Z+2.176}\), within 1.3 % of Braginskii |
 | rates of atoms and molecules | \(n_e=r_en\) |
 | \(\kappa_e\), \(\sigma_\parallel\) | times \(\frac{5.2}{1.24}\frac{Z+0.24}{Z(Z+4.2)}\), \(\frac{1}{Z(0.58+0.74/(0.76+Z))}\), \(Z=Z_{eff}\) |
@@ -433,7 +434,11 @@ With \(n\) the density of the fuel, \(r_e=1+\sum kn_k/n\) electrons and \(r_i=1+
 | power of the electrons | \(n_e\sum_k\big[n_k(L_k+P_k)+E_k(I_kn_k-\alpha_{k+1}n_{k+1})\big]\), lines \(L\), continuum \(P\), energy of ionisation \(E_k\) |
 | atoms of carbon | their momentum and energy |
 
-The friction on the fuel needs no term of its own. Without inertia the forces on the impurity add up to zero, and the sum of the balances of all species leaves the gradient of the whole pressure in (2).
+The friction on the fuel needs no term of its own. The sum of the balances of all species leaves the gradient of the whole pressure in (2) and the momentum that the charges carry, each with its own speed \(u_k\). The fuel gives it to them (`drag`), held within a round
+apart from its slope: where the fuel moves faster by \(\delta u\), the force rises by the mass of the charges that leaves the node per time times \(\delta u\). Its work on the flow is heat of the ions, and the kinetic energy that the charges take from node to node counts at the speed of the fuel,
+as do their heat and the work of their pressure. \(u_k\) of a node is the mean of \(\Gamma_k/n_k\) over the legs to other nodes, \(n_k\) from where the ions come, and that of the fuel on closed lines. Flow along the field, E x B, diffusion and the loss at plates and sides carry it, so that
+ions reach a plate with the momentum of the last cell. The magnetic drift carries \(m_zu_k\) per ion and not twice as much, and the charges have no viscosity of their own. Carbon that moves with the fuel would have the inertia \(\rho u\). Its speed differs by as much as that of the fuel
+itself, so that \(\rho u\) is wrong wherever carbon is a large part of the mass.
 The heat of all ions has one \(T_i\). A fifth file in `impurity_files`, ADF11 `ccd`, lets the charges take electrons of the atoms of the fuel.
 
 ## Atoms and radiation
@@ -628,6 +633,9 @@ elimination, a ring of planes by dense blocks plane by plane. Old factors precon
 | charges with one density behind the inner surface for two potentials there (`charge_drifts`) | the same |
 | charge 1 and 2 that stream freely, electrons of the fuel against the same number with up to \(e^2\) from an impurity (`charge_states`) | \(10^{-4}\) |
 | fast ionisation and recombination, ratio of the charges | \(2\cdot10^{-5}\) |
+| momentum that ions of charge 1 carry out of each node between plates in a field that drives them at 78 times the speed of the fuel, exact \(m_zu\) per ion made (`charge_states`) | \(10^{-12}\) |
+| the same with the speed of the fuel in E x B, diffusion and losses at the side (`charge_drifts`) | \(10^{-6}\) |
+| power into the plates from a flow out of balance, with an impurity of uneven mass and its force, over the power given (`mixture`) | \(10^{-13}\) |
 | charges that E x B carries through a plasma of 8 cells with a loss of 3 % per cell, 12 directions of the flow (`charge_drifts`) | all found, balance \(10^{-7}\) |
 | drifts of charge 1 with the mass of the fuel against those of the fuel, 16 and 32 cells (`charge_drifts`) | 0.033 and 0.002 % |
 | \(\kappa_e\) and \(\sigma_\parallel\) for \(Z=2\dots4\) against the coefficients of Braginskii (`mixture`) | 2.0 and 1.4 % |
