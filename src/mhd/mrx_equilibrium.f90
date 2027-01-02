@@ -79,18 +79,21 @@ module milca_mrx_equilibrium
         ! poloidal circulation c_ext of the exterior
         logical :: exterior = .false.
         type(mrx_exterior_t) :: ext
-        ! wall seconds: region assembly, region factorisation, Jacobian columns
-        real(dp) :: t_assemble = 0, t_factor = 0, t_jacobian = 0
+        ! wall seconds: region assembly, region factorisation, Jacobian columns, exterior
+        real(dp) :: t_assemble = 0, t_factor = 0, t_jacobian = 0, t_exterior = 0
         ! modes of the interface displacement and of the force rows: m <= mint
         ! of mrx_eq_init, all modes by default. Below the field resolution the
         ! interfaces have no modes at the field truncation, whose stiffness
         ! the truncated field underestimates.
         integer, allocatable :: kmode(:)
+        ! unknowns of an interface: false the displacement xi along (Z_theta, -R_theta),
+        ! true the swept area Z_theta dR - R_theta dZ with the smoothest dR and dZ that give it
+        logical :: swept = .false.
     end type
 contains
     subroutine mrx_eq_init(eq, nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, mu, pres, &
                            psi_t, psi_p, status, c_out, c_in, bn, c_phi, rsaxis, zcaxis, bnc, &
-                           external, c_ext, x2_grid, mint)
+                           external, c_ext, x2_grid, mint, swept)
         ! With c_out and c_in constraint (c), mu and psi_p are start values.
         ! With bn and c_phi (and c_out, c_in) the last region is the vacuum.
         ! With external (the coil field) the outermost surface is a free
@@ -99,12 +102,14 @@ contains
         ! x(:, 4, :) (R sin, Z cos in 3:4) is the case without stellarator
         ! symmetry, with the axis rsaxis, zcaxis and the cos part bnc of bn.
         ! mint: poloidal resolution of the interface displacement (default mpol).
+        ! swept: displacement by the swept area (default false), with mint < mpol.
         type(mrx_equilibrium_t), intent(out) :: eq
         integer, intent(in) :: nfp, mpol, ntor, nelem, degree
         real(dp), intent(in) :: x(:, :, :), raxis(0:), zaxis(0:), mu(:), pres(:), psi_t(:), psi_p(:)
         integer, intent(out) :: status
         real(dp), intent(in), optional :: c_out(:), c_in(:), bn(:), c_phi, rsaxis(0:), zcaxis(0:), bnc(:)
         integer, intent(in), optional :: mint
+        logical, intent(in), optional :: swept
         class(sf_external_field_t), intent(in), optional :: external
         real(dp), intent(in), optional :: c_ext
         integer, intent(in), optional :: x2_grid(2)
@@ -144,6 +149,7 @@ contains
         eq%nmode = eq%map(1)%nmode
         eq%kmode = [(i, i=1, eq%nmode)]
         if (present(mint)) eq%kmode = pack(eq%kmode, eq%map(1)%m <= mint)
+        if (present(swept)) eq%swept = swept
         eq%asym = size(x, 2) == 4
         if (eq%asym) then
             eq%rsaxis = [(0.0_dp, i=0, ntor)]; eq%zcaxis = eq%rsaxis
@@ -215,26 +221,33 @@ contains
         status = MRX_EQ_OK
     end subroutine
 
-    subroutine rebuild(eq, status)
-        ! Maps from the surfaces, region matrices and fields.
+    subroutine rebuild(eq, status, same_surfaces)
+        ! Maps from the surfaces, region matrices and fields. With same_surfaces
+        ! only mu and the fluxes have changed, and the matrices stay.
         type(mrx_equilibrium_t), intent(inout) :: eq
         integer, intent(out) :: status
+        logical, intent(in), optional :: same_surfaces
+        logical :: same
         integer :: i
         real(dp) :: t0
         real(dp), allocatable :: ga(:, :, :)
+        same = .false.
+        if (present(same_surfaces)) same = same_surfaces
         do i = 1, eq%nreg
-            call surface_map(eq, i, eq%x(:, :, max(i - 1, 1)), eq%x(:, :, i), eq%map(i), status, ga=ga)
-            if (status /= MRX_EQ_OK) return
-            t0 = wall()
-            if (eq%asym) then
-                call mrx_init(eq%reg(i), eq%map(i), status, ga=ga)
-            else
-                call mrx_init(eq%reg(i), eq%map(i), status)
-            end if
-            eq%t_assemble = eq%t_assemble + wall() - t0
-            if (status /= MRX_OK) then
-                status = MRX_EQ_BAD_INPUT
-                return
+            if (.not. same) then
+                call surface_map(eq, i, eq%x(:, :, max(i - 1, 1)), eq%x(:, :, i), eq%map(i), status, ga=ga)
+                if (status /= MRX_EQ_OK) return
+                t0 = wall()
+                if (eq%asym) then
+                    call mrx_init(eq%reg(i), eq%map(i), status, ga=ga)
+                else
+                    call mrx_init(eq%reg(i), eq%map(i), status)
+                end if
+                eq%t_assemble = eq%t_assemble + wall() - t0
+                if (status /= MRX_OK) then
+                    status = MRX_EQ_BAD_INPUT
+                    return
+                end if
             end if
             call mrx_set_fluxes(eq%reg(i), eq%psi_t(i), eq%psi_p(i))
             if (eq%vacuum .and. i == eq%nreg) then
@@ -329,6 +342,104 @@ contains
         nunk = merge(2*size(eq%kmode) - 1, size(eq%kmode), eq%asym)
     end function
 
+    subroutine directions(eq, j, dx, status)
+        ! dx(:, :, k): the surface coefficients of interface j for all its unknowns k
+        type(mrx_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: j
+        real(dp), intent(out) :: dx(:, :, :)
+        integer, intent(out) :: status
+        integer :: k
+        status = MRX_EQ_OK
+        if (eq%swept) then
+            call swept_directions(eq, j, dx, status)
+            return
+        end if
+        !$omp parallel do
+        do k = 1, nunk(eq)
+            call direction(eq, j, k, dx(:, :, k))
+        end do
+        !$omp end parallel do
+    end subroutine
+
+    subroutine swept_directions(eq, j, dx, status)
+        ! The displacement of unknown k has the swept area Z_theta dR - R_theta dZ =
+        ! cos(m theta - n nfp phi) (sin for k > size(kmode)), and among all dR, dZ with it
+        ! the least sum of w |coefficient|^2, w = (1 + m^2 + (n nfp a/R)^2)^2. With C the
+        ! map from the coefficients to those of the swept area it is
+        !     W^-1 C^T (C W^-1 C^T)^-1 e_k.
+        ! A displacement along the normal alone leaves the smooth poloidal angle of
+        ! the surface where its curvature is high, and then needs many harmonics.
+        type(mrx_equilibrium_t), intent(in) :: eq
+        integer, intent(in) :: j
+        real(dp), intent(out) :: dx(:, :, :)
+        integer, intent(out) :: status
+        real(dp), dimension(eq%map(1)%ntheta, eq%map(1)%nphi) :: rt, zt
+        real(dp), allocatable :: c(:, :), s(:, :), weight(:)
+        real(dp) :: aspect
+        integer :: nu, nc, k, f, info
+        interface
+            subroutine dposv(uplo, n, nrhs, a, lda, b, ldb, info)
+                import :: dp
+                character, intent(in) :: uplo
+                integer, intent(in) :: n, nrhs, lda, ldb
+                real(dp), intent(inout) :: a(lda, *), b(ldb, *)
+                integer, intent(out) :: info
+            end subroutine
+            subroutine dgemm(transa, transb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
+                import :: dp
+                character, intent(in) :: transa, transb
+                integer, intent(in) :: m, n, k, lda, ldb, ldc
+                real(dp), intent(in) :: alpha, beta, a(lda, *), b(ldb, *)
+                real(dp), intent(inout) :: c(ldc, *)
+            end subroutine
+        end interface
+        nu = nunk(eq); nc = size(eq%x, 2)
+        call tangent(eq%map(1), eq%x(:, :, j), rt, zt)
+        associate (m => eq%map(1)%m, n => eq%map(1)%n*eq%map(1)%nfp)
+            aspect = sqrt(sum(merge(sum(eq%x(:, :, j)**2, 2), 0.0_dp, m == 1))/2)/eq%x(1, 1, j)
+            weight = 1/(1 + m**2 + (n*aspect)**2)**2
+        end associate
+        ! c(k, :) for the coefficients (mode, component), scaled by the root of 1/w
+        allocate (c(nu, eq%nmode*nc), s(nu, nu))
+        !$omp parallel do collapse(2)
+        do f = 1, nc
+            do k = 1, eq%nmode
+                call swept_area(k, f, c(:, k + (f - 1)*eq%nmode))
+                c(:, k + (f - 1)*eq%nmode) = c(:, k + (f - 1)*eq%nmode)*sqrt(weight(k))
+            end do
+        end do
+        !$omp end parallel do
+        call dgemm('N', 'T', nu, nu, size(c, 2), 1.0_dp, c, nu, c, nu, 0.0_dp, s, nu)
+        call dposv('L', nu, size(c, 2), s, nu, c, nu, info)
+        status = merge(MRX_EQ_OK, MRX_EQ_FAILED, info == 0)
+        if (info /= 0) return
+        do f = 1, nc
+            do k = 1, eq%nmode
+                dx(k, f, :) = c(:, k + (f - 1)*eq%nmode)*sqrt(weight(k))
+            end do
+        end do
+    contains
+        subroutine swept_area(k, f, rows)
+            integer, intent(in) :: k, f
+            real(dp), intent(out) :: rows(:)
+            complex(dp) :: e(eq%nmode), grid(eq%map(1)%ntheta, eq%map(1)%nphi)
+            e = 0
+            e(k) = 1
+            call sf_synthesize(eq%map(1), e, grid)
+            ! components R cos, Z sin, R sin, Z cos
+            select case (f)
+            case (1)
+                call force_rows(eq, real(grid)*zt, rows)
+            case (2)
+                call force_rows(eq, -aimag(grid)*rt, rows)
+            case (3)
+                call force_rows(eq, aimag(grid)*zt, rows)
+            case default
+                call force_rows(eq, -real(grid)*rt, rows)
+            end select
+        end subroutine
+    end subroutine
+
     subroutine direction(eq, j, k, dx)
         ! dx(:, :): the surface coefficients of the displacement
         ! cos(m theta - n nfp phi) (Z_theta, -R_theta) of interface j for mode
@@ -381,15 +492,22 @@ contains
         if (inner) crow = nif(eq)*nunk(eq) + eq%nreg + i - 1
     end function
 
-    subroutine mrx_eq_residual(eq, res, status)
+    subroutine mrx_eq_residual(eq, res, status, inside_only)
         ! res = f_i cos coefficients in units of <B^2/2> per interface, then
-        ! for (c) the circulation misfits.
+        ! for (c) the circulation misfits. inside_only leaves the force on a
+        ! plasma boundary in the exterior at zero.
         type(mrx_equilibrium_t), intent(inout) :: eq
         real(dp), intent(out) :: res(:)
         integer, intent(out) :: status
+        logical, intent(in), optional :: inside_only
         real(dp), allocatable :: b1(:, :, :), b2(:, :, :), db(:, :, :), dy(:, :, :)
         real(dp), allocatable :: f(:, :)
         integer :: j, o
+        logical :: outside
+        real(dp) :: t0
+        outside = eq%exterior
+        if (present(inside_only)) outside = outside .and. .not. inside_only
+        res = 0
         associate (m => eq%map(1))
             allocate (b1(m%ntheta, m%nphi, 3), b2(m%ntheta, m%nphi, 3), db(m%ntheta, m%nphi, 3))
             allocate (f(m%ntheta, m%nphi), dy(m%nbasis, m%nmode, eq%reg(1)%nc))
@@ -412,12 +530,14 @@ contains
             end associate
             call force_rows(eq, f, res(o + 1:o + nunk(eq)))
         end do
-        if (eq%exterior) then
+        if (outside) then
             j = eq%nreg
             o = (j - 1)*nunk(eq)
             call mrx_surface_field_jvp(eq%reg(j), eq%map(j), 1.0_dp, dy, dy, b1, db, status)
             if (status /= MRX_OK) return
+            t0 = wall()
             call mrx_exterior_pressure(eq%ext, eq%map(1), eq%x(:, :, j), f, status)
+            eq%t_exterior = eq%t_exterior + wall() - t0
             if (status /= MRX_EXT_OK) then
                 status = MRX_EQ_FAILED
                 return
@@ -455,32 +575,34 @@ contains
         integer, intent(out) :: status
         real(dp), intent(in), optional :: weight(:, :, :)
         type(sf_map_t) :: dmap
-        real(dp), allocatable :: r(:), dy(:, :, :), dx(:, :), zero(:, :), dga(:, :, :), dm(:, :, :)
+        real(dp), allocatable :: r(:), dy(:, :, :), dirs(:, :, :), zero(:, :), dga(:, :, :), dm(:, :, :)
         integer :: j, c, side, ireg, o, st, fail
         real(dp) :: t0
         t0 = wall()
         jac = 0
         fail = MRX_EQ_OK
+        allocate (dirs(eq%nmode, size(eq%x, 2), nunk(eq)))
         ! The columns are independent: every thread solves with the shared
         ! read-only LU factors.
         do j = 1, nif(eq)
             o = (j - 1)*nunk(eq)
+            call directions(eq, j, dirs, status)
+            if (status /= MRX_EQ_OK) return
             !$omp parallel do schedule(dynamic) default(shared) &
-            !$omp private(c, side, ireg, dmap, r, dy, dx, zero, st, dga, dm) reduction(max:fail)
+            !$omp private(c, side, ireg, dmap, r, dy, zero, st, dga, dm) reduction(max:fail)
             do c = 1, nunk(eq)
-                if (.not. allocated(dx)) allocate (dx(eq%nmode, size(eq%x, 2)), &
-                    zero(eq%nmode, size(eq%x, 2)), dy(eq%map(1)%nbasis, eq%nmode, eq%reg(1)%nc))
+                if (.not. allocated(zero)) allocate (zero(eq%nmode, size(eq%x, 2)), &
+                    dy(eq%map(1)%nbasis, eq%nmode, eq%reg(1)%nc))
                 zero = 0
-                call direction(eq, j, c, dx)
                 ! region j has interface j outside, region j + 1 inside
                 do side = 0, 1
                     ireg = j + side
                     if (ireg > eq%nreg) exit
                     dmap = eq%map(ireg)
                     if (side == 0) then
-                        call surface_map(eq, ireg, zero, dx, dmap, st, linear=.true., ga=dga)
+                        call surface_map(eq, ireg, zero, dirs(:, :, c), dmap, st, linear=.true., ga=dga)
                     else
-                        call surface_map(eq, ireg, dx, zero, dmap, st, linear=.true., ga=dga)
+                        call surface_map(eq, ireg, dirs(:, :, c), zero, dmap, st, linear=.true., ga=dga)
                     end if
                     dm = map_derivative(eq, dmap, dga)
                     if (st /= MRX_EQ_OK) then
@@ -495,15 +617,17 @@ contains
                         fail = max(fail, MRX_EQ_FAILED)
                         exit
                     end if
-                    call region_column(eq, ireg, dm, dy, j, dx, jac(:, o + c), st, weight)
+                    call region_column(eq, ireg, dm, dy, j, dirs(:, :, c), jac(:, o + c), st, weight)
                     if (st /= MRX_EQ_OK) fail = max(fail, st)
                 end do
             end do
             !$omp end parallel do
         end do
         status = fail
-        if (status == MRX_EQ_OK .and. eq%exterior) call exterior_columns(eq, jac, status)
         eq%t_jacobian = eq%t_jacobian + wall() - t0
+        t0 = wall()
+        if (status == MRX_EQ_OK .and. eq%exterior) call exterior_columns(eq, jac, status)
+        eq%t_exterior = eq%t_exterior + wall() - t0
         if (status /= MRX_EQ_OK) return
         if (eq%current) call constraint_columns(eq, jac, status)
     end subroutine
@@ -538,7 +662,7 @@ contains
             end do
             call mrx_eq_init(full, 1, m%mpol, ntor, m%nelem, m%degree, x, axis(:, 1), axis(:, 2), &
                 eq%mu, eq%pres, eq%psi_t, eq%psi_p, status, rsaxis=axis(:, 3), zcaxis=axis(:, 4), &
-                mint=maxval(m%m(eq%kmode)))
+                mint=maxval(m%m(eq%kmode)), swept=eq%swept)
             if (status /= MRX_EQ_OK) return
             full%kmode = pack(full%kmode, abs(full%map(1)%n(full%kmode)) <= m%ntor*m%nfp)
         end associate
@@ -547,7 +671,7 @@ contains
     subroutine mrx_eq_second_variation(eq, index, k, area, asymmetry, status)
         ! Second variation of the energy of the regions with the fluxes, the helicity and
         ! p V**index fixed in each of them (docs/equilibrium-mrxmhd.md, (8) and (9)). The
-        ! unknowns are the interface displacements xi of direction(), k and area are per
+        ! unknowns are the interface displacements of directions(), k and area are per
         ! field period: 2 delta W = xi^T k xi, integral of (xi.n)^2 dS = xi^T area xi.
         ! asymmetry is that of k before it is symmetrized.
         type(mrx_equilibrium_t), intent(inout) :: eq
@@ -571,8 +695,8 @@ contains
         end associate
         allocate (k(n, n), area(n, n), source=0.0_dp)
         zero = 0; dm = 0; dv = 0; volume = 0
-        ! dS.(Z_theta, -R_theta) = R (R_theta^2 + Z_theta^2) dtheta dphi for a
-        ! counterclockwise theta, the opposite for a clockwise one
+        ! dS.(dR, dZ) = R (Z_theta dR - R_theta dZ) dtheta dphi for a counterclockwise
+        ! theta, the opposite for a clockwise one: w is its value for a unit displacement
         do i = 1, eq%nreg
             call tangent(eq%map(1), eq%x(:, :, i), rt, zt)
             call section(eq, i, r, rp, zp)
@@ -580,12 +704,13 @@ contains
             volume(i) = volume(i) + v
             if (i == eq%nreg) exit
             volume(i + 1) = volume(i + 1) - v
-            w(:, :, i) = sign(1.0_dp, v)*r*(rt**2 + zt**2)
+            w(:, :, i) = sign(1.0_dp, v)*r
+            if (.not. eq%swept) w(:, :, i) = w(:, :, i)*(rt**2 + zt**2)
             o = (i - 1)*nu
             call force_rows(eq, w(:, :, i), dv(o + 1:o + nu, i))
             dv(o + 1:o + nu, i) = dv(o + 1:o + nu, i)*inner(eq, cell)
             dv(o + 1:o + nu, i + 1) = -dv(o + 1:o + nu, i)
-            ! (xi.n)^2 dS = xi^2 (R (R_theta^2 + Z_theta^2))^2/|x_theta x x_phi| dtheta dphi
+            ! (xi.n)^2 dS = xi^2 w^2/|x_theta x x_phi| dtheta dphi
             square = w(:, :, i)**2/sqrt((r*zt)**2 + (r*rt)**2 + (zt*rp - rt*zp)**2)
             do c = 1, nu
                 call force_rows(eq, square*pattern(eq, c), column(:nu))
@@ -686,9 +811,8 @@ contains
         allocate (dx(eq%nmode, size(eq%x, 2), nu), col(nu))
         allocate (e(eq%map(1)%ntheta, eq%map(1)%nphi))
         allocate (de(eq%map(1)%ntheta, eq%map(1)%nphi, nu))
-        do c = 1, nu
-            call direction(eq, eq%nreg, c, dx(:, :, c))
-        end do
+        call directions(eq, eq%nreg, dx, status)
+        if (status /= MRX_EQ_OK) return
         call mrx_exterior_pressure_jvp(eq%ext, eq%map(1), eq%x(:, :, eq%nreg), dx, e, de, status)
         if (status /= MRX_EXT_OK) then
             status = MRX_EQ_FAILED
@@ -775,8 +899,8 @@ contains
         do c = 1, n, stride
             do sgn = -1, 1, 2
                 tmp = eq
-                call perturb(tmp, c, sgn*h)
-                call rebuild(tmp, status)
+                call perturb(tmp, c, sgn*h, status)
+                if (status == MRX_EQ_OK) call rebuild(tmp, status)
                 if (status /= MRX_EQ_OK) return
                 if (sgn < 0) then
                     call mrx_eq_residual(tmp, rm, status)
@@ -790,17 +914,20 @@ contains
         call rebuild(eq, status)
     end subroutine
 
-    subroutine perturb(eq, c, h)
+    subroutine perturb(eq, c, h, status)
         ! unknown c += h
         type(mrx_equilibrium_t), intent(inout) :: eq
         integer, intent(in) :: c
         real(dp), intent(in) :: h
-        real(dp) :: dx(eq%nmode, size(eq%x, 2))
+        integer, intent(out) :: status
+        real(dp) :: dx(eq%nmode, size(eq%x, 2), nunk(eq))
         integer :: j, o
+        status = MRX_EQ_OK
         if (c <= nif(eq)*nunk(eq)) then
             j = (c - 1)/nunk(eq) + 1
-            call direction(eq, j, c - (j - 1)*nunk(eq), dx)
-            eq%x(:, :, j) = eq%x(:, :, j) + h*dx
+            call directions(eq, j, dx, status)
+            if (status /= MRX_EQ_OK) return
+            eq%x(:, :, j) = eq%x(:, :, j) + h*dx(:, :, c - (j - 1)*nunk(eq))
             return
         end if
         o = c - nif(eq)*nunk(eq)
@@ -940,9 +1067,8 @@ contains
             x0 = eq%x; mu0 = eq%mu; pp0 = eq%psi_p; pt0 = eq%psi_t(eq%nreg)
             if (.not. allocated(dirs)) allocate (dirs(eq%nmode, size(eq%x, 2), nunk(eq), max(nif(eq), 1)))
             do j = 1, nif(eq)
-                do o = 1, nunk(eq)
-                    call direction(eq, j, o, dirs(:, :, o, j))
-                end do
+                call directions(eq, j, dirs(:, :, :, j), status)
+                if (status /= MRX_EQ_OK) return
             end do
             ! Newton with backtracking down to 1/128 of the step, 1/8 once
             ! Levenberg-Marquardt has been needed
@@ -1451,7 +1577,7 @@ contains
         nc = n - o
         allocate (res(n), jac(n, n), a(nc, nc), step(nc, 1), piv(nc))
         do it = 1, max_iter
-            call mrx_eq_residual(eq, res, status)
+            call mrx_eq_residual(eq, res, status, inside_only=.true.)
             if (status /= MRX_EQ_OK) return
             if (maxval(abs(res(o + 1:))) <= tol) return
             call constraint_columns(eq, jac, status)
@@ -1469,7 +1595,7 @@ contains
                 eq%psi_t(eq%nreg) = eq%psi_t(eq%nreg) + eq%mu(eq%nreg)
                 eq%mu(eq%nreg) = 0
             end if
-            call rebuild(eq, status)
+            call rebuild(eq, status, same_surfaces=.true.)
             if (status /= MRX_EQ_OK) return
         end do
         status = MRX_EQ_NOT_CONVERGED

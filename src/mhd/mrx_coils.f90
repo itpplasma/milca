@@ -10,7 +10,7 @@ module milca_mrx_coils
     use milca_coils_3d, only: coil_set_t, coil_set_b_cart
     implicit none
     private
-    public :: mrx_coil_boundary
+    public :: mrx_coil_boundary, mrx_coils_symmetric
     real(dp), parameter :: pi = acos(-1.0_dp)
 contains
     subroutine mrx_coil_boundary(map, x, coils, currents, bn, bnc, c_phi)
@@ -58,4 +58,31 @@ contains
             bnc(k) = real(spec(map%m(k), map%n(k)))*2/(map%ntheta*map%nphi)
         end do
     end subroutine
+
+    logical function mrx_coils_symmetric(map, x, coils, currents) result(symmetric)
+        ! Stellarator symmetry of the coil field: at (R, -phi, -Z) the components are
+        ! (-B_R, B_phi, B_Z). Tested at points of the surface x (cos R, sin Z) to 1e-9 of
+        ! the field, far above rounding and far below a misplaced coil that matters.
+        type(sf_map_t), intent(in) :: map
+        real(dp), intent(in) :: x(:, :), currents(:)
+        type(coil_set_t), intent(in) :: coils
+        integer, parameter :: points = 64
+        real(dp), parameter :: golden = 0.6180339887498949_dp
+        real(dp) :: th, ph, r, z, b(3), mirrored(3), diff, size_b
+        integer :: i
+        diff = 0; size_b = 0
+        !$omp parallel do private(th, ph, r, z, b, mirrored) reduction(max:diff, size_b)
+        do i = 1, points
+            th = 2*pi*modulo(i*golden, 1.0_dp); ph = 2*pi*(i - 0.5_dp)/points
+            r = sum(x(:, 1)*cos(map%m*th - map%n*map%nfp*ph))
+            z = sum(x(:, 2)*sin(map%m*th - map%n*map%nfp*ph))
+            call coil_set_b_cart(coils, currents, [r*cos(ph), r*sin(ph), z], b)
+            call coil_set_b_cart(coils, currents, [r*cos(ph), -r*sin(ph), -z], mirrored)
+            ! the rotation by pi about the x axis and the time reversal
+            diff = max(diff, norm2(b - [-mirrored(1), mirrored(2), mirrored(3)]))
+            size_b = max(size_b, norm2(b))
+        end do
+        !$omp end parallel do
+        symmetric = diff <= 1e-9_dp*size_b
+    end function
 end module milca_mrx_coils

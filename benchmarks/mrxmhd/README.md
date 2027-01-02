@@ -12,7 +12,8 @@ regions with $\nabla\times B=\mu B$
 | `helical_axis.toml` | torus with a helical axis, fixed boundary, three regions without current, no low-order rational surface ([resolution study](../../docs/equilibrium-mrxmhd.md#gates)): `milca_mrxmhd helical_axis.toml 8 6 10 5 0 mint=8` |
 | `compare_spectre.py` | distance in mm between the interfaces of MILCA and SPECTRE |
 | `tearing_cylinder.py` | marginal q_0 of relaxed regions against the zero of the tearing index |
-| `field_vs_biot_savart.py` | relative error of MILCA's field against the coil field |
+| `field_vs_biot_savart.py` | relative error of MILCA's field against the coil field, and the coils as input of `milca_mrxmhd` |
+| `distance_to_flux_surface.py` | distance of the interfaces to the exact flux surfaces of the coil field |
 
 Both inputs derive from the W7-X coils of
 [simsopt](https://github.com/hiddenSymmetries/simsopt) (MIT), scaled to a mean
@@ -64,20 +65,47 @@ needs simsopt. Relative field error, rms / max:
 | 10, 8, 4, 7 | 6.7e-4 / 1.9e-3 | 1.3e-3 / 4.0e-3 | 4.5e-3 / 1.8e-2 |
 | 12, 8, 4, 8 | 2.2e-4 / 1.2e-3 | 5.4e-4 / 2.7e-3 | 2.4e-3 / 1.2e-2 |
 
-With the option `x2` the plasma boundary lies in the unbounded exterior instead of region 3 (`milca_mrxmhd w7x_vacuum.toml 12 12 8 4 1 COILS CURRENTS
-mint=8 noband x2`, the coils of `field_vs_biot_savart.py` as polygons of 720 points, 50 in the full torus):
+With the option `x2` the plasma boundary lies in the unbounded exterior instead of region 3, and with `swept` the
+[unknowns of the interfaces](../../docs/equilibrium-mrxmhd.md#interface-solve-and-derivatives) are the areas they sweep:
 
-| Modes, elements, degree, `mint` | region 1 | region 2 |
-|---|---|---|
-| 10, 8, 4, 7 | 6.3e-4 / 1.9e-3 | 1.2e-3 / 3.8e-3 |
-| 12, 8, 4, 8 | 1.9e-4 / 1.2e-3 | 5.2e-4 / 3.0e-3 |
-| 14, 8, 4, 9 | 1.0e-4 / 8.1e-4 | 3.4e-4 / 2.5e-3 |
+```sh
+python3 benchmarks/mrxmhd/field_vs_biot_savart.py --coils coils.txt currents.txt --fraction 0
+milca_mrxmhd w7x_vacuum.toml 14 14 10 5 0 coils.txt currents.txt mint=11 noband swept x2
+```
 
-Both ways agree, so the error is that of the harmonics in the plasma regions and not of the outer field.
-Keep `mint` below the number of modes. With 8 modes and `mint=8` Newton did not converge within 9 minutes on 32 cores, while 10 modes with
-`mint=7` took 3 steps and 3.6 minutes and 14 with `mint=9` 3 steps and 14 minutes.
+| Modes, elements, degree, `mint` | displacement | region 1 | region 2 | wall time, 32 cores (s) |
+|---|---|---|---|---|
+| 10, 8, 4, 7 | normal | 6.3e-4 / 1.5e-3 | 1.2e-3 / 3.5e-3 | 27 |
+| 12, 8, 4, 8 | normal | 1.8e-4 / 7.8e-4 | 5.2e-4 / 2.7e-3 | 44 |
+| 14, 8, 4, 9 | normal | 9.2e-5 / 4.6e-4 | 3.3e-4 / 1.2e-3 | 81 |
+| 16, 8, 4, 11, n up to 20 | normal | 8.7e-5 / 5.6e-4 | 3.5e-4 / 1.9e-3 | 315 |
+| 14, 8, 4, 11 | normal | 9.8e-5 / 4.3e-4 | 5.1e-4 / 2.0e-3 | 110 |
+| 14, 10, 5, 11 | normal | 1.1e-4 / 6.7e-4 | 6.5e-4 / 2.8e-3 | 176 |
+| 10, 8, 4, 7 | swept | 6.1e-4 / 1.4e-3 | 1.1e-3 / 2.4e-3 | 36 |
+| 12, 8, 4, 9 | swept | 1.6e-4 / 6.9e-4 | 3.8e-4 / 1.6e-3 | 74 |
+| 14, 8, 4, 11 | swept | 5.5e-5 / 2.0e-4 | 9.9e-5 / 4.1e-4 | 129 |
+| 14, 10, 5, 11 | swept | 4.0e-5 / 1.8e-4 | 9.3e-5 / 3.1e-4 | 248 |
+| 16, 8, 4, 13 | swept | 4.4e-5 / 2.2e-4 | 4.1e-5 / 1.4e-4 | 272 |
 
-The [gate](../../docs/equilibrium-mrxmhd.md#gates) of 1e-4 is not met.
+The values are from every 61st or 211th point of the output. Distance of the interfaces to the flux surfaces of the coil field with the same toroidal
+flux (`distance_to_flux_surface.py`), rms / max in mm:
+
+| Modes, elements, degree, `mint` | displacement | interface 1 | interface 2 |
+|---|---|---|---|
+| 14, 10, 5, 11 | normal | 0.60 / 2.2 | 0.92 / 3.6 |
+| 14, 10, 5, 11 | swept | 0.034 / 0.13 | 0.084 / 0.28 |
+| 16, 8, 4, 13 | swept | 0.69 / 1.9 | 0.064 / 0.21 |
+
+- With displacements along the normal the error stops falling at 14 modes. Start surface and exact surface are smooth in a suitable angle, but
+  the normal distance between them is not, because the normal turns quickly at the edges of the cross-section. The harmonics that are cut off
+  then push the interfaces along the (5,-1) and (6,-1) displacements, which barely change the force near the 5/5 resonance.
+- The rest at interface 1 with 8 elements of degree 4 is (6,-1) as well and comes from the radial resolution.
+- With region 3 instead of the exterior, 14 modes and `swept` give 8.0e-5, 1.6e-4 and 9.9e-4 in the three regions.
+- Keep `mint` below the number of modes, for `swept` by 3. With 12 modes and `mint=10` along the normal region 2 is at 3.9e-3.
+
+This meets the limit of 1e-4 for the field of [gate M3](../../docs/equilibrium-mrxmhd.md#gates) with the 5/5 island outside the plasma.
+The interfaces are in
+[milca-benchmark-data](https://github.com/itpplasma/milca-benchmark-data/tree/main/benchmarks/mrxmhd).
 
 ## Tests
 
@@ -90,6 +118,7 @@ They cover exact Beltrami fields, two regions, and the vacuum field of the
 
 ## Open
 
+- W7-X with the 5/5 island at and inside a free plasma boundary, with island width and phase against the coil field.
 - The LHD input is not published, because its field parameters derive from
   experiment data.
 - SPECTRE has not been run on its test input

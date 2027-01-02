@@ -21,7 +21,7 @@ program test_mrx_free_boundary
     use milca_mrx_equilibrium, only: mrx_equilibrium_t, mrx_eq_init, mrx_eq_solve, mrx_eq_check, &
         MRX_EQ_OK
     use milca_coils_3d, only: coil_set_t, coil_set_from_polylines, coil_set_a_cart, coil_set_b_cart
-    use milca_mrx_coils, only: mrx_coil_boundary
+    use milca_mrx_coils, only: mrx_coil_boundary, mrx_coils_symmetric
     use milca_mrx_exterior, only: mrx_coil_field_t, mrx_exterior_grid, mrx_exterior_field, &
         MRX_EXT_OK
     implicit none
@@ -48,6 +48,10 @@ program test_mrx_free_boundary
     call surface_map(mp, bnd, 1.0_dp)
     call surface_map(md, bnd, widen)
     call sf_map_centroid_axis(mp, raxis, zaxis)
+    if (.not. mrx_coils_symmetric(mp, mp%y(mp%nbasis, :, 1:2), coils, currents)) error stop 'symmetric coils'
+    ! one coil with 1 % more current breaks the symmetry
+    if (mrx_coils_symmetric(mp, mp%y(mp%nbasis, :, 1:2), coils, [1.01_dp*currents(1), currents(2:)])) &
+        error stop 'coils without symmetry'
     psi_plasma = toroidal_flux(mp)
     psi_total = toroidal_flux(md)
     allocate (bn(md%nmode), bnc(md%nmode))

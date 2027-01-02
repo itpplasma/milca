@@ -37,17 +37,6 @@ module milca_mrx_exterior
         procedure :: field_jacobian => coil_field_jacobian
     end type
 
-    type :: mrx_exterior_t
-        integer :: nfp = 1
-        class(sf_external_field_t), allocatable :: external
-        ! filament along the axis, one full turn
-        type(coil_set_t) :: filament
-        ! c = mu0 I_tor (T m)
-        real(dp) :: circulation = 0
-        ! Nystrom grid (n_theta, n_phi per period); 0 selects the default
-        integer :: grid(2) = 0
-    end type
-
     ! exterior solution on the Nystrom grid: points, tangents d/dtheta,
     ! d/dphi, unit normal and area element, the filament field b_I with
     ! weight w = c/unit, B_e, the Neumann data g, the potential u and B; je
@@ -60,6 +49,22 @@ module milca_mrx_exterior
         real(dp), allocatable :: g(:), u(:), b(:, :)
         real(dp) :: unit = 1, w = 0, orientation = 1
     end type
+
+    type :: mrx_exterior_t
+        integer :: nfp = 1
+        class(sf_external_field_t), allocatable :: external
+        ! filament along the axis, one full turn
+        type(coil_set_t) :: filament
+        ! c = mu0 I_tor (T m)
+        real(dp) :: circulation = 0
+        ! Nystrom grid (n_theta, n_phi per period); 0 selects the default
+        integer :: grid(2) = 0
+        ! Solution of the last surface kept_x. Residual, Jacobian and field of one
+        ! Newton step need the same operators, whose assembly is the largest cost.
+        type(exterior_state_t) :: kept
+        real(dp), allocatable :: kept_x(:, :)
+    end type
+
 contains
     subroutine coil_field(self, x, b, status)
         class(mrx_coil_field_t), intent(in) :: self
@@ -155,38 +160,45 @@ contains
         ! nt np) the Cartesian grid points theta_i = 2 pi (i - 1)/nt, phi_j =
         ! 2 pi (j - 1)/(np nfp), point i + (j - 1) nt, b the exterior field
         ! there and u its potential (mrx_exterior_grid gives nt, np).
-        type(mrx_exterior_t), intent(in) :: ext
+        type(mrx_exterior_t), intent(inout) :: ext
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: pts(:, :), b(:, :)
         integer, intent(out) :: status
         real(dp), intent(out), optional :: u(:)
-        type(exterior_state_t) :: s
         integer :: nt, np
         status = MRX_EXT_BAD_INPUT
         call mrx_exterior_grid(ext, map, x, nt, np)
         if (size(pts, 2) /= nt*np .or. size(b, 2) /= nt*np) return
-        call exterior_state(ext, map, x, .false., s, status)
+        call exterior_state(ext, map, x, status)
         if (status /= MRX_EXT_OK) return
-        pts = s%pts; b = s%b
-        if (present(u)) u = s%u
+        pts = ext%kept%pts; b = ext%kept%b
+        if (present(u)) u = ext%kept%u
     end subroutine
 
-    subroutine exterior_state(ext, map, x, gradients, s, status)
-        ! The solution (10)-(12) on the Nystrom grid, with the gradients of
-        ! the external and filament fields when gradients is set.
-        type(mrx_exterior_t), intent(in) :: ext
+    subroutine exterior_state(ext, map, x, status)
+        ! The solution (10)-(12) on the Nystrom grid in ext%kept.
+        type(mrx_exterior_t), intent(inout), target :: ext
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: x(:, :)
-        logical, intent(in) :: gradients
-        type(exterior_state_t), intent(out) :: s
         integer, intent(out) :: status
+        type(exterior_state_t), pointer :: s
         real(dp), allocatable :: gs(:, :)
         real(dp) :: a(3)
-        integer :: npt, k, st
+        integer :: npt, k, st, nt, np
+        call mrx_exterior_grid(ext, map, x, nt, np)
+        status = MRX_EXT_OK
+        if (allocated(ext%kept_x)) then
+            if (ext%kept%nt == nt .and. ext%kept%np == np .and. size(ext%kept_x) == size(x)) then
+                if (all(abs(ext%kept_x - x) <= 0)) return
+            end if
+            deallocate (ext%kept_x)
+        end if
         status = MRX_EXT_BAD_INPUT
-        call mrx_exterior_grid(ext, map, x, s%nt, s%np)
-        npt = s%nt*s%np
+        ext%kept = exterior_state_t()
+        s => ext%kept
+        s%nt = nt; s%np = np
+        npt = nt*np
         allocate (s%pts(3, npt), s%xt(3, npt), s%xp(3, npt), s%nh(3, npt), s%area(npt))
         allocate (s%be(3, npt), s%g(npt), s%u(npt), s%b(3, npt), gs(3, npt))
         call surface_grid(map, x, s%nt, s%np, s%pts, s%xt, s%xp)
@@ -194,33 +206,21 @@ contains
         if (st /= TNYS_OK) return
         s%orientation = s%op%orientation
         status = MRX_EXT_FAILED
-        if (gradients) then
-            allocate (s%je(3, 3, npt))
-            call ext%external%field_jacobian(s%pts, s%be, s%je, st)
-        else
-            call ext%external%field(s%pts, s%be, st)
-        end if
+        call ext%external%field(s%pts, s%be, st)
         if (st /= 0) return
         if (ext%circulation /= 0) then
             ! b_I scaled to the circulation c on Gamma (the grid mean of the
             ! theta circulations, exact for the trapezoidal rule)
             allocate (s%bi(3, npt))
-            if (gradients) allocate (s%ji(3, 3, npt))
             !$omp parallel do schedule(static)
             do k = 1, npt
-                if (gradients) then
-                    call coil_set_b_jacobian(ext%filament, [1.0_dp], s%pts(:, k), s%bi(:, k), &
-                                             s%ji(:, :, k))
-                else
-                    call coil_set_b_cart(ext%filament, [1.0_dp], s%pts(:, k), s%bi(:, k))
-                end if
+                call coil_set_b_cart(ext%filament, [1.0_dp], s%pts(:, k), s%bi(:, k))
             end do
             !$omp end parallel do
             s%unit = 2*pi*sum(s%bi*s%xt)/npt
             if (.not. abs(s%unit) > 0) return
             s%w = ext%circulation/s%unit
             s%be = s%be + s%w*s%bi
-            if (gradients) s%je = s%je + s%w*s%ji
         end if
         ! the outward normal of the analytic tangents, oriented as the operators
         do k = 1, npt
@@ -235,12 +235,41 @@ contains
         call toroidal_nystrom_surface_gradient(s%op, s%u, gs, st)
         if (st /= TNYS_OK) return
         s%b = s%b + gs
+        ext%kept_x = x
         status = MRX_EXT_OK
+    end subroutine
+
+    subroutine field_gradients(ext, status)
+        ! je and ji of ext%kept, the gradients of B_e and of the filament field
+        type(mrx_exterior_t), intent(inout), target :: ext
+        integer, intent(out) :: status
+        type(exterior_state_t), pointer :: s
+        real(dp), allocatable :: b(:, :)
+        integer :: k, npt
+        s => ext%kept
+        status = MRX_EXT_OK
+        if (allocated(s%je)) return
+        npt = s%nt*s%np
+        allocate (s%je(3, 3, npt), b(3, npt))
+        call ext%external%field_jacobian(s%pts, b, s%je, k)
+        if (k /= 0) then
+            deallocate (s%je)
+            status = MRX_EXT_FAILED
+            return
+        end if
+        if (.not. allocated(s%bi)) return
+        allocate (s%ji(3, 3, npt))
+        !$omp parallel do schedule(static)
+        do k = 1, npt
+            call coil_set_b_jacobian(ext%filament, [1.0_dp], s%pts(:, k), b(:, k), s%ji(:, :, k))
+        end do
+        !$omp end parallel do
+        s%je = s%je + s%w*s%ji
     end subroutine
 
     subroutine mrx_exterior_pressure(ext, map, x, e, status)
         ! e = B^2/2 of the exterior field on the angular grid of map
-        type(mrx_exterior_t), intent(in) :: ext
+        type(mrx_exterior_t), intent(inout) :: ext
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: x(:, :)
         real(dp), intent(out) :: e(:, :)
@@ -262,19 +291,21 @@ contains
         ! normal), w by -w dunit/unit, g = -B_e . n, and the potential by
         !     du = (1/2 - K)^-1 (dK u - dS g - S dg),
         ! the shape derivative of the discrete operators (FortFEM).
-        type(mrx_exterior_t), intent(in) :: ext
+        type(mrx_exterior_t), intent(inout), target :: ext
         type(sf_map_t), intent(in) :: map
         real(dp), intent(in) :: x(:, :), dx(:, :, :)
         real(dp), intent(out) :: e(:, :), de(:, :, :)
         integer, intent(out) :: status
-        type(exterior_state_t) :: s
+        type(exterior_state_t), pointer :: s
         real(dp), allocatable :: dpts(:, :, :), dxt(:, :, :), dxp(:, :, :), dg(:, :)
         real(dp), allocatable :: db(:, :, :), dunit(:), sv(:, :), kw(:, :), du(:, :)
         real(dp), allocatable :: dgs(:, :)
         real(dp) :: dbe(3), da(3), dn(3)
         integer :: nt, np, npt, ncol, col, k, st, fail
-        call exterior_state(ext, map, x, .true., s, status)
+        call exterior_state(ext, map, x, status)
+        if (status == MRX_EXT_OK) call field_gradients(ext, status)
         if (status /= MRX_EXT_OK) return
+        s => ext%kept
         nt = s%nt; np = s%np; npt = nt*np; ncol = size(dx, 3)
         call mrx_exterior_resample(map, reshape(sum(s%b**2, 1)/2, [nt, np]), e)
         status = MRX_EXT_FAILED

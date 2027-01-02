@@ -2,7 +2,7 @@ program milca_mrxmhd
     ! Multi-region relaxed equilibrium from a SPECTRE input
     ! (docs/equilibrium-mrxmhd.md):
     !     milca_mrxmhd INPUT.toml [mpol ntor nelem degree nperiod [COILS CURRENTS]]
-    !                  [points=FILE] [steps=N] [mint=K] [stability] [noband] [x2]
+    !                  [points=FILE] [steps=N] [mint=K] [stability] [noband] [check] [swept] [x2]
     ! Stellarator-symmetric surfaces, lconstraint 0 (mu and fluxes given) or
     ! 3 at zero current. Free boundary (lfreebound 1) adds the vacuum region
     ! up to the computational boundary with SPECTRE's vns, curtor and curpol. The interfaces of the input start
@@ -12,20 +12,23 @@ program milca_mrxmhd
     ! nperiod field periods) to INPUT.toml.poincare. With a coil table and
     ! currents (milca_coils_3d formats) a free-boundary solve takes the normal
     ! field and the poloidal current on the computational boundary from the
-    ! coils and drops stellarator symmetry, which the input's vns assumes.
+    ! coils. Stellarator symmetry, which the input's vns assumes, is dropped
+    ! when the field of the coils does not have it.
     ! points=FILE (columns phi R Z) writes B_R B_phi B_Z there to FILE.B.
     ! steps=N: RK4 steps per field period of the field-line map (default
     ! 128), the same at every resolution so that residues compare.
     ! mint=K: interface displacement modes m <= K < mpol (default mpol).
     ! stability: lowest eigenvalues of the second variation of the energy over the whole torus.
     ! noband: without the two coarser solves that estimate the error. The program starts itself for them, with level=K.
+    ! check: three columns of the Jacobian against central differences, at the cost of about one Newton step each.
+    ! swept: unknowns of the interfaces are their swept area instead of the displacement along the normal, with mint < mpol.
     ! x2 (after COILS CURRENTS) replaces the vacuum region by the boundary-
     ! integral exterior of the plasma boundary, which then moves; curtor must
     ! be zero.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use milca_import_desc_spectre, only: spectre_mrx_t, import_spectre_mrx
     use milca_mrx_beltrami, only: mrx_field_grid, mrx_point_field_at
-    use milca_mrx_coils, only: mrx_coil_boundary
+    use milca_mrx_coils, only: mrx_coil_boundary, mrx_coils_symmetric
     use milca_coils_3d, only: coil_set_t, coil_set_read, coil_read_currents
     use milca_mrx_exterior, only: mrx_coil_field_t
     use milca_spline_fourier_map, only: sf_map_t, sf_map_init, sf_map_set_boundary, &
@@ -43,7 +46,7 @@ program milca_mrxmhd
     real(dp), allocatable :: x(:, :, :), psi_t(:), psi_p(:), zero(:), c_out(:), c_in(:)
     real(dp), allocatable :: raxis(:), zaxis(:), bnd(:, :, :), bn(:), bnc(:), xa(:, :, :), currents(:)
     type(coil_set_t) :: coils
-    logical :: use_coils, use_x2, solved, variation
+    logical :: use_coils, use_x2, solved, variation, check, symmetric, swept
     type(mrx_coil_field_t) :: coil_field
     character(len=:), allocatable :: points_file
     integer, parameter :: nt = 64, np = 33  ! angles at which the interfaces are compared
@@ -69,7 +72,7 @@ program milca_mrxmhd
     points_file = ''
     nstep = 128
     mint = -1
-    variation = .false.
+    variation = .false.; check = .false.; swept = .false.
     do i = 7, command_argument_count()
         call get_command_argument(i, arg)
         if (trim(arg) == 'x2') then
@@ -82,6 +85,10 @@ program milca_mrxmhd
             read (arg(6:), *) mint
         else if (arg == 'stability') then
             variation = .true.
+        else if (arg == 'check') then
+            check = .true.
+        else if (arg == 'swept') then
+            swept = .true.
         else if (arg == 'noband') then
             band = .false.
         else if (index(arg, 'level=') == 1) then
@@ -147,7 +154,9 @@ program milca_mrxmhd
             call get_command_argument(8, arg)
             call coil_read_currents(trim(arg), coils%ncoil, currents, status)
             if (status /= 0) error stop 'coil currents'
-            allocate (xa(scratch%nmode, 4, nreg), bnc(scratch%nmode))
+            symmetric = mrx_coils_symmetric(scratch, x(:, :, nreg), coils, currents)
+            print '(a,l2)', 'coils with stellarator symmetry', symmetric
+            allocate (xa(scratch%nmode, merge(2, 4, symmetric), nreg), bnc(scratch%nmode))
             xa = 0
             xa(:, 1:2, :) = x
             if (use_x2) then
@@ -156,7 +165,7 @@ program milca_mrxmhd
                 call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, xa, raxis, zaxis, d%mu(:nreg), &
                                  d%pressure(:nreg), psi_t, psi_p, status, c_out=zero, c_in=zero, &
                                  rsaxis=0*raxis, zcaxis=0*zaxis, external=coil_field, &
-                                 mint=merge(mint, mpol, mint >= 0))
+                                 mint=merge(mint, mpol, mint >= 0), swept=swept)
             else
                 call mrx_coil_boundary(scratch, xa(:, :, nreg), coils, currents, bn, bnc, c_phi)
                 print '(a,es12.4,a,es12.4,a,es12.4)', 'coils: toroidal circulation ', c_phi, &
@@ -165,12 +174,12 @@ program milca_mrxmhd
                 call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, xa, raxis, zaxis, &
                                  [d%mu(:d%nvol), 0.0_dp], [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, &
                                  status, c_out=zero, c_in=zero, bn=bn, c_phi=c_phi, rsaxis=0*raxis, &
-                                 zcaxis=0*zaxis, bnc=bnc, mint=merge(mint, mpol, mint >= 0))
+                                 zcaxis=0*zaxis, bnc=bnc, mint=merge(mint, mpol, mint >= 0), swept=swept)
             end if
         else
             call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, [d%mu(:d%nvol), 0.0_dp], &
                              [d%pressure(:d%nvol), 0.0_dp], psi_t, psi_p, status, c_out=zero, c_in=zero, &
-                             bn=bn, c_phi=d%curpol, mint=merge(mint, mpol, mint >= 0))
+                             bn=bn, c_phi=d%curpol, mint=merge(mint, mpol, mint >= 0), swept=swept)
         end if
     else
         call fixed_boundary()
@@ -178,9 +187,11 @@ program milca_mrxmhd
     if (status /= MRX_EQ_OK) error stop 'initial state'
     print '(a,i0,a,i0,a,i0,a,i0,a,i0)', 'regions ', nreg, '  mpol ', mpol, '  ntor ', ntor, &
         '  elements ', nelem, '  degree ', degree
-    ! three columns spread over the interfaces and the constraint unknowns
-    call mrx_eq_check(eq, max(1, (eq%nreg*eq%nmode)/3), 1e-6_dp, jerr, status)
-    print '(a,es10.3)', 'Jacobian against central differences, max rel. ', jerr
+    if (check) then
+        ! three columns spread over the interfaces and the constraint unknowns
+        call mrx_eq_check(eq, max(1, (eq%nreg*eq%nmode)/3), 1e-6_dp, jerr, status)
+        print '(a,es10.3)', 'Jacobian against central differences, max rel. ', jerr
+    end if
     call mrx_eq_solve(eq, 1e-10_dp, 20, iterations, status, verbose=.true.)
     if (.not. d%freebound .and. nreg > 1) then
         if (status /= MRX_EQ_OK .or. folded()) call restart_from_surfaces()
@@ -190,8 +201,8 @@ program milca_mrxmhd
     solved = status == MRX_EQ_OK
     print '(a,i0,a,i0,a,f8.1,a,f8.2,a)', 'status ', status, '  iterations ', iterations, '  cpu ', t1 - t0, &
         ' s  wall (setup and solve) ', real(w1 - w0, dp)/wrate, ' s'
-    print '(a,3f9.2)', 'wall s: assembly, factorisation, Jacobian columns ', eq%t_assemble, &
-        eq%t_factor, eq%t_jacobian
+    print '(a,4f9.2)', 'wall s: assembly, factorisation, Jacobian columns, exterior ', eq%t_assemble, &
+        eq%t_factor, eq%t_jacobian, eq%t_exterior
     print '(a,*(l2))', 'Cholesky factor per region ', [(eq%reg(i)%cholesky, i=1, nreg)]
     if (eq%blend) print '(a)', 'axis region: rho^m map folds, edge-linear profile used'
     do i = 1, nreg
@@ -515,11 +526,11 @@ contains
         if (d%lconstraint == 3) then
             call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
                              d%pressure(:d%nvol), psi_t, psi_p, status, c_out=zero, c_in=zero, &
-                             mint=merge(mint, mpol, mint >= 0))
+                             mint=merge(mint, mpol, mint >= 0), swept=swept)
         else
             call mrx_eq_init(eq, d%nfp, mpol, ntor, nelem, degree, x, raxis, zaxis, d%mu(:d%nvol), &
                              d%pressure(:d%nvol), psi_t, psi_p, status, &
-                             mint=merge(mint, mpol, mint >= 0))
+                             mint=merge(mint, mpol, mint >= 0), swept=swept)
         end if
     end subroutine
 

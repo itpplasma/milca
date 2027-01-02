@@ -17,18 +17,22 @@ program test_mrx_stability
     previous = 0
     call pinch(10, 0.03_dp, 0.0_dp)
     call pinch(20, 0.0075_dp, 0.3_dp)
+    call pinch(20, 0.0075_dp, 0.0_dp, swept=.true.)
     call energy()
     call parities()
 contains
     !> Diagonal blocks of the torus for each harmonic against the pinch
-    subroutine pinch(r0, tolerance, ratio)
+    subroutine pinch(r0, tolerance, ratio, swept)
         integer, intent(in) :: r0
         real(dp), intent(in) :: tolerance, ratio
+        logical, intent(in), optional :: swept
         type(mrx_equilibrium_t) :: eq
         real(dp), allocatable :: k(:, :), area(:, :)
         real(dp) :: exact(2, 2), got(2, 2), err, scale, skew
         integer :: m, n, c, i, j, nk, status
         call torus(real(r0, dp), r0, 1, [0.0_dp, 0.0_dp, 0.0_dp], eq)
+        ! the swept area of an unknown replaces its displacement, the energy per area stays
+        if (present(swept)) eq%swept = swept
         call mrx_eq_second_variation(eq, index, k, area, skew, status)
         if (status /= MRX_EQ_OK) error stop 'second variation'
         nk = size(eq%kmode)

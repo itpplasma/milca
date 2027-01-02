@@ -158,7 +158,17 @@ Each interface moves transversally in every plane $\varphi$,
 $$\delta(R,Z)_i=\xi_i(\theta,\varphi)\,(Z_\theta,-R_\theta)_i,\qquad \xi_i=\sum_k\xi_{ik}\cos(m_k\theta-n_kN\varphi), \tag{6a}$$
 
 with the directions of the current Newton iterate, so the poloidal angle of
-the input is kept and no angle condition enters. Spectral condensation
+the input is kept and no angle condition enters. With the option `swept` the unknowns are the harmonics of the swept area
+
+$$Z_\theta\,\delta R-R_\theta\,\delta Z=\sum_k s_{ik}\cos(m_k\theta-n_kN\varphi), \tag{6b}$$
+
+which fixes the normal part of the displacement only. Among all $\delta R$, $\delta Z$ with harmonics up to the resolution of the field that fulfil
+(6b) the solver takes those with the least $\sum_{mn}(1+m^2+(nNa/R_0)^2)^2(|\delta R_{mn}|^2+|\delta Z_{mn}|^2)$, a linear system of the size of
+the unknowns of one interface. (6a) leaves the smooth angle of the input where the curvature is high, and a smooth neighbouring surface then needs
+many harmonics of $\xi$. For two smooth surfaces (6b) is a product of smooth functions. On W7-X with 14 modes this lowers the field error from 6.5e-4 to
+9.3e-5 and the distance to the exact flux surfaces from 0.9 mm to below 0.1 mm
+([comparison](../benchmarks/mrxmhd/README.md#vacuum-field-against-biot-savart)). `swept` needs `mint` below the poloidal
+resolution and is off by default, so that the published comparisons keep their unknowns. Spectral condensation
 [SP26 §2] stalled Newton on VMEC-parametrised W7-X interfaces, because the
 input angle violates it far more than the force balance is violated. The
 residual stacks the cosine coefficients of $f_i/\langle B^2/2\rangle$ per
@@ -216,7 +226,7 @@ equilibrium $f_i=0$, so only the change of $f_i$ enters the second variation,
 
 $$2\,\delta W=\xi^TK\xi,\qquad K_{ik,jl}=\int\cos(\alpha_k)\,\frac{\partial f_i}{\partial\xi_{jl}}\bigg|_{\Psi,H,pV^\gamma}w_i\,d\theta\,d\varphi,\qquad w_i=R\,(R_\theta^2+Z_\theta^2), \tag{8}$$
 
-$\alpha_k$ the phase of (6a) and $w_i\cos\alpha_k\,d\theta d\varphi$ the volume that displacement k sweeps. Equation (7) gives the
+$\alpha_k$ the phase of (6a) and $w_i\cos\alpha_k\,d\theta d\varphi$ the volume that displacement k sweeps, with $w_i=R$ for (6b). Equation (7) gives the
 derivative at fixed $\mu$. The helicity fixes $\mu_i$ and the volume $V_i$ fixes $p_i$:
 
 $$K=K_\mu-\sum_i\frac{c_ic_i^T}{\kappa_i}+\sum_i\frac{\gamma p_i}{V_i}\,\frac{\partial V_i}{\partial\xi}\frac{\partial V_i}{\partial\xi}^T,\qquad c_i=\int\cos(\alpha)\,\frac{\partial f}{\partial\mu_i}\,w\,d\theta d\varphi,\qquad \kappa_i=-\frac1{2\mu_0}\frac{\partial}{\partial\mu_i}\int_{\mathcal V_i}A\cdot B\,dV. \tag{9}$$
@@ -277,7 +287,9 @@ angles, and prints an [estimated error](equilibrium-nonnested-nn2.md#error-band-
 normal displacement), $\mu_i$, the poloidal fluxes and the lowest energy of the second variation. The option `noband` turns this off. No
 quantity has a band while the ratio of two successive changes of the interfaces is above 0.8, or when the boundary has more than
 10 % of its shape in harmonics that the solve leaves out. The option `x2` after the coils and their currents replaces the vacuum region by the
-[exterior](#boundary-integral-exterior-x2), for a plasma without net current.
+[exterior](#boundary-integral-exterior-x2), for a plasma without net current. Coils whose field is symmetric under
+$(R,\varphi,Z)\to(R,-\varphi,-Z)$ to 1e-9 keep the state stellarator-symmetric, with half the unknowns. The option `check` compares three columns of
+the Jacobian with central differences.
 
 | Case, M, N, elements, degree | Band of the interfaces (m) | Distance to a finer solve (m) |
 |---|---|---|
@@ -338,7 +350,7 @@ Harmonics $m\le M$, $|n|\le N$, interface modes up to $K$, degree 5:
 
 Jacobian–vector and vector–Jacobian products of (6) and (7) come from the
 same generated integrands. Every solve reports the residual of (3), the
-condition estimate of (6) per region and the finite-difference check of (7).
+condition estimate of (6) per region. The tests and the option `check` compare (7) with finite differences.
 The error band is an estimate, no enclosure is claimed.
 
 ## Sources
