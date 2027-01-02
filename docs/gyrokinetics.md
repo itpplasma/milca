@@ -987,21 +987,32 @@ time step on the CPU ([gk_tube_gradient.f90](../src/continuum/gk_tube_gradient.f
 | tangent against central differences, adjoint against the pairing, right-hand side and time step (CTest `gk_tube_gradient`) | 3e-10, 8e-15 |
 | complex frequency of the ion mode against the [line](#field-line-integral), `k_y rho` = 0.2, 0.3, 0.4, 0.5 (CTest `gk_tube_growth`) | 0.4, 0.2, 0.2, 0.3 % with 32 x 24 velocities, 0.6, 0.3, 0.5, 0.8 % with 32 x 16 |
 | its derivatives in both gradients at `k_y rho = 0.3`, from the left and right eigenvectors of the time step, against the adjoint of the line | 1.6 %, and the tube changes by 3.3 % from 32 x 16 to 32 x 24 velocities |
-| zonal residual against the orbit average in quadratures, `k_x rho` = 0.05, 0.2 (CTest `gk_tube_residual`) | -0.2 +- 1.9 %, 0.0 +- 1.1 % in the limit of the velocity grid |
+| zonal residual against the orbit average in quadratures, `k_x rho` = 0.05, 0.2, steady state of the discrete equations at 3072 velocities and 64 points (CTest `gk_tube_residual`) | 0.4, 0.1 % |
+| zonal residual of the runs in time against that steady state at their own 24 and 48 velocities | within 0.07 % |
 
-`h` jumps at the boundary between trapped and passing particles. The error of the velocity grid therefore falls only between `n_v^(-1/2)`, the distance of the nodes, and
-`n_v^(-1)`. The two limits below assume either power for 32 and 64 velocities and enclose the orbit average. Runs without filter to `t = 800`, 12 perpendicular velocities:
+`h` jumps at the boundary between trapped and passing particles, where `n_v` nodes resolve only a width of `n_v^(-1/2)`. The steady state of the discrete equations follows without steps in time.
+With `dG/dt = L h` and a skew `L` it is the projection on the kernel of `L`,
 
-| `n_v` | `k_x rho = 0.05` | `k_x rho = 0.2` |
+```
+h = lim_(s -> 0) s (s - L)^(-1) (G_0 + J0 phi F),                                                                          (T3b)
+```
+
+and `L` couples a Hermite function to two neighbours on each side, so that elimination gives the residual at thousands of velocities. It repeats the runs to `t = 800`, which take hours at 96 velocities,
+within 0.01 %, and shows that the whole deviation of a run is the error of its velocity grid. 12 perpendicular velocities:
+
+| `n_v`, points along the line | `k_x rho = 0.05` | `k_x rho = 0.2` |
 |---|---|---|
-| 16 | 0.1236 | 0.1253 |
-| 24 | 0.1198 | 0.1232 |
-| 32 | 0.1178 | 0.1214 |
-| 48 | 0.1157 | 0.1200 |
-| 64 | 0.1148 | 0.1196 |
-| limits | 0.1075, 0.1117 | 0.1152, 0.1177 |
+| 24, 32 | 0.1198 | 0.1232 |
+| 48, 32 | 0.1157 | 0.1200 |
+| 96, 32 | 0.1134 | 0.1183 |
+| 384, 32 | 0.1112 | 0.1170 |
+| 3072, 32 | 0.1105 | 0.1172 |
+| 3072, 64 | 0.1102 | 0.1166 |
+| 3072, 96 | 0.1102 | 0.1164 |
+| 12288, 96 | 0.1100 | 0.1166 |
 | orbit average | 0.1098 | 0.1164 |
 
+The number of parallel velocities has to be even. With an odd number one node lies at `v_par = 0` and never streams, and the residual at `k_x rho = 0.05` is 30 % too low at 27 velocities.
 With 16 parallel velocities and no filter the residual is 13 % too high at `k_x rho = 0.05`.
 
 Cyclone case to `t = 1000`, 192 x 64 x 24 points, on one RTX PRO 6000, single precision, setup, transfers and diagnostics included. `Q_i` is the mean over `t` from
