@@ -488,6 +488,12 @@ $$f(\mathbf v)\propto v_n\exp\Big(-\frac{m_i(\mathbf v-c_s\mathbf b)^2}{2T_i}\Bi
 
 at the plate, gains the energy of the calculated sheath in the normal direction and is reflected at its own energy and angle [EIRENE manual, Secs. 1.5.1 and 2.7]. In the published
 state of TCV-X21 this reflects 0.345 and 0.361 of the ions at the two targets with 41.8 and 38.0 eV per atom, where EIRENE has 0.341 and 0.359 with 42.6 and 38.7 eV.
+`mirror` is the share of the reflected particles that leave as from a mirror. The others leave with a cosine distribution [Maxwell's boundary model, EIRENE manual, Sec. 2.6, `AINTG`]. Ions reach the plate along the field, so a mirror returns their momentum to the plasma in front of it:
+
+$$\langle v_\parallel'\rangle=\texttt{mirror}\,\sqrt{R_E/R_N}\;v_\parallel$$
+
+along the wall. Calculations of the reflection of D on C with TRIM keep a share of 0.4 to 0.7 of it between 10 and 500 eV and 30 and 80° [momentum reflection, www.eirene.de, divided by \(\sin\theta\sqrt{R_NR_E}\) of IPP 9/117]. The comparison with EIRENE therefore takes 0.5, and the default is 0.
+
 `side_release = 'reflected'` treats the ions through the outer boundary like this without drift and sheath, mean energy \(2T_i\). `side_files` gives this boundary the reflection of another material, by default that of `reflection_files`.
 
 `molecule_file = 'amjuel.tex'` lets the ions and atoms that are not reflected leave the wall as [molecules](wall-loads.md#molecules) of the temperature `wall_k` (1160 K) instead of

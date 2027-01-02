@@ -44,6 +44,9 @@ module milca_edge_impurity_surface
         real(dp) :: r_n = 0, r_e = 0, y = 0
         type(atomic_data_t) :: r_n_data, r_e_data, y_data
         real(dp) :: e_bind = 0, m_impurity = 1, m_wall = 1
+        ! share of the reflected particles that leave as from a mirror, the
+        ! others with a cosine distribution
+        real(dp) :: mirror = 0
         ! the wall material is the impurity element (E_max = E_0)
         logical :: self = .true.
     end type

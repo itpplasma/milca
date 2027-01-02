@@ -36,7 +36,8 @@ program edge_transport_main
     use milca_edge_orbit, only: orbit_space_t
     use milca_edge_targets, only: mesh_inside
     use milca_aligned_mesh, only: aligned_cells_t, aligned_build, aligned_onto, aligned_open, aligned_rims, aligned_corners
-    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, fa_onto, fa_from, FA_OK
+    use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, fa_onto, &
+        fa_from, fa_toward, FA_OK
     use milca_heat_3d, only: heat_model_t, heat_state_t, heat_coulomb, heat_solve, &
         heat_response, HEAT_OK
     use milca_flow_3d, only: flow_model_t, flow_state_t, flow_work_t, flow_solve, flow_response, flow_residual, &
@@ -152,6 +153,9 @@ program edge_transport_main
     ! the temperature of the plasma. side_files, like reflection_files, are those of this boundary
     ! if its wall is of another material.
     character(len=10) :: ion_impact = 'angle', side_release = 'atoms'
+    ! mirror, the share of the reflected particles that leave as from a mirror and so keep their
+    ! motion along the wall. The others forget it and leave with a cosine distribution.
+    real(dp) :: mirror = 0
     ! molecule_file, a data file with the reactions of AMJUEL named in setup_molecules, lets the
     ! atoms that are not reflected leave the wall as molecules of its temperature wall_k.
     character(len=256) :: reflection_files(2) = '', side_files(2) = '', molecule_file = ''
@@ -233,7 +237,7 @@ program edge_transport_main
         atom_files, recycling, pump, pump_of_all, release_ev, &
         atom_limit, atom_markers, early_markers, atom_rounds, reflection_files, side_files, &
         molecule_file, hydrogen_file, wall_k, &
-        ion_angle_deg, ion_impact, side_release, ion_markers, density_separatrix_m3, &
+        ion_angle_deg, ion_impact, side_release, mirror, ion_markers, density_separatrix_m3, &
         density_place_m
     namelist /numerics/ grid_nodes, planes, substeps, order, knots, grid_r_m, grid_z_m, dphi, &
         lmax_m, shortest_m, margin_m, tolerance, csv_dir, &
@@ -1697,7 +1701,7 @@ contains
         end do
         beside%impact%wall = atom%wall(1); beside%impact%recycling = recycling
         if (side_files(1) /= '') beside%impact%wall = wall_of_atoms(side_files)
-        allocate (beside%impact%drift(2, m%n), beside%impact%sheath(m%n), source=0.0_dp)
+        allocate (beside%impact%drift(3, m%n), beside%impact%sheath(m%n), source=0.0_dp)
         deallocate (res(3)%tri)
         call mc_run(space, plasma, atom, beside, control, res(3), cells)
         if (res(3)%status /= MC_OK) error stop 'edge_transport: particles from the side'
@@ -1708,7 +1712,7 @@ contains
     subroutine ions_at_wall(source, wall)
         type(mc_recycling_source_t), intent(inout) :: source
         type(imp_wall_t), intent(in) :: wall
-        real(dp) :: ions(5, m%nlegs), arrive(5, mesh%ntri), t(2), c, turn, normal(3), slope
+        real(dp) :: ions(6, m%nlegs), arrive(6, mesh%ntri), t(2), c
         integer :: l, a
         ions = 0
         do l = 1, m%nlegs
@@ -1717,20 +1721,15 @@ contains
             t = flow%plate(:2, l)
             c = sqrt(qe*sum(t*[exp(model%richer(1, a)), exp(model%richer(2, a))])/ &
                 model%ion_mass(a))
-            normal = sum(mesh%v(:, :, m%tri(l)), 2)
-            turn = atan2(normal(2), normal(1))
-            normal = mesh%normal(:, m%tri(l))
-            slope = abs(dot_product(m%b(:, a), [normal(1)*cos(turn) + normal(2)*sin(turn), &
-                normal(2)*cos(turn) - normal(1)*sin(turn), normal(3)]))/norm2(m%b(:, a))
-            ions(:, l) = flow%wall(3, l)*[1.0_dp, t(2), c*slope, &
-                c*sqrt(max(1 - slope**2, 0.0_dp)), flow%plate(3, l)]
+            ions(:, l) = flow%wall(3, l)*[1.0_dp, t(2), c*fa_toward(m, l), &
+                flow%plate(3, l)]
         end do
         call wall_load(m, ions, field, mesh, 5, arrive)
-        arrive(2:, :) = arrive(2:, :)/spread(max(arrive(1, :), tiny(1.0_dp)), 1, 4)
+        arrive(2:, :) = arrive(2:, :)/spread(max(arrive(1, :), tiny(1.0_dp)), 1, 5)
         allocate (source%impact)
         source%impact%wall = wall; source%impact%recycling = recycling
-        source%impact%t = arrive(2, :); source%impact%drift = arrive(3:4, :)
-        source%impact%sheath = max(arrive(5, :), 0.0_dp)
+        source%impact%t = arrive(2, :); source%impact%drift = arrive(3:5, :)
+        source%impact%sheath = max(arrive(6, :), 0.0_dp)
     end subroutine ions_at_wall
 
     ! What atoms that are followed until they are ionised need of this plasma.
@@ -2009,6 +2008,7 @@ contains
         integer :: status(2)
         if (files(1) == '') return
         wall%reflection = WALL_DATA_SET
+        wall%mirror = mirror
         call atomic_read_milca(trim(files(1)), wall%r_n_data, status(1))
         call atomic_read_milca(trim(files(2)), wall%r_e_data, status(2))
         if (any(status /= ATOMIC_OK) .or. wall%r_n_data%quantity /= ATOMIC_REFLECTION_N .or. &

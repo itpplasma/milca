@@ -20,7 +20,7 @@ module milca_field_aligned_mesh
     implicit none
     private
     public :: fa_mesh_t, fa_grid_t, fa_trace_t, fa_build, fa_boxes, fa_foot, fa_trace, fa_span, fa_cut, fa_onto, &
-        fa_from
+        fa_from, fa_toward
 
     integer, parameter, public :: FA_OK = 0, FA_BAD_INPUT = 1, FA_FIELD = 2
     integer, parameter :: SHORT = 1, LONG = 2
@@ -555,6 +555,17 @@ contains
         span = r/b(2)
         if (axisymmetric) span = r*b(2)/dot_product(b, b)
     end function fa_span
+
+    !> Unit vector (R, phi, Z) along the field from the node to the end of its leg l, whose
+    !> direction counts along phi and not along b.
+    pure function fa_toward(m, l) result(t)
+        type(fa_mesh_t), intent(in) :: m
+        integer, intent(in) :: l
+        real(dp) :: t(3)
+        associate (b => m%b(:, m%from(l)))
+            t = m%dir(l)*sign(1.0_dp, b(2))*b/norm2(b)
+        end associate
+    end function fa_toward
 
     !> The difference of the potential between the ends of a face, each the mean of the nodes
     !> around it, makes a uniform plasma flow without divergence but for the gradient of span.

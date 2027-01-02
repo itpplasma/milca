@@ -6,7 +6,7 @@ module heat_3d_case
     use milca_edge_field, only: edge_field_t, FIELD_OK
     use milca_edge_targets, only: edge_mesh_t, mesh_add_revolution, mesh_finalize
     use milca_field_aligned_mesh, only: fa_mesh_t, fa_grid_t, fa_build, fa_boxes, fa_cut, fa_from, &
-        fa_onto, FA_OK
+        fa_onto, fa_toward, FA_OK
     implicit none
     real(dp), parameter :: pi = acos(-1.0_dp), big = 1e60_dp
     type, extends(edge_field_t) :: circular_field_t
@@ -3970,7 +3970,7 @@ contains
         logical, allocatable :: core(:)
         real(dp), allocatable :: area(:), normal(:, :), depth(:), share(:, :), load(:, :), power(:, :), &
             flux(:)
-        real(dp) :: xl(2), off, line(1), place(2)
+        real(dp) :: xl(2), off, line(1), place(2), into(3)
         integer :: st, a, l, t, i
         xl = [1 - 1.1_dp*delta*eps, -1.1_dp*kappa*eps]
         sv%r0 = 1.65_dp; sv%b0 = -2.5_dp; sv%psi0 = 5
@@ -4048,6 +4048,17 @@ contains
         do l = 1, m%nlegs
             if (m%tri(l) == 0) cycle
             call require(abs(sum(wall%v(3, :, m%tri(l)))/3 - floor_z) < 1e-9_dp, 'leg on the floor')
+        end do
+        ! Ions that follow the field to the floor move down, for both signs of the field.
+        m2 = m
+        do i = 1, 2
+            do l = 1, m%nlegs
+                if (m%tri(l) == 0) cycle
+                into = fa_toward(m2, l)
+                call require(into(3) < 0 .and. abs(norm2(into) - 1) < 1e-12_dp, &
+                    'direction of the ions into the floor')
+            end do
+            m2%b = -m2%b
         end do
         ! The mean place, known to half of a triangle.
         place = [sum(load(1, :)*hypot(sum(wall%v(1, :, :), 1), sum(wall%v(2, :, :), 1))/3), &

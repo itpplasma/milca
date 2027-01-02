@@ -196,9 +196,9 @@ module milca_plasma_mc
         procedure :: launch => wall_launch
     end type
 
-    !> Ions that meet the wall at each place: temperature [eV], drift into the
-    !> wall and along it [m/s], energy from the sheath [eV], response of the
-    !> wall and the share of the ions that returns from it.
+    !> Ions that meet the wall at each place: temperature [eV], drift along
+    !> (R, phi, Z) [m/s], energy from the sheath [eV], response of the wall and
+    !> the share of the ions that returns from it.
     type :: mc_impact_t
         real(dp), allocatable :: t(:), drift(:, :), sheath(:)
         type(imp_wall_t) :: wall
@@ -1069,7 +1069,8 @@ contains
         call rng_uniform(g, u)
         if (u < r_n) then
             res%reflected = res%reflected + p%w
-            call leave(p, e*r_e/r_n)
+            call leave(p, e*r_e/r_n, v - dot_product(v, space%mesh%normal(:, tri))* &
+                space%mesh%normal(:, tri), particle%wall(tag)%mirror)
             ended = .false.
             return
         end if
@@ -1127,10 +1128,11 @@ contains
             stack = [stack, child]
         end subroutine sputter
 
-        subroutine leave(q, energy)
+        subroutine leave(q, energy, along, mirror)
             type(marker_t), intent(inout) :: q
             real(dp), intent(in) :: energy
-            call leave_wall(g, space%mesh%normal(:, tri)*side, energy, q%o)
+            real(dp), intent(in), optional :: along(3), mirror
+            call leave_wall(g, space%mesh%normal(:, tri)*side, energy, q%o, along, abs(cosine), mirror)
             res%supplied = res%supplied + q%w*energy*qe
             q%first_orbit = .false.
             call new_depth(g, q)
@@ -1148,14 +1150,26 @@ contains
     end function thermal_energy
 
     ! Atom of the energy [eV] leaving the wall at o%x with a cosine
-    ! distribution about the normal into the plasma.
-    subroutine leave_wall(g, normal, energy, o)
+    ! distribution about the normal into the plasma, or, for the share mirror,
+    ! in the direction of the particle that came with the cosine to the normal
+    ! and the velocity along in the plane of the wall.
+    subroutine leave_wall(g, normal, energy, o, along, cosine, mirror)
         type(rng_t), intent(inout) :: g
         real(dp), intent(in) :: normal(3), energy
         type(orbit_t), intent(inout) :: o
-        real(dp) :: d(3), e1(3), e2(3)
+        real(dp), intent(in), optional :: along(3), cosine, mirror
+        real(dp) :: d(3), e1(3), e2(3), u
         call sample_cosine(g, d)
         call orbit_frame(normal, e1, e2)
+        if (present(mirror)) then
+            if (mirror > 0 .and. norm2(along) > 0) then
+                call rng_uniform(g, u)
+                if (u < mirror) then
+                    d = [sqrt(max(1 - cosine**2, 0.0_dp)), 0.0_dp, cosine]
+                    e1 = along/norm2(along)
+                end if
+            end if
+        end if
         o%v = sqrt(2*energy*qe/o%mass)*(d(1)*e1 + d(2)*e2 + d(3)*normal)
         ! off the triangle, so that the next step does not hit it again
         o%x = o%x + 1e-7_dp*normal
@@ -1371,7 +1385,7 @@ contains
         type(orbit_space_t), intent(in) :: space
         type(orbit_t), intent(inout) :: o
         real(dp), intent(out) :: weight
-        real(dp) :: u, normal(3), fast, energy, angle, r_n, r_e, y
+        real(dp) :: u, normal(3), fast, energy, angle, r_n, r_e, y, drift(3), v(3), e1(3), e2(3)
         integer :: t, status
         weight = 1
         if (allocated(self%x)) then
@@ -1384,7 +1398,14 @@ contains
         end if
         if (allocated(self%impact)) then
             associate (ion => self%impact)
-                call ion_impact(g, o%mass, ion%t(t), ion%drift(:, t), ion%sheath(t), energy, angle)
+                associate (c => o%x(1:2)/norm2(o%x(1:2)), d => ion%drift(:, t))
+                    drift = [d(1)*c(1) - d(2)*c(2), d(1)*c(2) + d(2)*c(1), d(3)]
+                end associate
+                call orbit_frame(-normal, e1, e2)
+                call ion_impact(g, o%mass, ion%t(t), [-dot_product(drift, normal), &
+                    dot_product(drift, e1), dot_product(drift, e2)], ion%sheath(t), v)
+                energy = o%mass*sum(v**2)/(2*qe)
+                angle = atan2(norm2(v(2:3)), v(1))*180/pi
                 call wall_response(ion%wall, energy, r_n, r_e, y, status, angle)
                 fast = r_n/ion%recycling
                 energy = energy*r_e/max(r_n, tiny(1.0_dp))
@@ -1398,17 +1419,22 @@ contains
             call leave_wall(g, normal, thermal_energy(g, self%wall_ev), o)
             return
         end if
-        call leave_wall(g, normal, merge(energy, self%e_slow, u < fast), o)
+        if (u < fast .and. allocated(self%impact)) then
+            call leave_wall(g, normal, energy, o, v(2)*e1 + v(3)*e2, v(1)/norm2(v), &
+                self%impact%wall%mirror)
+        else
+            call leave_wall(g, normal, merge(energy, self%e_slow, u < fast), o)
+        end if
     end subroutine recycling_launch
 
-    !> Energy [eV] and angle to the normal [deg] of an ion of the temperature t [eV] that drifts
-    !> with drift(1) into the wall and drift(2) along it and gains the energy sheath [eV] on the
+    !> Velocity into the wall and along two directions in it of an ion of the temperature t [eV]
+    !> that drifts with drift, in the same components, and gains the energy sheath [eV] on the
     !> normal: one of the flux of the drifting Maxwellian into the wall.
-    subroutine ion_impact(g, mass, t, drift, sheath, energy, angle)
+    subroutine ion_impact(g, mass, t, drift, sheath, v)
         type(rng_t), intent(inout) :: g
-        real(dp), intent(in) :: mass, t, drift(2), sheath
-        real(dp), intent(out) :: energy, angle
-        real(dp) :: s, into, v(3), u, d
+        real(dp), intent(in) :: mass, t, drift(3), sheath
+        real(dp), intent(out) :: v(3)
+        real(dp) :: s, into, u, d
         s = sqrt(t*qe/mass); into = max(drift(1), 0.0_dp)
         ! v exp(-(v - V)^2/(2 s^2)) lies below (V + |v - V|) exp(...), a normal distribution
         ! and a flux to both sides about V.
@@ -1427,10 +1453,8 @@ contains
             if (u*(into + s*abs(d)) < v(1)) exit
         end do
         call rng_normal(g, v(2)); call rng_normal(g, v(3))
-        v(2:3) = s*v(2:3) + [drift(2), 0.0_dp]
+        v(2:3) = s*v(2:3) + drift(2:3)
         v(1) = sqrt(v(1)**2 + 2*qe*sheath/mass)
-        energy = mass*sum(v**2)/(2*qe)
-        angle = atan2(norm2(v(2:3)), v(1))*180/pi
     end subroutine ion_impact
 
     ! First entry of the cumulative distribution that is not below u.

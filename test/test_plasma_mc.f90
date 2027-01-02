@@ -945,15 +945,16 @@ contains
         type(mc_recycling_source_t) :: source
         type(rng_t) :: g
         type(orbit_t) :: o
-        real(dp) :: v, e, angle, mean(2), want(2), part, found(3), weight, square(2)
+        real(dp) :: v, w(3), mean(2), want(2), part, found(3), weight, square(2)
         integer :: i, k
         call marker_rng(3_int64, 1, g)
         v = sqrt(2*t*qe/deuteron)
         do k = 1, size(speeds, 2)
             mean = 0; square = 0
             do i = 1, n
-                call ion_impact(g, deuteron, t, v*speeds(:, k), merge(drop, 0.0_dp, k == 4), e, angle)
-                want = [e, e*sin(angle*pi/180)**2]
+                call ion_impact(g, deuteron, t, [v*speeds(:, k), 0.0_dp], &
+                    merge(drop, 0.0_dp, k == 4), w)
+                want = deuteron*[sum(w**2), sum(w(2:3)**2)]/(2*qe)
                 mean = mean + want/n; square = square + want**2/n
             end do
             associate (a => speeds(1, k), b => speeds(2, k))
@@ -971,7 +972,7 @@ contains
         source%cdf = [0.3_dp, 1.0_dp]; source%wall_ev = 0.1_dp
         allocate (source%impact)
         source%impact%t = [5.0_dp, 10.0_dp]; source%impact%sheath = [0.0_dp, 0.0_dp]
-        source%impact%drift = reshape(0*[1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp], [2, 2])
+        source%impact%drift = reshape([(0.0_dp, i=1, 6)], [3, 2])
         source%impact%recycling = 0.8_dp
         source%impact%wall%reflection = WALL_DATA_CONSTANT
         source%impact%wall%r_n = 0.4_dp; source%impact%wall%r_e = 0.4_dp/3
@@ -992,6 +993,26 @@ contains
         call require(abs(found(2)/found(1) - 0.3_dp) < 4*0.5_dp/sqrt(n/2.0_dp), 'places')
         call require(abs(found(3)/found(1) - 2*(0.3_dp*5 + 0.7_dp*10)/3) < 4*6/sqrt(n/2.0_dp), &
             'energy of the atoms')
+        ! Ions that drift with 3 v about the axis at (1, 2, 3), along the wall with the normal
+        ! (1, 0, 0) with the part 1/5^(1/2) and into it with 2/5^(1/2). A mirror keeps the motion
+        ! along the wall but for the speed, which falls by (r_e/r_n)^(1/2), here 1/3^(1/2).
+        source%impact%drift(2, :) = 3*v; source%cdf = [1.0_dp, 1.0_dp]
+        do k = 0, 2
+            source%impact%wall%mirror = 0.5_dp*k
+            found = 0; square = 0
+            do i = 1, n
+                o%mass = deuteron
+                call source%launch(g, space, o, weight)
+                if (o%mass > 1.5_dp*deuteron) cycle
+                found = found + [1.0_dp, o%v(2), o%v(3)]/n
+                square = square + o%v(2:3)**2/n
+            end do
+            want = [3*v/sqrt(15.0_dp)*source%impact%wall%mirror, 0.0_dp]
+            square = sqrt(square/found(1)/(found(1)*n))
+            print '(a, f4.1, 3es12.4)', 'mirror, speed of the atoms along the wall, exact', &
+                source%impact%wall%mirror, found(2:3)/found(1), want(1)
+            call require(all(abs(found(2:3)/found(1) - want) < 4*square), 'direction of the ions')
+        end do
     end subroutine impact
 
     subroutine constant_rate(data, value)
