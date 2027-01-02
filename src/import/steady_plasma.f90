@@ -88,8 +88,8 @@ contains
         allocate (plasma%knots(n + m + 1), plasma%values(n + m + 1, 3), &
             plasma%slopes(n + m + 1, 3))
         plasma%helicity = helicity
-        plasma%z = max(case%model%zeff, case%model%charge)
-        call composition(case%model, main, plasma%ions, pair)
+        ! Ash, the mixture of isotopes and tungsten count, as in the transport
+        call composition(case%model, main, plasma%ions, pair, plasma%z, input, [(k, k=0, n)])
         plasma%knots(:n + 1) = geometry%rho**2
         plasma%values(:n + 1, :) = exp(transpose(state%u([3, 1, 2], :)))
         do k = 1, m

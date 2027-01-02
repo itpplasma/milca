@@ -39,6 +39,9 @@ The bootstrap and driven currents dissipate nothing, so $\eta j^2$ with the tota
 $I\le I(\iota=\iota_{\max})$ with $\iota_{\max}=$ `sawtooth_iota`. Outside this region $I$ is unchanged, because reconnection conserves
 the current within the surface where $q=1$. The limit leaves out the mixing of heat and the region beyond that surface.
 
+**Effective charge.** $Z_{\rm eff}$ of the bootstrap current and the conductivity is that of the transport: impurity, helium ash, mixture of isotopes
+and the mean of tungsten over the radius. Its variation with the radius is left out.
+
 Dropped: rotation, current driven by $\nabla\psi$ in islands, diffusion of the current in time
 ([current diffusion](current-diffusion.md)).
 
