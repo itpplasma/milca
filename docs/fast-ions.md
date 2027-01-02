@@ -150,6 +150,7 @@ The same births of a beam of 80 keV in a tokamak, in the same field and plasma, 
 
 | Step | Found |
 |---|---|
+| friction, diffusion of speed and pitch and Coulomb logarithm of protons on electrons and ions, 1 to 55 keV, three plasmas, `boozer_mc_rates` | equal within \(5\cdot10^{-6}\). Only the friction in MILCA has the term from the change of the logarithm with the speed, 0.1 % at 55 keV and 2 % at 1 keV in a plasma of 3 keV |
 | orbits without collisions, 800 ions, 1 ms | every ion has the same fate in both codes, and is lost at the same time within 0.06 µs of 5 to 12 µs |
 | collisions, guiding centres in both, 40000 ions each along and against the current | density, both pressures, current, heat of electrons and of ions over the plasma agree within 0.6 %, and within 0.8 % with other random numbers in MILCA, with errors of 0.1 to 0.3 %. The shells scatter as their errors allow |
 | lost ions | 44.7 % in MILCA and 44.8 % in ASCOT5 against the current, difference 0.1 ± 0.15 % of the ions, and 0.3 ± 0.1 % of them more in MILCA along it, where 5 % are lost |

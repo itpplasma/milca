@@ -34,7 +34,8 @@ python invariants.py table work > invariants.csv
 | steps | error 1e-6 of the orbit, collisions over 0.2 % of their time | 0.1 µs, in `w7x_field.py wall` 0.02 µs, without collisions an error of 1e-10, as a particle 1/40 of a gyration |
 | classical diffusion of the guiding centre | none in `along`, `against` and W7-X, on in the others | none (`DISABLE_GCDIFF_CCOLL`) in `along` and `against`, on in `*-diffusion` |
 | thermal | below 3/2 T at the guiding centre | below 3/2 T at the marker |
-| Coulomb logarithm | each from its own routine | the same |
+| Coulomb logarithm | Debye length of electrons and ions, larger of the classical and the quantum distance, for each species and speed | the same formula |
+| change of the logarithm with the speed | adds to the friction on ions 0.1 % at 55 keV and 2 % at 1 keV in a plasma of 3 keV | left out |
 
 The steps of ASCOT5 matter. With its adaptive ones, 5 to 20 degrees long, its pressure and heat were 1 to 2 % off those with 0.1 µs.
 

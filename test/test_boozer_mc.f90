@@ -4,6 +4,7 @@ program test_boozer_mc
     use fortnum_cubic_spline, only: cubic_spline_eval
     use milca_booz_xform_file, only: booz_xform_strength
     use milca_boozer_mc
+    use milca_boozer_mc_collide, only: collide_rates
     use milca_edge_divertor_leaves, only: gc_cart
     use milca_edge_test_collisions, only: landau_rates
     use milca_flux_chart, only: flux_point_t, flux_field, flux_jacobian
@@ -39,6 +40,7 @@ program test_boozer_mc
     case ('drift'); call drift()
     case ('energy'); call conservation()
     case ('births'); call births()
+    case ('rates'); call rates()
     case ('slowing'); call slowing()
     case ('invariants'); call invariants()
     case ('booz_xform'); call booz_xform()
@@ -141,6 +143,41 @@ contains
         inside = sum(ends%pitch**2)/size(ends)
         if (abs(inside - 1/3.0_dp) > 4*0.3_dp/sqrt(real(size(ends), dp))) error stop 'pitch'
     end subroutine births
+
+    ! Friction, both diffusions and the Coulomb logarithm of protons in a hydrogen plasma, electrons
+    ! and ions in turn, from mccc_coefs.h of ASCOT5 (github.com/itpplasma/ascot5 at 5d7ecde1, LGPL-3.0)
+    ! compiled alone. Its friction has no part from the change of the logarithm with the speed:
+    ! d ln(ln Lambda)/dv is c v/(v^2 + vt^2)/ln Lambda with c = 1 on electrons (b = hbar/(2 m v)) and
+    ! c = 2 on ions (b = e^2/(4 pi eps0 m v^2)). The constants of both codes differ by 5e-6.
+    subroutine rates()
+        real(dp), parameter :: proton = 1.008_dp*1.66053906660e-27_dp, n(4) = [4e19_dp, 4e19_dp, 3e19_dp, 1e19_dp], &
+            t(4) = [3000, 3000, 700, 100], beam(4) = [55e3_dp, 1e3_dp, 20e3_dp, 5e3_dp]
+        real(dp), parameter :: ascot5(4, 2, 4) = reshape([ &
+            -2.119947e7_dp, 3.750111e12_dp, 3.765103e12_dp, 17.060480_dp, &
+            -3.868943e7_dp, 3.423872e12_dp, 6.105906e13_dp, 21.329564_dp, &
+            -2.874556e6_dp, 3.771127e12_dp, 3.771401e12_dp, 17.055606_dp, &
+            -2.214475e8_dp, 1.453374e14_dp, 1.658381e14_dp, 18.655415_dp, &
+            -7.827869e7_dp, 5.358037e12_dp, 5.391451e12_dp, 15.751784_dp, &
+            -7.375832e7_dp, 2.525687e12_dp, 7.089963e13_dp, 19.715452_dp, &
+            -2.187558e8_dp, 4.278127e12_dp, 4.324909e12_dp, 14.360889_dp, &
+            -8.924327e7_dp, 8.731238e11_dp, 4.321963e13_dp, 17.890910_dp], [4, 2, 4])
+        real(dp) :: speed, vt, drag, par, perp, nu, change, worst(3)
+        integer :: i, part
+        ions%mass = [proton]
+        worst = 0
+        do i = 1, 4
+            do part = 1, 2
+                speed = sqrt(2*beam(i)*qe/proton); vt = sqrt(2*t(i)*qe/merge(electron, proton, part == 1))
+                call collide_rates(ions, part, proton, 1.0_dp, n(i), t(i)*qe, speed, drag, par, perp, nu)
+                associate (a => ascot5(:, part, i))
+                    change = a(2)/2*part*speed/(speed**2 + vt**2)/a(4)
+                    worst = max(worst, abs([drag/(a(1) + change), par/a(2), perp/a(3)] - 1))
+                end associate
+            end do
+        end do
+        print '(a,3es10.2)', 'friction, diffusion along and across against ASCOT5: ', worst
+        if (any(worst > 1e-5_dp)) error stop 'rates of ASCOT5'
+    end subroutine rates
 
     ! In a uniform plasma the mean energy falls with the drag of landau_rates
     ! and grows by its diffusion.
