@@ -219,7 +219,7 @@ polynomials, without its compilation of 240 to 380 s. MILCA: whole program `neoc
 | yancc | 61 × 41, 301 | 184 s | 33 GB | -2.460e+06 | 4.400e+17 | 8.221e+17 | 1139 | 2.000e+04 |
 | QH, MILCA | 41 × 21, 140 | 9.0 s | 56 GB | -1.063e+06 | 3.761e+16 | 3.492e+17 | 123.0 | 3970 |
 | SFINCS | 41 × 21, 140 | 54 s | 52 GB | -1.108e+06 | 3.939e+16 | 3.641e+17 | 127.2 | 4164 |
-| SFINCS, table above | 61 × 41, 160 | more than 90 min | | -1.059e+06 | 3.735e+16 | 3.485e+17 | 122.3 | 3960 |
+| SFINCS, table above | 61 × 41, 160 | more than 3.5 h | | -1.059e+06 | 3.735e+16 | 3.485e+17 | 122.3 | 3960 |
 | yancc | 41 × 21, 141 | 12 s | 6 GB | -1.079e+06 | 3.767e+16 | 2.102e+17 | 119.8 | 3341 |
 | yancc | 61 × 41, 161 | 61 s | 19 GB | -1.059e+06 | 3.672e+16 | 2.566e+17 | 118.7 | 3524 |
 | W7-X, 3 kV · s, MILCA | 35 × 35, 100 | 14.8 s | 78 GB | -4.532e+04 | 4.311e+18 | 1.078e+19 | 5578 | 1.330e+04 |
@@ -250,7 +250,8 @@ species, SFINCS with 96 processes on a whole node.
   card and are copied in every iteration. Coarser runs (29 × 29 or 35 × 35 points, 100 polynomials, 15 s) are as close to SFINCS,
   but by chance, for their own errors are larger.
 - \(\Gamma_i\) of QA is the value without agreement to 1 % (above). In SFINCS it depends on the speed grid: 9.845e17, 9.647e17 and
-  9.685e17 with 6, 7 and 8 nodes (51 × 15 points, 100 polynomials). More nodes were not run to the end.
+  9.685e17 with 6, 7 and 8 nodes (51 × 15 points, 100 polynomials), 1.0042e18 with 10 nodes (71 × 15). MILCA lies inside of this
+  range, and a converged value of SFINCS is missing: 10 and 12 nodes with 51 × 15 points did not finish.
 - yancc: \(\Gamma_i\) of QA and QH is still 15 and 26 % off on its finest grids and falls with refinement, in W7-X it is 1 % off.
 
 MONKES is not compared, for its repositories carry no licence. Published is about one minute on one core for the coefficients at one speed
